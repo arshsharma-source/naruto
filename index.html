@@ -15,10 +15,25 @@
       background: linear-gradient(#27485caa, transparent 150px); cursor: pointer;
     }
     #instructions.hidden { display: none; }
+    #debug-overlay, #tree-tool-help {
+      position: fixed; z-index: 2; color: #fff; background: #101820bf;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      pointer-events: none; user-select: none;
+    }
+    #debug-overlay {
+      top: 12px; left: 12px; min-width: 220px; padding: 9px 11px;
+      white-space: pre-line;
+    }
+    #debug-overlay.hidden { display: none; }
+    #tree-tool-help {
+      bottom: 12px; left: 12px; padding: 6px 9px;
+    }
   </style>
 </head>
 <body>
   <div id="instructions">Click to enter the Genjutsu. Use WASD to move, Shift to run, and Space to jump.</div>
+  <div id="debug-overlay" aria-live="polite"></div>
+  <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list</div>
   <script type="importmap">
     {
       "imports": {
@@ -34,6 +49,8 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 
+    const REMOVE_RADIUS = 10;
+    const TREE_REMOVE_TARGET = { x: -8.4, z: -6.09 };
     THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
     THREE.Mesh.prototype.raycast = acceleratedRaycast;
     const scene = new THREE.Scene();
@@ -55,6 +72,9 @@
     const controls = new PointerLockControls(camera, renderer.domElement);
     controls.pointerSpeed = 1.7;
     const overlay = document.querySelector('#instructions');
+    const debugOverlay = document.querySelector('#debug-overlay');
+    let debugOverlayVisible = true;
+    debugOverlay.classList.remove('hidden');
     const listener = new THREE.AudioListener();
     camera.add(listener);
     const music = new THREE.Audio(listener);
@@ -346,21 +366,41 @@
       return null;
     }
 
-    function findSakuraGateGround(position, occupied = [], enforceGateSide = false) {
-      const isTooClose = (x, z) => occupied.some((tree) =>
-        Math.hypot(tree.x - x, tree.z - z) < SAKURA_MIN_TREE_SPACING
-      );
-      const staysOnSide = (x) => {
-        if (!enforceGateSide) return true;
-        return position.area === 'Main gate left'
-          ? x <= SAKURA_MAIN_GATE_REFERENCE.x - 6
-          : x >= SAKURA_MAIN_GATE_REFERENCE.x + 6;
-      };
-      const exact = getSakuraGroundHit(position.x, position.z);
-      if (exact && !isTooClose(position.x, position.z) && staysOnSide(position.x)) {
-        return { hit: exact, x: position.x, z: position.z, fallback: false };
+    function findNearestSakuraGroundY(x, z) {
+      const exactHit = findSakuraSurfaceHit(x, z);
+      if (exactHit) return exactHit.point.y;
+
+      for (let radius = 2; radius <= 30; radius += 2) {
+        let nearestHit = null;
+        let nearestDistance = Infinity;
+        for (let offsetX = -radius; offsetX <= radius; offsetX += 2) {
+          for (const offsetZ of [-radius, radius]) {
+            const hit = findSakuraSurfaceHit(x + offsetX, z + offsetZ);
+            const distance = Math.hypot(offsetX, offsetZ);
+            if (hit && distance < nearestDistance) {
+              nearestHit = hit;
+              nearestDistance = distance;
+            }
+          }
+        }
+        for (let offsetZ = -radius + 2; offsetZ <= radius - 2; offsetZ += 2) {
+          for (const offsetX of [-radius, radius]) {
+            const hit = findSakuraSurfaceHit(x + offsetX, z + offsetZ);
+            const distance = Math.hypot(offsetX, offsetZ);
+            if (hit && distance < nearestDistance) {
+              nearestHit = hit;
+              nearestDistance = distance;
+            }
+          }
+        }
+        if (nearestHit) return nearestHit.point.y;
       }
 
+      console.warn(`[Sakura] No ground ray hit near (${x.toFixed(2)}, ${z.toFixed(2)}); using player ground height ${player.feet.y.toFixed(2)}.`);
+      return player.feet.y;
+    }
+
+    function findRequiredSakuraTreeGround(position) {
       let nearestGrass = null;
       let nearestGround = null;
       for (let radius = 2; radius <= 10; radius += 2) {
@@ -368,40 +408,18 @@
           for (const offsetZ of [-radius, radius]) {
             const x = position.x + offsetX;
             const z = position.z + offsetZ;
-            if (isTooClose(x, z) || !staysOnSide(x)) continue;
-            const hit = findSakuraSurfaceHit(x, z);
+            const hit = getSakuraGroundHit(x, z);
             if (!hit) continue;
-            const candidate = { hit, x, z, distance: Math.hypot(offsetX, offsetZ) };
+            const candidate = { x, z, y: hit.point.y, distance: Math.hypot(offsetX, offsetZ) };
             if (!nearestGround || candidate.distance < nearestGround.distance) nearestGround = candidate;
             if (sampleSakuraGrass(hit) === true &&
                 (!nearestGrass || candidate.distance < nearestGrass.distance)) nearestGrass = candidate;
           }
         }
-        for (let offsetZ = -radius + 2; offsetZ <= radius - 2; offsetZ += 2) {
-          for (const offsetX of [-radius, radius]) {
-            const x = position.x + offsetX;
-            const z = position.z + offsetZ;
-            if (isTooClose(x, z) || !staysOnSide(x)) continue;
-            const hit = findSakuraSurfaceHit(x, z);
-            if (!hit) continue;
-            const candidate = { hit, x, z, distance: Math.hypot(offsetX, offsetZ) };
-            if (!nearestGround || candidate.distance < nearestGround.distance) nearestGround = candidate;
-            if (sampleSakuraGrass(hit) === true &&
-                (!nearestGrass || candidate.distance < nearestGrass.distance)) nearestGrass = candidate;
-          }
-        }
-        if (nearestGrass) {
-          return { ...nearestGrass, fallback: true };
-        }
+        if (nearestGrass) return nearestGrass;
       }
-      if (nearestGround) return { ...nearestGround, fallback: true };
-      const hit = findSakuraSurfaceHit(SAKURA_MAIN_GATE_REFERENCE.x, SAKURA_MAIN_GATE_REFERENCE.z);
-      if (hit && !isTooClose(SAKURA_MAIN_GATE_REFERENCE.x, SAKURA_MAIN_GATE_REFERENCE.z)) {
-        console.warn(`[Sakura] Gate tree at (${position.x}, ${position.z}) used the gate ground fallback.`);
-        return { hit, x: SAKURA_MAIN_GATE_REFERENCE.x, z: SAKURA_MAIN_GATE_REFERENCE.z, fallback: true };
-      }
-      console.error(`[Sakura] Gate tree at (${position.x}, ${position.z}) had no raycast ground; placing at the player ground height.`);
-      return { hit: null, x: position.x, z: position.z, fallback: true };
+      if (nearestGround) return nearestGround;
+      return { x: position.x, z: position.z, y: findSakuraGateGroundY(position.x, position.z) };
     }
 
     function isWallAhead(origin, direction, distance) {
@@ -474,12 +492,9 @@
       if (spawnGround !== null) player.feet.y = spawnGround;
       safeSpawn.copy(player.feet);
       player.grounded = true;
-      const gateGround = findSakuraSurfaceHit(SAKURA_MAIN_GATE_REFERENCE.x, SAKURA_MAIN_GATE_REFERENCE.z);
-      const startViewDirection = camera.getWorldDirection(new THREE.Vector3());
-      console.log(`[Sakura] Player spawn world position: (${player.feet.x.toFixed(1)}, ${player.feet.y.toFixed(2)}, ${player.feet.z.toFixed(1)}); view direction: (${startViewDirection.x.toFixed(2)}, ${startViewDirection.y.toFixed(2)}, ${startViewDirection.z.toFixed(2)})`);
-      console.log(`[Sakura] Main gate/front-plaza world reference: (${SAKURA_MAIN_GATE_REFERENCE.x.toFixed(1)}, ${gateGround?.point.y.toFixed(2) ?? 'ground unavailable'}, ${SAKURA_MAIN_GATE_REFERENCE.z.toFixed(1)})`);
       sakuraVillageReady = true;
       placeSakuraAvenue();
+      loadCustomSakuraTrees();
     }
 
     loader.load('./village.glb', addVillage, undefined, (error) => {
@@ -515,6 +530,29 @@
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
         keys.add(event.code);
         event.preventDefault();
+      }
+      if (event.code === 'F3') {
+        event.preventDefault();
+        if (!event.repeat) {
+          debugOverlayVisible = !debugOverlayVisible;
+          debugOverlay.classList.toggle('hidden', !debugOverlayVisible);
+        }
+      }
+      if (event.shiftKey && event.code === 'KeyC') {
+        event.preventDefault();
+        if (!event.repeat) clearCustomSakuraTrees();
+      } else if (event.code === 'KeyT' && !event.repeat) {
+        event.preventDefault();
+        placeCustomSakuraTree();
+      } else if (event.code === 'KeyU' && !event.repeat) {
+        event.preventDefault();
+        undoCustomSakuraTree();
+      } else if (event.code === 'KeyR' && !event.repeat) {
+        event.preventDefault();
+        removeNearestSakuraTree();
+      } else if (event.code === 'KeyO' && !event.repeat) {
+        event.preventDefault();
+        copyCustomSakuraPositions();
       }
       if (event.code === 'KeyP' && !event.repeat) {
         console.log(`[Player] Position: x=${player.feet.x.toFixed(2)}, y=${player.feet.y.toFixed(2)}, z=${player.feet.z.toFixed(2)}`);
@@ -642,20 +680,13 @@
       sky.position.copy(camera.position);
       sunSphere.position.copy(camera.position).addScaledVector(sunDirection, 900);
       sunGlow.position.copy(sunSphere.position);
+      updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
 
 // ===== SAKURA AVENUE =====
 // Edit these coordinates to move individual trees; placements are checked against terrain.
 const SAKURA_TREE_POSITIONS = [
-  // MAIN GATE LEFT: visible grass flank beside the spawn-facing approach.
-  { area: 'Main gate left', gate: true, x: -6, z: 6 },
-  { area: 'Main gate left', gate: true, x: -14, z: 6 },
-  { area: 'Main gate left', gate: true, x: -22, z: 6 },
-  // MAIN GATE RIGHT: mirror the left positions across the open center path.
-  { area: 'Main gate right', gate: true, x: 6, z: 6 },
-  { area: 'Main gate right', gate: true, x: 14, z: 6 },
-  { area: 'Main gate right', gate: true, x: 22, z: 6 },
   // MAIN ROAD: follow the verges, not the road surface.
   { area: 'Main road', x: 6, z: -12 },
   { area: 'Main road', x: 18, z: -12 },
@@ -669,8 +700,6 @@ const SAKURA_TREE_POSITIONS = [
   { area: 'Ramen shop', x: -54, z: -16 }
 ];
 
-// The village uses merged terrain meshes, so this is the spawn-facing gate-plaza centerline.
-const SAKURA_MAIN_GATE_REFERENCE = { x: 0, z: 6 };
 const SAKURA_PETAL_COUNT = 360;
 const SAKURA_SHOP_POSITION = new THREE.Vector2(-60.3, -5);
 const SAKURA_SHOP_CLEARANCE = 10;
@@ -701,6 +730,15 @@ const sakuraFlowerMaterial = new THREE.MeshBasicMaterial({
 });
 const sakuraSegmentGeometry = createSakuraSegmentGeometry();
 const sakuraTrees = [];
+const customSakuraTrees = [];
+const CUSTOM_SAKURA_STORAGE_KEY = 'genjutsu.customSakuraTrees';
+let sakuraTrunkMesh = null;
+let sakuraBranchMesh = null;
+let customSakuraSeed = Math.floor(Math.random() * 0xffffffff);
+let displayedFps = 0;
+let fpsWindowStart = performance.now();
+let fpsWindowFrames = 0;
+let removedTargetTrees = [];
 const sakuraGroundCanvas = document.createElement('canvas');
 sakuraGroundCanvas.width = 1;
 sakuraGroundCanvas.height = 1;
@@ -971,8 +1009,8 @@ function growSakuraBranch(tree, start, direction, length, radius, level, maxLeve
   }
 }
 
-function createSakuraTree(position, groundY, treeIndex) {
-  const random = createSakuraRandom(0x9e3779b9 + treeIndex * 0x85ebca6b);
+function createSakuraTree(position, groundY, treeIndex, seed = 0x9e3779b9 + treeIndex * 0x85ebca6b) {
+  const random = createSakuraRandom(seed);
   const scale = 0.8 + random() * 0.7;
   const yaw = random() * Math.PI * 2;
   const leanX = (random() - 0.5) * 0.1;
@@ -989,6 +1027,7 @@ function createSakuraTree(position, groundY, treeIndex) {
     branchSegments: [],
     flowers: [],
     canopyPivot: null,
+    flowerMesh: null,
     root: new THREE.Group()
   };
   tree.root.position.copy(tree.position);
@@ -1080,21 +1119,39 @@ function setSakuraSegmentInstance(mesh, index, tree, segment, tint) {
 }
 
 function buildSakuraInstances() {
+  if (sakuraTrunkMesh) {
+    scene.remove(sakuraTrunkMesh);
+    sakuraTrunkMesh.dispose();
+  }
+  if (sakuraBranchMesh) {
+    scene.remove(sakuraBranchMesh);
+    sakuraBranchMesh.dispose();
+  }
+  sakuraTrunkMesh = null;
+  sakuraBranchMesh = null;
+  for (const tree of sakuraTrees) {
+    if (!tree.flowerMesh) continue;
+    tree.canopyPivot.remove(tree.flowerMesh);
+    tree.flowerMesh.dispose();
+    tree.flowerMesh = null;
+  }
+  if (sakuraTrees.length === 0) return;
   const trunkCount = sakuraTrees.reduce((count, tree) => count + tree.trunkSegments.length, 0);
   const branchCount = sakuraTrees.reduce((count, tree) => count + tree.branchSegments.length, 0);
-  const trunkMesh = new THREE.InstancedMesh(sakuraSegmentGeometry, sakuraBarkMaterial, trunkCount);
-  const branchMesh = new THREE.InstancedMesh(sakuraSegmentGeometry, sakuraBarkMaterial, branchCount);
+  sakuraTrunkMesh = new THREE.InstancedMesh(sakuraSegmentGeometry, sakuraBarkMaterial, trunkCount);
+  sakuraBranchMesh = new THREE.InstancedMesh(sakuraSegmentGeometry, sakuraBarkMaterial, branchCount);
   let trunkIndex = 0;
   let branchIndex = 0;
   sakuraTrees.forEach((tree, treeIndex) => {
+    if (tree.flowerMesh) tree.canopyPivot.remove(tree.flowerMesh);
     const random = createSakuraRandom(0x243f6a88 + treeIndex * 0x9e3779b9);
     for (const segment of tree.trunkSegments) {
       sakuraColor.setHSL(0.075, 0.2, 0.3 + random() * 0.1);
-      setSakuraSegmentInstance(trunkMesh, trunkIndex++, tree, segment, sakuraColor);
+      setSakuraSegmentInstance(sakuraTrunkMesh, trunkIndex++, tree, segment, sakuraColor);
     }
     for (const segment of tree.branchSegments) {
       sakuraColor.setHSL(0.075, 0.2, 0.29 + random() * 0.11);
-      setSakuraSegmentInstance(branchMesh, branchIndex++, tree, segment, sakuraColor);
+      setSakuraSegmentInstance(sakuraBranchMesh, branchIndex++, tree, segment, sakuraColor);
     }
     const flowerMesh = new THREE.InstancedMesh(
       sakuraFlowerGeometry,
@@ -1114,18 +1171,27 @@ function buildSakuraInstances() {
     });
     flowerMesh.instanceMatrix.needsUpdate = true;
     flowerMesh.instanceColor.needsUpdate = true;
+    tree.flowerMesh = flowerMesh;
     tree.canopyPivot.add(flowerMesh);
   });
-  trunkMesh.instanceMatrix.needsUpdate = true;
-  trunkMesh.instanceColor.needsUpdate = true;
-  branchMesh.instanceMatrix.needsUpdate = true;
-  branchMesh.instanceColor.needsUpdate = true;
-  trunkMesh.frustumCulled = false;
-  branchMesh.frustumCulled = false;
-  scene.add(trunkMesh, branchMesh);
+  sakuraTrunkMesh.instanceMatrix.needsUpdate = true;
+  sakuraTrunkMesh.instanceColor.needsUpdate = true;
+  sakuraBranchMesh.instanceMatrix.needsUpdate = true;
+  sakuraBranchMesh.instanceColor.needsUpdate = true;
+  sakuraTrunkMesh.frustumCulled = false;
+  sakuraBranchMesh.frustumCulled = false;
+  scene.add(sakuraTrunkMesh, sakuraBranchMesh);
 }
 
 function createSakuraPetals() {
+  if (sakuraPetals) {
+    scene.remove(sakuraPetals);
+    sakuraPetals.geometry.dispose();
+    sakuraPetals.material.dispose();
+    sakuraPetals = null;
+    sakuraPetalGeometry = null;
+  }
+  if (sakuraTrees.length === 0) return;
   const positions = new Float32Array(SAKURA_PETAL_COUNT * 3);
   sakuraPetalGroundHeights = new Float32Array(SAKURA_PETAL_COUNT);
   sakuraPetalTreeIndices = new Uint8Array(SAKURA_PETAL_COUNT);
@@ -1157,26 +1223,20 @@ function createSakuraPetals() {
 function placeSakuraAvenue() {
   if (sakuraPlaced || !sakuraVillageReady) return;
   sakuraPlaced = true;
-  let gateTreeCount = 0;
-  const gateTreeLocations = [];
+  for (let index = SAKURA_TREE_POSITIONS.length - 1; index >= 0; index--) {
+    const position = SAKURA_TREE_POSITIONS[index];
+    if (Math.hypot(position.x - TREE_REMOVE_TARGET.x, position.z - TREE_REMOVE_TARGET.z) <= REMOVE_RADIUS) {
+      removedTargetTrees.push({ x: position.x, z: position.z, source: 'hand-picked' });
+      SAKURA_TREE_POSITIONS.splice(index, 1);
+    }
+  }
   for (let index = 0; index < SAKURA_TREE_POSITIONS.length; index++) {
     const position = SAKURA_TREE_POSITIONS[index];
-    if (position.gate || position.required) {
-      const occupied = position.gate ? gateTreeLocations : sakuraTrees.map((tree) => ({
-        x: tree.position.x,
-        z: tree.position.z
-      }));
-      const ground = findSakuraGateGround(position, occupied, position.gate);
-      const actualPosition = { ...position, x: ground.x, z: ground.z };
-      createSakuraTree(actualPosition, ground.hit?.point.y ?? player.feet.y, index);
+    if (position.required) {
+      const ground = findRequiredSakuraTreeGround(position);
+      createSakuraTree({ ...position, x: ground.x, z: ground.z }, ground.y, index);
       const placed = sakuraTrees[sakuraTrees.length - 1];
-      if (position.gate) {
-        gateTreeCount++;
-        gateTreeLocations.push({ x: placed.position.x, z: placed.position.z });
-        console.log(`[Sakura] Gate tree ${position.area} placed at (${placed.position.x.toFixed(1)}, ${placed.position.y.toFixed(2)}, ${placed.position.z.toFixed(1)})${ground.fallback ? ' using nearby ground fallback' : ''}`);
-      } else {
-        console.log(`[Sakura] Placed ${position.area} tree at (${placed.position.x.toFixed(1)}, ${placed.position.y.toFixed(2)}, ${placed.position.z.toFixed(1)})${ground.fallback ? ' using nearby ground fallback' : ''}`);
-      }
+      console.log(`[Sakura] Placed ${position.area} tree at (${placed.position.x.toFixed(1)}, ${placed.position.y.toFixed(2)}, ${placed.position.z.toFixed(1)})`);
       continue;
     }
     const hit = getSakuraGroundHit(position.x, position.z);
@@ -1211,11 +1271,207 @@ function placeSakuraAvenue() {
     const placed = sakuraTrees[sakuraTrees.length - 1];
     console.log(`[Sakura] Placed ${position.area} tree at (${placed.position.x.toFixed(1)}, ${placed.position.y.toFixed(2)}, ${placed.position.z.toFixed(1)})`);
   }
-  console.log(`[Sakura] Gate trees placed: ${gateTreeCount} of 6`);
   console.log(`[Sakura] Placed ${sakuraTrees.length} of ${SAKURA_TREE_POSITIONS.length} trees`);
   if (sakuraTrees.length === 0) return;
   buildSakuraInstances();
   createSakuraPetals();
+}
+
+function updateDebugOverlay(delta) {
+  fpsWindowFrames++;
+  const now = performance.now();
+  const fpsElapsed = now - fpsWindowStart;
+  if (fpsElapsed >= 500) {
+    displayedFps = fpsWindowFrames * 1000 / fpsElapsed;
+    fpsWindowFrames = 0;
+    fpsWindowStart = now;
+  }
+  if (!debugOverlayVisible) return;
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const yaw = (Math.atan2(direction.x, -direction.z) * 180 / Math.PI + 360) % 360;
+  const cardinal = ['N', 'E', 'S', 'W'][Math.round(yaw / 90) % 4];
+  debugOverlay.textContent =
+    `X: ${player.feet.x.toFixed(2)}\n` +
+    `Y: ${player.feet.y.toFixed(2)}\n` +
+    `Z: ${player.feet.z.toFixed(2)}\n` +
+    `Facing: ${cardinal} (${yaw.toFixed(1)} deg)\n` +
+    `FPS: ${Math.round(displayedFps)}\n` +
+    `Custom trees: ${customSakuraTrees.length}`;
+}
+
+function getSakuraTreeGroundY(x, z) {
+  const exactHit = findSakuraSurfaceHit(x, z);
+  if (exactHit) return exactHit.point.y;
+  console.warn(`[Sakura] No ground ray hit at (${x.toFixed(2)}, ${z.toFixed(2)}); searching nearby ground.`);
+  return findNearestSakuraGroundY(x, z);
+}
+
+function persistCustomSakuraTrees() {
+  const savedTrees = customSakuraTrees.map(({ tree, seed }) => ({
+    x: tree.position.x,
+    z: tree.position.z,
+    seed
+  }));
+  try {
+    localStorage.setItem(CUSTOM_SAKURA_STORAGE_KEY, JSON.stringify(savedTrees));
+  } catch (error) {
+    console.error('Could not save custom sakura trees to localStorage.', error);
+  }
+}
+
+function rebuildSakuraVisuals() {
+  buildSakuraInstances();
+  createSakuraPetals();
+}
+
+function addCustomSakuraTree(x, z, seed = Math.floor(Math.random() * 0xffffffff)) {
+  const treeIndex = sakuraTrees.length;
+  const position = { area: 'Custom', x, z };
+  const groundY = getSakuraTreeGroundY(x, z);
+  const tree = createSakuraTree(position, groundY, treeIndex, seed);
+  customSakuraTrees.push({ tree, seed });
+  rebuildSakuraVisuals();
+  persistCustomSakuraTrees();
+  updateDebugOverlay(0);
+  console.log(`[Sakura] Custom tree placed at (${tree.position.x.toFixed(2)}, ${tree.position.y.toFixed(2)}, ${tree.position.z.toFixed(2)})`);
+}
+
+function loadCustomSakuraTrees() {
+  let savedTrees = [];
+  try {
+    const stored = localStorage.getItem(CUSTOM_SAKURA_STORAGE_KEY);
+    if (stored !== null) savedTrees = JSON.parse(stored);
+  } catch (error) {
+    console.error('Could not load custom sakura trees from localStorage.', error);
+  }
+  if (!Array.isArray(savedTrees)) {
+    console.error('Saved custom sakura trees must be an array.');
+    savedTrees = [];
+  }
+  let removedSavedTree = false;
+  savedTrees.forEach((savedTree, index) => {
+    if (!Number.isFinite(savedTree?.x) || !Number.isFinite(savedTree?.z)) {
+      console.warn(`Skipping invalid saved custom sakura tree at index ${index}.`);
+      return;
+    }
+    if (Math.hypot(savedTree.x - TREE_REMOVE_TARGET.x, savedTree.z - TREE_REMOVE_TARGET.z) <= REMOVE_RADIUS) {
+      removedTargetTrees.push({ x: savedTree.x, z: savedTree.z, source: 'saved custom' });
+      removedSavedTree = true;
+      return;
+    }
+    const seed = Number.isFinite(savedTree.seed)
+      ? savedTree.seed
+      : Math.floor(Math.random() * 0xffffffff);
+    const tree = createSakuraTree(
+      { area: 'Custom', x: savedTree.x, z: savedTree.z },
+      getSakuraTreeGroundY(savedTree.x, savedTree.z),
+      sakuraTrees.length,
+      seed
+    );
+    customSakuraTrees.push({ tree, seed     });
+  });
+  if (removedSavedTree) persistCustomSakuraTrees();
+  if (customSakuraTrees.length > 0) {
+    rebuildSakuraVisuals();
+    console.log(`[Sakura] Loaded ${customSakuraTrees.length} custom tree(s) from localStorage.`);
+  }
+  removedTargetTrees.forEach((tree) => {
+    console.log(`[Sakura] Removed ${tree.source} tree at x=${tree.x.toFixed(2)}, z=${tree.z.toFixed(2)}`);
+  });
+  console.log(`[Sakura] Trees removed within ${REMOVE_RADIUS} units: ${removedTargetTrees.length}; trees remaining: ${sakuraTrees.length}`);
+}
+
+function placeCustomSakuraTree() {
+  if (!sakuraVillageReady) {
+    console.warn('Cannot place a custom sakura tree before village.glb has loaded.');
+    return;
+  }
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  direction.y = 0;
+  direction.normalize();
+  addCustomSakuraTree(
+    player.feet.x + direction.x * 3,
+    player.feet.z + direction.z * 3,
+    customSakuraSeed = (customSakuraSeed + 0x9e3779b9) >>> 0
+  );
+}
+
+function undoCustomSakuraTree() {
+  const last = customSakuraTrees.pop();
+  if (!last) return;
+  removeSakuraTreeFromScene(last.tree);
+  rebuildSakuraVisuals();
+  persistCustomSakuraTrees();
+  updateDebugOverlay(0);
+  console.log(`[Sakura] Undid custom tree at (${last.tree.position.x.toFixed(2)}, ${last.tree.position.y.toFixed(2)}, ${last.tree.position.z.toFixed(2)})`);
+}
+
+function removeSakuraTreeFromScene(tree) {
+  scene.remove(tree.root);
+  if (tree.flowerMesh) {
+    tree.canopyPivot.remove(tree.flowerMesh);
+    tree.flowerMesh.dispose();
+    tree.flowerMesh = null;
+  }
+  const treeIndex = sakuraTrees.indexOf(tree);
+  if (treeIndex >= 0) sakuraTrees.splice(treeIndex, 1);
+}
+
+function removeNearestSakuraTree() {
+  let nearestTree = null;
+  let nearestDistance = Infinity;
+  for (const tree of sakuraTrees) {
+    const distance = Math.hypot(tree.position.x - player.feet.x, tree.position.z - player.feet.z);
+    if (distance < nearestDistance) {
+      nearestTree = tree;
+      nearestDistance = distance;
+    }
+  }
+  if (!nearestTree || nearestDistance > 8) {
+    console.log('[Sakura] No tree within 8 units to remove.');
+    return;
+  }
+
+  const customIndex = customSakuraTrees.findIndex(({ tree }) => tree === nearestTree);
+  if (customIndex >= 0) customSakuraTrees.splice(customIndex, 1);
+  removeSakuraTreeFromScene(nearestTree);
+  rebuildSakuraVisuals();
+  if (customIndex >= 0) persistCustomSakuraTrees();
+  updateDebugOverlay(0);
+  console.log(`[Sakura] Removed nearest tree at x=${nearestTree.position.x.toFixed(2)}, y=${nearestTree.position.y.toFixed(2)}, z=${nearestTree.position.z.toFixed(2)}; trees remaining: ${sakuraTrees.length}`);
+}
+
+function clearCustomSakuraTrees() {
+  for (const { tree } of customSakuraTrees) {
+    removeSakuraTreeFromScene(tree);
+  }
+  customSakuraTrees.length = 0;
+  try {
+    localStorage.removeItem(CUSTOM_SAKURA_STORAGE_KEY);
+  } catch (error) {
+    console.error('Could not clear custom sakura trees from localStorage.', error);
+  }
+  rebuildSakuraVisuals();
+  updateDebugOverlay(0);
+  console.log('[Sakura] Cleared all saved custom trees.');
+}
+
+function copyCustomSakuraPositions() {
+  const positions = customSakuraTrees.map(({ tree }) => ({
+    x: Number(tree.position.x.toFixed(2)),
+    z: Number(tree.position.z.toFixed(2))
+  }));
+  const formatted = `[${positions.map(({ x, z }) => `{ x: ${x.toFixed(2)}, z: ${z.toFixed(2)} }`).join(', ')}]`;
+  console.log(`[Sakura] Custom tree positions: ${formatted}`);
+  if (!navigator.clipboard?.writeText) {
+    console.error('Clipboard access is unavailable in this browser context.');
+    return;
+  }
+  navigator.clipboard.writeText(formatted).then(() => {
+    console.log('[Sakura] Custom tree positions copied to clipboard.');
+  }).catch((error) => {
+    console.error('Could not copy custom sakura tree positions to the clipboard.', error);
+  });
 }
 
 function updatePetals(time, delta) {
