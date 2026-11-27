@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Genjutsu | First-Person Experience</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #87c9eb; }
+    canvas { display: block; }
+    #instructions {
+      position: fixed; z-index: 1; inset: 0; display: grid; place-items: start center;
+      padding: 28px 20px; color: #fff; font: 15px/1.5 system-ui, sans-serif;
+      letter-spacing: .04em; text-align: center; text-shadow: 0 2px 12px #000;
+      background: linear-gradient(#27485caa, transparent 150px); cursor: pointer;
+    }
+    #instructions.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="instructions">Click to enter the Genjutsu. Use WASD to move, Shift to run, and Space to jump.</div>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87c9eb);
+    scene.fog = new THREE.FogExp2(0xc8e2ed, 0.0015);
+
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1000);
+    const groundLevel = 1.8;
+    camera.position.set(0, groundLevel, 18);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new PointerLockControls(camera, renderer.domElement);
+    controls.pointerSpeed = 1.7;
+    const overlay = document.querySelector('#instructions');
+    const listener = new THREE.AudioListener();
+    camera.add(listener);
+    const music = new THREE.Audio(listener);
+    music.setLoop(true);
+    music.setVolume(0.22);
+
+    let musicReady = false;
+    let musicRequested = false;
+
+    function startMusic() {
+      musicRequested = true;
+      listener.context.resume().then(() => {
+        if (musicReady && !music.isPlaying) {
+          music.setLoop(true);
+          music.play();
+        }
+      }).catch((error) => console.error('Could not start naruto_theme.mp3', error));
+    }
+
+    new THREE.AudioLoader().load('./naruto_theme.mp3', (buffer) => {
+      music.setBuffer(buffer);
+      music.setLoop(true);
+      musicReady = true;
+      if (musicRequested) startMusic();
+    }, undefined, (error) => {
+      console.error('Could not load naruto_theme.mp3', error);
+      overlay.textContent = 'Could not load naruto_theme.mp3. Keep it beside index.html and reload.';
+    });
+
+    overlay.addEventListener('click', () => {
+      startMusic();
+      overlay.classList.add('hidden');
+      controls.lock();
+    });
+    controls.addEventListener('lock', () => overlay.classList.add('hidden'));
+    controls.addEventListener('unlock', () => overlay.classList.remove('hidden'));
+
+    scene.add(new THREE.HemisphereLight(0xd9efff, 0x80694f, 1.45));
+    const sunLight = new THREE.DirectionalLight(0xffe6c6, 2.25);
+    sunLight.position.set(-38, 110, -180);
+    sunLight.castShadow = true;
+    sunLight.shadow.intensity = 0.62;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.left = -90;
+    sunLight.shadow.camera.right = 90;
+    sunLight.shadow.camera.top = 90;
+    sunLight.shadow.camera.bottom = -90;
+    sunLight.shadow.bias = -0.00015;
+    sunLight.shadow.normalBias = 0.025;
+    scene.add(sunLight);
+
+    function makeGrainTexture(baseColor, seed, grainCount) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      const context = canvas.getContext('2d');
+      context.fillStyle = baseColor;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      let state = seed;
+      function nextRandom() {
+        state = (state * 16807) % 2147483647;
+        return (state - 1) / 2147483646;
+      }
+      for (let i = 0; i < grainCount; i++) {
+        const shade = nextRandom() > 0.5 ? 255 : 25;
+        context.fillStyle = `rgba(${shade},${shade},${shade},${0.025 + nextRandom() * 0.08})`;
+        const size = 0.5 + nextRandom() * 2.2;
+        context.fillRect(nextRandom() * 256, nextRandom() * 256, size, size);
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+      return texture;
+    }
+    const roadGrainTexture = makeGrainTexture('#aaa294', 97, 3200);
+
+    const skyMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        horizonColor: { value: new THREE.Color(0xc8e8f7) },
+        middleColor: { value: new THREE.Color(0x78b8e3) },
+        zenithColor: { value: new THREE.Color(0x377fb9) }
+      },
+      vertexShader: `
+        varying vec3 vSkyDirection;
+        void main() {
+          vSkyDirection = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 horizonColor;
+        uniform vec3 middleColor;
+        uniform vec3 zenithColor;
+        varying vec3 vSkyDirection;
+        void main() {
+          float elevation = clamp(normalize(vSkyDirection).y, 0.0, 1.0);
+          vec3 sky = mix(horizonColor, middleColor, smoothstep(0.0, 0.48, elevation));
+          sky = mix(sky, zenithColor, smoothstep(0.48, 1.0, elevation));
+          gl_FragColor = vec4(sky, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skyMaterial);
+    sky.scale.setScalar(950);
+    sky.renderOrder = -1;
+    sky.frustumCulled = false;
+    scene.add(sky);
+
+    const sunCanvas = document.createElement('canvas');
+    sunCanvas.width = sunCanvas.height = 128;
+    const sunContext = sunCanvas.getContext('2d');
+    const sunGlow = sunContext.createRadialGradient(64, 64, 4, 64, 64, 62);
+    sunGlow.addColorStop(0, 'rgba(255,250,220,1)');
+    sunGlow.addColorStop(0.18, 'rgba(255,232,185,0.92)');
+    sunGlow.addColorStop(0.48, 'rgba(255,197,135,0.32)');
+    sunGlow.addColorStop(1, 'rgba(255,180,120,0)');
+    sunContext.fillStyle = sunGlow;
+    sunContext.fillRect(0, 0, 128, 128);
+    const sunTexture = new THREE.CanvasTexture(sunCanvas);
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sunTexture, transparent: true, depthWrite: false, fog: false, toneMapped: false
+    }));
+    sun.position.set(-80, 390, -620);
+    sun.scale.set(74, 74, 1);
+    sun.renderOrder = 0;
+    scene.add(sun);
+
+    function makeCloudTexture(seed) {
+      const width = 384;
+      const height = 192;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      const image = context.createImageData(width, height);
+      let state = seed;
+      const random = () => {
+        state = (state * 16807) % 2147483647;
+        return (state - 1) / 2147483646;
+      };
+      const octaves = [
+        { columns: 6, rows: 3, weight: 0.46 },
+        { columns: 12, rows: 6, weight: 0.26 },
+        { columns: 24, rows: 12, weight: 0.16 },
+        { columns: 48, rows: 24, weight: 0.08 },
+        { columns: 96, rows: 48, weight: 0.04 }
+      ].map(({ columns, rows, weight }) => ({
+        columns, rows, weight,
+        values: Float32Array.from({ length: columns * rows }, random)
+      }));
+      const smoothstep = (low, high, value) => {
+        const t = THREE.MathUtils.clamp((value - low) / (high - low), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      for (let y = 0; y < height; y++) {
+        const ny = (y / (height - 1)) * 2 - 1;
+        for (let x = 0; x < width; x++) {
+          const nx = (x / (width - 1)) * 2 - 1;
+          let noise = 0;
+          for (const octave of octaves) {
+            const gx = (x / (width - 1)) * (octave.columns - 1);
+            const gy = (y / (height - 1)) * (octave.rows - 1);
+            const x0 = Math.floor(gx), y0 = Math.floor(gy);
+            const x1 = Math.min(x0 + 1, octave.columns - 1);
+            const y1 = Math.min(y0 + 1, octave.rows - 1);
+            const tx = gx - x0, ty = gy - y0;
+            const values = octave.values;
+            const top = THREE.MathUtils.lerp(
+              values[y0 * octave.columns + x0], values[y0 * octave.columns + x1], tx
+            );
+            const bottom = THREE.MathUtils.lerp(
+              values[y1 * octave.columns + x0], values[y1 * octave.columns + x1], tx
+            );
+            noise += THREE.MathUtils.lerp(top, bottom, ty) * octave.weight;
+          }
+          const body = 1 - Math.pow(Math.abs(nx), 2.35) - 0.82 * Math.pow(Math.abs(ny), 2.1);
+          const density = body + (noise - 0.5) * 0.84;
+          const alpha = smoothstep(-0.25, 0.24, density);
+          const topLight = THREE.MathUtils.clamp(0.5 - ny * 0.34, 0, 1);
+          const detail = (noise - 0.5) * 22;
+          const index = (y * width + x) * 4;
+          image.data[index] = 220 + topLight * 31 + detail;
+          image.data[index + 1] = 232 + topLight * 20 + detail;
+          image.data[index + 2] = 242 + topLight * 13 + detail;
+          image.data[index + 3] = Math.round(alpha * 230);
+        }
+      }
+      context.putImageData(image, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+      return texture;
+    }
+
+    const cloudTextures = [11, 29, 47, 83].map(makeCloudTexture);
+    const cloudMaterial = new THREE.SpriteMaterial({
+      map: cloudTextures[0], color: 0xffffff, transparent: true,
+      depthWrite: false, fog: true, opacity: 0.92, toneMapped: false
+    });
+    const cloudPositions = [
+      [-500, 300, -420, 230, 82], [-330, 350, -590, 205, 72],
+      [245, 285, -640, 250, 88], [515, 370, -360, 225, 76],
+      [625, 315, 85, 245, 92], [440, 290, 495, 215, 78],
+      [95, 360, 660, 240, 86], [-335, 305, 555, 215, 76],
+      [-625, 345, 190, 250, 90], [-600, 280, -155, 205, 72],
+      [380, 420, 560, 190, 68], [-455, 405, 430, 225, 80]
+    ];
+    const cloudInstances = [];
+    for (let i = 0; i < cloudPositions.length; i++) {
+      const [x, y, z, width, height] = cloudPositions[i];
+      const cloud = new THREE.Sprite(cloudMaterial.clone());
+      cloud.material.map = cloudTextures[i % cloudTextures.length];
+      cloud.material.rotation = (i % 3 - 1) * 0.12;
+      cloud.material.opacity = 0.78 + (i % 4) * 0.045;
+      cloud.position.set(x, y, z);
+      cloud.scale.set(width, height, 1);
+      cloud.renderOrder = 1;
+      scene.add(cloud);
+      cloudInstances.push({
+        mesh: cloud,
+        originX: x,
+        originZ: z,
+        speed: 0.32 + (i % 4) * 0.09,
+        phase: i * 0.71
+      });
+    }
+
+    const walkableSurfaces = [];
+    const sceneColliders = [];
+    const collisionRoots = [];
+    const roadMeshes = [];
+
+    // The imported terrain remains the continuous ground; these paths stay separate walkable surfaces.
+    function makeRoadMaterial(width, depth, roughness) {
+      const texture = roadGrainTexture.clone();
+      texture.repeat.set(Math.max(1, width / 2), Math.max(1, depth / 2));
+      texture.needsUpdate = true;
+      return new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: texture, roughness,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+      });
+    }
+    function road(w, d, x, z, y = -0.08, material = null) {
+      const geometry = new THREE.PlaneGeometry(
+        w, d, Math.max(1, Math.ceil(w / 2)), Math.max(1, Math.ceil(d / 2))
+      );
+      geometry.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, material || makeRoadMaterial(w, d, 0.92));
+      mesh.position.set(x, y + 0.06, z);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      walkableSurfaces.push(mesh);
+      roadMeshes.push(mesh);
+      return mesh;
+    }
+    road(7, 42.5, 0, -0.25);
+    road(7, 33.5, 0, -44.25);
+    const sideRoadWidth = 35.5;
+    const sideRoadOffset = 21.25;
+    for (const z of [-5, -15, -39, -50]) {
+      road(sideRoadWidth, 3.2, -sideRoadOffset, z);
+      road(sideRoadWidth, 3.2, sideRoadOffset, z);
+    }
+    road(11, 6, 0, -24.5, -0.08, makeRoadMaterial(11, 6, 0.82));
+
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x644733, roughness: 0.9 });
+
+    let villageCollisionRoot = null;
+    let villageCollisionBounds = null;
+    const villageCollisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const collisionRaycaster = new THREE.Raycaster();
+    collisionRaycaster.layers.set(1);
+    const groundRaycaster = new THREE.Raycaster();
+    groundRaycaster.layers.set(1);
+    groundRaycaster.layers.enable(0);
+    const ceilingRaycaster = new THREE.Raycaster();
+    ceilingRaycaster.layers.set(1);
+    ceilingRaycaster.layers.enable(0);
+    const verticalUp = new THREE.Vector3(0, 1, 0);
+    const verticalDown = new THREE.Vector3(0, -1, 0);
+    const groundNormal = new THREE.Vector3();
+    const terrainProbe = new THREE.Raycaster();
+    terrainProbe.layers.set(1);
+    const terrainHits = [];
+    const terrainRayOrigin = new THREE.Vector3();
+    const terrainAnchoredProps = [];
+    const bridgeFixtures = [];
+    const bridgeColliderBoxes = [];
+    let characterMixer = null;
+    // A shallow stream and arched timber bridge cross the lower avenue.
+    const water = new THREE.Mesh(
+      new THREE.BoxGeometry(112, 0.12, 4.6),
+      new THREE.MeshStandardMaterial({ color: 0x252e3d, emissive: 0x101a2b, roughness: 0.34, metalness: 0.45 })
+    );
+    water.position.set(0, -0.24, -34);
+    scene.add(water);
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x493733, roughness: 0.82 });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(10, 0.18, 7), bridgeMat);
+    bridge.position.set(0, 0.03, -34);
+    bridge.castShadow = true;
+    bridge.receiveShadow = true;
+    scene.add(bridge);
+    walkableSurfaces.push(bridge);
+    for (const x of [-4.7, 4.7]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 7), timberMat);
+      rail.position.set(x, 0.595, -34);
+      rail.castShadow = true;
+      scene.add(rail);
+      bridgeFixtures.push({ mesh: rail, offsetY: 0.595 });
+      const railCollider = {
+        minX: x - 0.11, maxX: x + 0.11, minY: 0.12, maxY: 1.07,
+        minZ: -37.5, maxZ: -30.5
+      };
+      sceneColliders.push(railCollider);
+      bridgeColliderBoxes.push(railCollider);
+      for (const z of [-36.5, -34, -31.5]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.32), timberMat);
+        post.position.set(x, 0.745, z);
+        scene.add(post);
+        bridgeFixtures.push({ mesh: post, offsetY: 0.745 });
+        const postCollider = {
+          minX: x - 0.16, maxX: x + 0.16, minY: 0.12, maxY: 1.37,
+          minZ: z - 0.16, maxZ: z + 0.16
+        };
+        sceneColliders.push(postCollider);
+        bridgeColliderBoxes.push(postCollider);
+      }
+    }
+
+    // Keep the existing lantern props as unlit daytime street furniture.
+    const lanternGeo = new THREE.BoxGeometry(0.55, 0.7, 0.55);
+    const lanternMat = new THREE.MeshStandardMaterial({ color: 0xe7bc78, roughness: 0.72 });
+    for (const z of [-2, -12, -22, -42, -51]) {
+      for (const x of [-8, 8]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 3.6, 6), timberMat);
+        post.position.set(x, 1.8, z);
+        post.castShadow = true;
+        scene.add(post);
+        const postCollider = {
+          minX: x - 0.14, maxX: x + 0.14, minY: 0, maxY: 3.6,
+          minZ: z - 0.14, maxZ: z + 0.14
+        };
+        sceneColliders.push(postCollider);
+        const lamp = new THREE.Mesh(lanternGeo, lanternMat);
+        lamp.position.set(x, 3.7, z);
+        scene.add(lamp);
+        terrainAnchoredProps.push({
+          x, z,
+          objects: [{ mesh: post, offsetY: 1.8 }, { mesh: lamp, offsetY: 3.7 }],
+          collider: postCollider
+        });
+      }
+    }
+
+    function findTerrainSurfaceHeight(x, z) {
+      if (!villageCollisionRoot || !villageCollisionBounds) return null;
+      terrainHits.length = 0;
+      terrainProbe.set(
+        terrainRayOrigin.set(x, villageCollisionBounds.max.y + 20, z),
+        verticalDown
+      );
+      terrainProbe.far = villageCollisionBounds.max.y - villageCollisionBounds.min.y + 40;
+      terrainProbe.intersectObject(villageCollisionRoot, true, terrainHits);
+      let lowestY = Infinity;
+      for (const hit of terrainHits) {
+        if (!hit.face) continue;
+        const normalY = groundNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y;
+        if (normalY < 0.52 || hit.point.y < villageCollisionBounds.min.y - 0.1) continue;
+        lowestY = Math.min(lowestY, hit.point.y);
+      }
+      return Number.isFinite(lowestY) ? lowestY : null;
+    }
+
+    function alignEnvironmentToTerrain() {
+      for (const mesh of roadMeshes) {
+        const positions = mesh.geometry.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+          const groundY = findTerrainSurfaceHeight(
+            mesh.position.x + positions.getX(i),
+            mesh.position.z + positions.getZ(i)
+          );
+          if (groundY !== null) positions.setY(i, groundY + 0.035 - mesh.position.y);
+        }
+        positions.needsUpdate = true;
+        mesh.geometry.computeVertexNormals();
+        mesh.geometry.computeBoundingBox();
+        mesh.geometry.computeBoundingSphere();
+      }
+
+      const bridgeGroundY = findTerrainSurfaceHeight(0, -34);
+      if (bridgeGroundY !== null) {
+        water.position.y = bridgeGroundY - 0.24;
+        bridge.position.y = bridgeGroundY + 0.03;
+        for (const fixture of bridgeFixtures) {
+          fixture.mesh.position.y = bridgeGroundY + fixture.offsetY;
+        }
+        for (const box of bridgeColliderBoxes) {
+          box.minY += bridgeGroundY;
+          box.maxY += bridgeGroundY;
+        }
+      }
+
+      for (const fixture of terrainAnchoredProps) {
+        const groundY = findTerrainSurfaceHeight(fixture.x, fixture.z);
+        if (groundY === null) continue;
+        for (const object of fixture.objects) {
+          object.mesh.position.y = groundY + object.offsetY;
+        }
+        fixture.collider.minY = groundY;
+        fixture.collider.maxY = groundY + 3.6;
+      }
+    }
+
+    const imageMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, side: THREE.DoubleSide,
+      depthWrite: false, toneMapped: false
+    });
+    const portrait = new THREE.Mesh(new THREE.PlaneGeometry(15, 15.5), imageMaterial);
+    portrait.position.set(18, 30, -32);
+    portrait.visible = false;
+    imageMaterial.color.set(0x9bdcff);
+    imageMaterial.opacity = 0.72;
+    imageMaterial.blending = THREE.AdditiveBlending;
+    scene.add(portrait);
+
+    // Convert the supplied JPEG's light checkerboard to transparency for a clean billboard.
+    new THREE.TextureLoader().load('./itachi.png', (source) => {
+      const image = source.image;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const r = pixels.data[i], g = pixels.data[i + 1], b = pixels.data[i + 2];
+        if (Math.max(r, g, b) - Math.min(r, g, b) < 24 && (r + g + b) / 3 > 182) {
+          pixels.data[i + 3] = 0;
+        }
+      }
+      context.putImageData(pixels, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      imageMaterial.map = texture;
+      imageMaterial.needsUpdate = true;
+      source.dispose();
+    }, undefined, (error) => {
+      console.error('Could not load itachi.png', error);
+      overlay.textContent = 'Could not load itachi.png. Keep it beside index.html and reload.';
+    });
+
+    // Scale the model into a large walkable landmark centered around the starting area.
+    new GLTFLoader().load('./village.glb', (gltf) => {
+      const village = gltf.scene;
+      const bounds = new THREE.Box3().setFromObject(village);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const horizontalSize = Math.max(size.x, size.z);
+      if (!Number.isFinite(horizontalSize) || horizontalSize <= 0) {
+        console.error('village.glb has no measurable 3D geometry');
+        return;
+      }
+
+      const scale = 72;
+      village.scale.setScalar(scale);
+      village.position.set(
+        -center.x * scale,
+        0,
+        -25 - center.z * scale
+      );
+      village.updateMatrixWorld(true);
+      const groundProbe = new THREE.Raycaster(
+        new THREE.Vector3(camera.position.x, size.y * scale + 20, camera.position.z),
+        new THREE.Vector3(0, -1, 0)
+      );
+      const groundHit = groundProbe.intersectObject(village, true)[0];
+      if (groundHit) {
+        village.position.y = -0.18 - groundHit.point.y;
+      } else {
+        village.position.y = -bounds.min.y * scale - 0.18;
+        console.warn('Could not find village ground beneath the starting position; using model bounds.');
+      }
+      village.updateMatrixWorld(true);
+      const originalShopFootprint = {
+        minX: -67, maxX: -53.5,
+        minZ: -12, maxZ: 2,
+        roofMinY: 1.2,
+        wallMinY: 0.05,
+        platformMaxY: 1.2
+      };
+      let removedShopTriangles = 0;
+      const shopTriangleVertices = [
+        new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
+      ];
+      const shopTriangleNormal = new THREE.Vector3();
+      const shopTriangleEdge = new THREE.Vector3();
+      function clipShopPolygon(polygon, axis, boundary, keepGreater) {
+        const clipped = [];
+        for (let i = 0; i < polygon.length; i++) {
+          const current = polygon[i];
+          const previous = polygon[(i + polygon.length - 1) % polygon.length];
+          const currentInside = keepGreater ? current[axis] >= boundary : current[axis] <= boundary;
+          const previousInside = keepGreater ? previous[axis] >= boundary : previous[axis] <= boundary;
+          if (currentInside !== previousInside) {
+            const amount = (boundary - previous[axis]) / (current[axis] - previous[axis]);
+            clipped.push([
+              previous[0] + (current[0] - previous[0]) * amount,
+              previous[1] + (current[1] - previous[1]) * amount
+            ]);
+          }
+          if (currentInside) clipped.push(current);
+        }
+        return clipped;
+      }
+      village.traverse((object) => {
+        if (!object.isMesh || !object.geometry.index) return;
+        const geometry = object.geometry;
+        const position = geometry.attributes.position;
+        const index = geometry.index;
+        const retainedIndices = [];
+        for (let i = 0; i < index.count; i += 3) {
+          let centerX = 0, centerY = 0, centerZ = 0;
+          for (let vertex = 0; vertex < 3; vertex++) {
+            shopTriangleVertices[vertex]
+              .fromBufferAttribute(position, index.getX(i + vertex))
+              .applyMatrix4(object.matrixWorld);
+            centerX += shopTriangleVertices[vertex].x / 3;
+            centerY += shopTriangleVertices[vertex].y / 3;
+            centerZ += shopTriangleVertices[vertex].z / 3;
+          }
+          const projectedTriangle = shopTriangleVertices.map(({ x, z }) => [x, z]);
+          const triangleArea = Math.abs(
+            (projectedTriangle[1][0] - projectedTriangle[0][0]) *
+              (projectedTriangle[2][1] - projectedTriangle[0][1]) -
+            (projectedTriangle[2][0] - projectedTriangle[0][0]) *
+              (projectedTriangle[1][1] - projectedTriangle[0][1])
+          ) / 2;
+          let overlap = projectedTriangle;
+          overlap = clipShopPolygon(overlap, 0, originalShopFootprint.minX, true);
+          overlap = clipShopPolygon(overlap, 0, originalShopFootprint.maxX, false);
+          overlap = clipShopPolygon(overlap, 1, originalShopFootprint.minZ, true);
+          overlap = clipShopPolygon(overlap, 1, originalShopFootprint.maxZ, false);
+          let overlapArea = 0;
+          for (let vertex = 0; vertex < overlap.length; vertex++) {
+            const current = overlap[vertex];
+            const next = overlap[(vertex + 1) % overlap.length];
+            overlapArea += current[0] * next[1] - next[0] * current[1];
+          }
+          const overlapRatio = triangleArea > 0 ? Math.abs(overlapArea) / (2 * triangleArea) : 0;
+          shopTriangleNormal
+            .subVectors(shopTriangleVertices[1], shopTriangleVertices[0])
+            .cross(shopTriangleEdge.subVectors(shopTriangleVertices[2], shopTriangleVertices[0]))
+            .normalize();
+          const centerInsideShop = centerX >= originalShopFootprint.minX &&
+            centerX <= originalShopFootprint.maxX &&
+            centerZ >= originalShopFootprint.minZ &&
+            centerZ <= originalShopFootprint.maxZ;
+          const overlapsShop = centerInsideShop || overlapRatio >= 0.05;
+          const isPlatform = shopTriangleNormal.y > 0.52 &&
+            centerY <= originalShopFootprint.platformMaxY;
+          const isOldRoofOrWall = centerY > originalShopFootprint.roofMinY ||
+            (centerY > originalShopFootprint.wallMinY && shopTriangleNormal.y < 0.75);
+          if (overlapsShop && !isPlatform && isOldRoofOrWall) {
+            removedShopTriangles++;
+          } else {
+            retainedIndices.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+          }
+        }
+        geometry.setIndex(retainedIndices);
+      });
+      if (removedShopTriangles === 0) {
+        console.error('Could not find the original ramen shop geometry in village.glb');
+      } else {
+        console.info(`Removed ${removedShopTriangles} triangles from the original ramen shop footprint.`);
+      }
+      village.traverse((object) => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+      scene.add(village);
+      villageCollisionRoot = village.clone(true);
+      villageCollisionRoot.traverse((object) => {
+        if (object.isMesh) {
+          object.material = villageCollisionMaterial;
+          object.layers.set(1);
+        }
+      });
+      scene.add(villageCollisionRoot);
+      collisionRoots.push(villageCollisionRoot);
+      villageCollisionRoot.updateMatrixWorld(true);
+      villageCollisionBounds = new THREE.Box3().setFromObject(villageCollisionRoot);
+      alignEnvironmentToTerrain();
+      new GLTFLoader().load('./ichiraku_ramen_shop.glb', (shopGltf) => {
+        const shop = shopGltf.scene;
+        const shopScale = 0.82;
+        const shopX = -60.3;
+        const shopZ = -5;
+        shop.rotation.y = -Math.PI / 4;
+        shop.scale.setScalar(shopScale);
+        shop.updateMatrixWorld(true);
+        const shopBounds = new THREE.Box3().setFromObject(shop);
+        const shopSize = shopBounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(shopSize.y) || shopSize.y <= 0) {
+          console.error('ichiraku_ramen_shop.glb has no measurable 3D geometry');
+          return;
+        }
+
+        const shopGroundY = findTerrainSurfaceHeight(shopX, shopZ);
+        if (shopGroundY === null) {
+          console.error('Could not find village ground beneath ichiraku_ramen_shop.glb');
+          return;
+        }
+
+        shop.position.set(
+          shopX - shopBounds.getCenter(new THREE.Vector3()).x,
+          shopGroundY - shopBounds.min.y,
+          shopZ - shopBounds.getCenter(new THREE.Vector3()).z
+        );
+        shop.updateMatrixWorld(true);
+        shop.traverse((object) => {
+          if (object.isMesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        scene.add(shop);
+
+        const shopCollisionRoot = shop.clone(true);
+        shopCollisionRoot.traverse((object) => {
+          if (object.isMesh) {
+            object.material = villageCollisionMaterial;
+            object.layers.set(1);
+          }
+        });
+        scene.add(shopCollisionRoot);
+        collisionRoots.push(shopCollisionRoot);
+        shopCollisionRoot.updateMatrixWorld(true);
+      }, undefined, (error) => {
+        console.error('Could not load ichiraku_ramen_shop.glb', error);
+        overlay.textContent = 'Could not load ichiraku_ramen_shop.glb. Keep it beside index.html and reload.';
+      });
+      const startHeight = findTerrainSurfaceHeight(camera.position.x, camera.position.z) ??
+        findGroundHeight(camera.position.x, camera.position.z, camera.position.y - groundLevel, 80, 80);
+      if (startHeight !== null) {
+        playerFeetY = startHeight;
+        lastSafeFeetY = startHeight;
+        lastSafePosition.set(camera.position.x, camera.position.z);
+        grounded = true;
+        camera.position.y = playerFeetY + groundLevel;
+      }
+
+      new GLTFLoader().load('./itachi_fight.glb', (characterGltf) => {
+        const character = characterGltf.scene;
+        const characterBounds = new THREE.Box3().setFromObject(character);
+        const characterSize = characterBounds.getSize(new THREE.Vector3());
+        if (!Number.isFinite(characterSize.y) || characterSize.y <= 0) {
+          console.error('itachi_fight.glb has no measurable 3D geometry');
+          return;
+        }
+
+        const characterScale = 5 / characterSize.y;
+        const characterX = 0;
+        const characterZ = 5;
+        character.scale.setScalar(characterScale);
+        character.position.set(characterX, 0, characterZ);
+        character.updateMatrixWorld(true);
+
+        const characterGroundY = findTerrainSurfaceHeight(characterX, characterZ);
+        const scaledCharacterBounds = new THREE.Box3().setFromObject(character);
+        character.position.y = characterGroundY !== null
+          ? characterGroundY - scaledCharacterBounds.min.y
+          : -bounds.min.y * scale - 0.18 - scaledCharacterBounds.min.y;
+
+        character.traverse((object) => {
+          if (object.isMesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        scene.add(character);
+
+        if (characterGltf.animations.length > 0) {
+          characterMixer = new THREE.AnimationMixer(character);
+          characterMixer.clipAction(characterGltf.animations[0])
+            .setLoop(THREE.LoopRepeat, Infinity)
+            .play();
+        } else {
+          console.info('itachi_fight.glb contains no animation clips; character loaded in a static pose.');
+        }
+      }, undefined, (error) => {
+        console.error('Could not load itachi_fight.glb', error);
+      });
+    }, undefined, (error) => {
+      console.error('Could not load village.glb', error);
+      overlay.textContent = 'Could not load village.glb. Keep it beside index.html and reload.';
+    });
+
+    const keys = new Set();
+    const gravity = 22;
+    const jumpSpeed = 8.5;
+    const walkSpeed = 5.2;
+    const runSpeed = 7.6;
+    const playerRadius = 0.45;
+    const playerHeight = 1.8;
+    const maximumStepUp = 0.45;
+    const maximumStepDown = 0.8;
+    let playerFeetY = 0;
+    let lastSafeFeetY = 0;
+    let verticalVelocity = 0;
+    let grounded = false;
+    const lastSafePosition = new THREE.Vector2(camera.position.x, camera.position.z);
+    const horizontalVelocity = new THREE.Vector2();
+    const targetVelocity = new THREE.Vector2();
+    const movementDirection = new THREE.Vector3();
+    const rayOrigin = new THREE.Vector3();
+    const groundHits = [];
+    const surfaceHits = [];
+    const collisionHits = [];
+    const ceilingCollisionHits = [];
+    const ceilingSurfaceHits = [];
+    const moveForwardVector = new THREE.Vector3();
+    const moveRightVector = new THREE.Vector3();
+    const groundProbeOffsets = [
+      [0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]
+    ];
+    controls.addEventListener('unlock', () => {
+      keys.clear();
+      horizontalVelocity.set(0, 0);
+      targetVelocity.set(0, 0);
+    });
+
+    function sampleGroundHeightAt(xAt, zAt, referenceY, maxAbove, searchBelow) {
+      groundHits.length = 0;
+      surfaceHits.length = 0;
+      groundRaycaster.set(rayOrigin.set(xAt, referenceY + maxAbove, zAt), verticalDown);
+      groundRaycaster.far = maxAbove + searchBelow;
+      if (villageCollisionRoot && villageCollisionBounds &&
+          xAt >= villageCollisionBounds.min.x - playerRadius && xAt <= villageCollisionBounds.max.x + playerRadius &&
+          zAt >= villageCollisionBounds.min.z - playerRadius && zAt <= villageCollisionBounds.max.z + playerRadius) {
+        groundRaycaster.intersectObjects(collisionRoots, true, groundHits);
+      }
+      groundRaycaster.intersectObjects(walkableSurfaces, true, surfaceHits);
+      let highestY = -Infinity;
+      for (let i = 0; i < groundHits.length + surfaceHits.length; i++) {
+        const hit = i < groundHits.length ? groundHits[i] : surfaceHits[i - groundHits.length];
+        if (!hit.face || hit.point.y < referenceY - searchBelow || hit.point.y > referenceY + maxAbove) continue;
+        const normalY = groundNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y;
+        if (normalY < 0.52 || hit.point.y <= highestY) continue;
+        highestY = hit.point.y;
+      }
+      return Number.isFinite(highestY) ? highestY : null;
+    }
+
+    function findGroundHeight(x, z, referenceY, maxAbove, maxBelow) {
+      const searchBelow = villageCollisionBounds
+        ? Math.max(maxBelow, referenceY - villageCollisionBounds.min.y + 1)
+        : maxBelow;
+
+      const centerHeight = sampleGroundHeightAt(x, z, referenceY, maxAbove, searchBelow);
+      if (centerHeight !== null) return centerHeight;
+      let supportedHeight = null;
+      for (const [offsetX, offsetZ] of groundProbeOffsets) {
+        const height = sampleGroundHeightAt(x + offsetX, z + offsetZ, referenceY, maxAbove, searchBelow);
+        if (height !== null && (supportedHeight === null || height > supportedHeight)) {
+          supportedHeight = height;
+        }
+      }
+      return supportedHeight;
+    }
+
+    function canMoveTo(x, z, deltaX, deltaZ) {
+      const bodyBottom = playerFeetY + 0.08;
+      const bodyTop = playerFeetY + playerHeight;
+      if (grounded && villageCollisionRoot &&
+          findGroundHeight(x, z, playerFeetY, maximumStepUp, maximumStepDown) === null) {
+        return false;
+      }
+      if (sceneColliders.some((box) =>
+        bodyTop > box.minY && bodyBottom < box.maxY &&
+        x + playerRadius > box.minX && x - playerRadius < box.maxX &&
+        z + playerRadius > box.minZ && z - playerRadius < box.maxZ
+      )) return false;
+
+      const distance = Math.hypot(deltaX, deltaZ);
+      if (collisionRoots.length === 0 || distance === 0) return true;
+
+      movementDirection.set(deltaX / distance, 0, deltaZ / distance);
+      collisionRaycaster.far = distance + playerRadius * 2;
+      for (const height of [0.8, 1.5]) {
+        collisionRaycaster.set(
+          rayOrigin.set(
+            x - deltaX - movementDirection.x * playerRadius,
+            playerFeetY + height,
+            z - deltaZ - movementDirection.z * playerRadius
+          ),
+          movementDirection
+        );
+        for (const root of collisionRoots) {
+          collisionHits.length = 0;
+          collisionRaycaster.intersectObject(root, true, collisionHits);
+          if (collisionHits.length > 0) return false;
+        }
+      }
+      return true;
+    }
+
+    addEventListener('keydown', (event) => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
+        keys.add(event.code);
+        if (event.code !== 'ShiftLeft' && event.code !== 'ShiftRight') event.preventDefault();
+      }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat && controls.isLocked && grounded) {
+          verticalVelocity = jumpSpeed;
+          grounded = false;
+        }
+      }
+    });
+    addEventListener('keyup', (event) => keys.delete(event.code));
+    addEventListener('blur', () => keys.clear());
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.05);
+      sky.position.copy(camera.position);
+      for (const cloud of cloudInstances) {
+        const driftedX = (
+          cloud.originX + clock.elapsedTime * cloud.speed + 850 + 1700
+        ) % 1700;
+        cloud.mesh.position.x = driftedX - 850;
+        cloud.mesh.position.z = cloud.originZ +
+          Math.sin(clock.elapsedTime * 0.035 + cloud.phase) * 1.25;
+      }
+      if (characterMixer) characterMixer.update(delta);
+      if (controls.isLocked) {
+        const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+        const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+        const magnitude = Math.hypot(forward, strafe) || 1;
+        camera.getWorldDirection(moveForwardVector);
+        moveForwardVector.y = 0;
+        moveForwardVector.normalize();
+        moveRightVector.crossVectors(moveForwardVector, camera.up).normalize();
+        targetVelocity.set(
+          (moveForwardVector.x * forward + moveRightVector.x * strafe) / magnitude *
+            (keys.has('ShiftLeft') || keys.has('ShiftRight') ? runSpeed : walkSpeed),
+          (moveForwardVector.z * forward + moveRightVector.z * strafe) / magnitude *
+            (keys.has('ShiftLeft') || keys.has('ShiftRight') ? runSpeed : walkSpeed)
+        );
+        const isMoving = forward !== 0 || strafe !== 0;
+        const response = 1 - Math.exp(-(isMoving ? 18 : 16) * delta);
+        horizontalVelocity.lerp(targetVelocity, response);
+        const deltaX = horizontalVelocity.x * delta;
+        const deltaZ = horizontalVelocity.y * delta;
+        const moved = Math.abs(deltaX) > 0.0001 || Math.abs(deltaZ) > 0.0001;
+        if (moved) {
+          const nextX = THREE.MathUtils.clamp(camera.position.x + deltaX, -155, 155);
+          const nextZ = THREE.MathUtils.clamp(camera.position.z + deltaZ, -165, 155);
+          if (Math.abs(deltaX) > 0.0001) {
+            if (canMoveTo(nextX, camera.position.z, deltaX, 0)) camera.position.x = nextX;
+            else horizontalVelocity.x = 0;
+          }
+          if (Math.abs(deltaZ) > 0.0001) {
+            if (canMoveTo(camera.position.x, nextZ, 0, deltaZ)) camera.position.z = nextZ;
+            else horizontalVelocity.y = 0;
+          }
+        }
+
+        if (moved && grounded && verticalVelocity === 0) {
+          const stepHeight = findGroundHeight(camera.position.x, camera.position.z, playerFeetY, maximumStepUp, 0.8);
+          if (stepHeight !== null) playerFeetY = stepHeight;
+          else grounded = false;
+        }
+      }
+
+      if (grounded) {
+        verticalVelocity = 0;
+      } else {
+        const previousFeetY = playerFeetY;
+        verticalVelocity -= gravity * delta;
+        const nextFeetY = playerFeetY + verticalVelocity * delta;
+        if (verticalVelocity <= 0) {
+          const landingHeight = findGroundHeight(camera.position.x, camera.position.z, playerFeetY, maximumStepUp, 80);
+          if (landingHeight !== null && nextFeetY <= landingHeight && previousFeetY >= landingHeight - 0.05) {
+            playerFeetY = landingHeight;
+            verticalVelocity = 0;
+            grounded = true;
+          } else {
+            playerFeetY = nextFeetY;
+          }
+        } else {
+          const ceilingOrigin = rayOrigin.set(camera.position.x, previousFeetY + playerHeight, camera.position.z);
+          ceilingRaycaster.set(ceilingOrigin, verticalUp);
+          ceilingRaycaster.far = nextFeetY - previousFeetY;
+          ceilingCollisionHits.length = 0;
+          ceilingSurfaceHits.length = 0;
+          if (collisionRoots.length > 0) {
+            ceilingRaycaster.intersectObjects(collisionRoots, true, ceilingCollisionHits);
+          }
+          ceilingRaycaster.intersectObjects(walkableSurfaces, true, ceilingSurfaceHits);
+          const villageCeiling = ceilingCollisionHits[0];
+          const surfaceCeiling = ceilingSurfaceHits[0];
+          const ceilingHit = !villageCeiling ? surfaceCeiling
+            : !surfaceCeiling || villageCeiling.distance < surfaceCeiling.distance
+              ? villageCeiling : surfaceCeiling;
+          const hitStaticCeiling = sceneColliders.some((box) =>
+            camera.position.x + playerRadius > box.minX && camera.position.x - playerRadius < box.maxX &&
+            camera.position.z + playerRadius > box.minZ && camera.position.z - playerRadius < box.maxZ &&
+            box.minY < nextFeetY + playerHeight && box.maxY > previousFeetY + playerHeight
+          );
+          if (ceilingHit || hitStaticCeiling) {
+            playerFeetY = ceilingHit
+              ? Math.min(nextFeetY, ceilingHit.point.y - playerHeight)
+              : previousFeetY;
+            verticalVelocity = 0;
+          } else {
+            playerFeetY = nextFeetY;
+          }
+        }
+      }
+      if (grounded) {
+        lastSafeFeetY = playerFeetY;
+        lastSafePosition.set(camera.position.x, camera.position.z);
+      } else if (villageCollisionBounds && playerFeetY < villageCollisionBounds.min.y - 2) {
+        camera.position.x = lastSafePosition.x;
+        camera.position.z = lastSafePosition.y;
+        playerFeetY = lastSafeFeetY;
+        verticalVelocity = 0;
+        horizontalVelocity.set(0, 0);
+        grounded = true;
+      }
+      camera.position.y = playerFeetY + groundLevel;
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
