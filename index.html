@@ -15,7 +15,7 @@
       background: linear-gradient(#27485caa, transparent 150px); cursor: pointer;
     }
     #instructions.hidden { display: none; }
-    #debug-overlay, #tree-tool-help {
+    #debug-overlay, #tree-tool-help, #credits, #model-selection, #model-panel {
       position: fixed; z-index: 2; color: #fff; background: #101820bf;
       font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       pointer-events: none; user-select: none;
@@ -25,15 +25,40 @@
       white-space: pre-line;
     }
     #debug-overlay.hidden { display: none; }
-    #tree-tool-help {
-      bottom: 12px; left: 12px; max-width: calc(100vw - 24px); padding: 6px 9px;
-    }
+    #model-hud { position: fixed; bottom: 12px; left: 12px; z-index: 2; max-width: calc(100vw - 24px); pointer-events: none; }
+    #tree-tool-help, #model-selection { position: static; width: fit-content; max-width: 100%; padding: 6px 9px; }
+    #credits { top: 12px; right: 12px; padding: 6px 9px; pointer-events: auto; }
+    #credits a { color: inherit; }
+    #credits[hidden] { display: none; }
+    #model-selection { margin-bottom: 6px; white-space: pre-line; }
+    #model-panel { top: 12px; right: 12px; padding: 10px; white-space: pre-line; max-width: 430px; }
+    #model-panel[hidden] { display: none; }
+    #pain-message { position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 3; color: white; background: #210c0cdd; padding: 10px 16px;
+      font: 16px system-ui, sans-serif; pointer-events: none; }
+    #pain-message[hidden] { display: none; }
+    .pain-screen { position: fixed; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; }
+    .pain-eyes { position: absolute; left: 50%; top: 50%; width: 40vw; display: flex; gap: 5%;
+      transform: translate(-50%, -50%); opacity: 0; }
+    .pain-eye { position: relative; width: 47.5%; overflow: hidden; }
+    .pain-eye canvas { width: 100%; height: auto; }
+    .pain-lid { position: absolute; left: 0; width: 100%; height: 50%; background: #000; transform: scaleY(0); }
+    .pain-lid.top { top: 0; transform-origin: top; }
+    .pain-lid.bottom { bottom: 0; transform-origin: bottom; }
+    .pain-vignette { position: fixed; inset: 0; z-index: 9; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 30%, rgba(120, 0, 0, .8) 100%); opacity: 0; }
   </style>
 </head>
 <body>
   <div id="instructions">Click to enter the Genjutsu. Use WASD to move, Shift to run, and Space to jump.</div>
   <div id="debug-overlay" aria-live="polite"></div>
-  <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | 1 / 2 move guard to me</div>
+  <div id="model-hud">
+    <div id="model-selection">Selected model: loading...</div>
+    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute</div>
+  </div>
+  <div id="model-panel" hidden></div>
+  <div id="pain-message" hidden aria-live="polite"></div>
+  <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]</div>
   <script type="importmap">
     {
       "imports": {
@@ -48,8 +73,6 @@
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-    import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
 
     // Sun settings: adjust these to change the sun and its lighting.
@@ -60,17 +83,33 @@
     const SUN_DISC_SIZE = 90;   // visible diameter of the solid sun disc (about 6.5% of SUN_GLOW_SIZE)
     const SUN_DISTANCE = 900;
 
-    // ===== GATE GUARDS: edit these positions (world X/Z) to move the guards =====
-    // The gate opening is centred at X -93.07, Z 78.64 and the walkway runs north (towards -Z).
-    // yaw: null = face the walkway, turned slightly towards the other guard. Keys 1 / 2 move guard 1 / 2 to you.
-    const GUARD_POSITIONS = [
-      { name: 'Guard 1 (left)',  x: -95.5, z: 78.64, yaw: null },
-      { name: 'Guard 2 (right)', x: -90.5, z: 78.64, yaw: null }
+    const PAIN_HEIGHT_ABOVE_ROOF = 55;
+    const PAIN_FACING_Y = 0;
+    const PAIN_SCALE = 20.5;
+    const PAIN_BUTTON = { name: 'Pain button', file: 'pain-button', x: 4, z: 18, rotation: Math.PI, scale: 1, proceduralButton: true };
+    const PAIN_FADE_IN_SECONDS = 1.5;
+    const PAIN_EYES_SECONDS = 3;
+    const PAIN_BLINK_SECONDS = 1;
+    const PAIN_DESTRUCTION_SECONDS = 7;
+    const PAIN_DESTRUCTION_RISE_SECONDS = 1;
+    const PAIN_DESTRUCTION_RECOVERY_SECONDS = 2;
+    const PAIN_SHOCKWAVE_SPEED = 120;
+    const PAIN_STONE_COUNT = 120;
+    const PAIN_DUST_COUNT = 600;
+    const PAIN_ASH_COUNT = 400;
+    const PAIN_DEBRIS_COUNT = 240;
+    const PAIN_SHAKE_STRENGTH = 0.18;
+    const PAIN_FADE_OUT_SECONDS = 1.5;
+    const PAIN_MUSIC_LEVEL = 0.15;
+    const PAIN_AUDIO_VOLUME = 0.35;
+
+    // Scale uses each GLB's original units; placements can be edited in-game.
+    const MODEL_PLACEMENTS = [
+      { name: 'Sasuke (Hebi)', file: 'sasuke_uchiha_hebi.glb', x: -5, z: 18, rotation: Math.PI, scale: 1.057649 },
+      { name: 'Naruto', file: 'naruto.glb', x: 0, z: 0, rotation: 0, scale: 0.4602883, atRamen: true, forwardOffset: Math.PI },
+      { name: 'Pain', file: 'pain_free_fire_original_rig.glb', x: -1.46, z: -32.75, rotation: PAIN_FACING_Y, scale: PAIN_SCALE, aboveHokage: true, hover: true, placementVersion: 6 },
+      PAIN_BUTTON
     ];
-    const GUARD_HEIGHT = 1.8;           // character height in world units (player camera is 1.7)
-    const GUARD_ANIMATION_RANGE = 80;   // guards animate only when the player is closer than this
-    const GUARD_COLLIDER_RADIUS = 0.45;
-    const GUARD_TURN_IN = 0.6;          // radians turned towards the other guard (about 35 degrees)
 
     // Bird settings: adjust these to change the eagles and the small flock.
     const ENABLE_BIRD_SOUND = true;    // false removes the eagle cry entirely
@@ -93,6 +132,8 @@
     scene.fog = new THREE.FogExp2(0xc8e2ed, 0.0015);
 
     const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1000);
+    camera.rotation.order = 'YXZ';
+    camera.up.set(0, 1, 0);
     const eyeHeight = 1.7;
     camera.position.set(0, eyeHeight, 18);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -106,6 +147,8 @@
 
     const controls = new PointerLockControls(camera, renderer.domElement);
     controls.pointerSpeed = 1.7;
+    controls.minPolarAngle = Math.PI / 180;
+    controls.maxPolarAngle = Math.PI - Math.PI / 180;
     const overlay = document.querySelector('#instructions');
     const debugOverlay = document.querySelector('#debug-overlay');
     let debugOverlayVisible = true;
@@ -1204,6 +1247,12 @@
     const gravity = 22;
     const maximumFallSpeed = 35;
     const maximumFrameDelta = 0.05;
+    let skyMode = false;
+    const skyVerticalSpeed = walkSpeed;
+    const skyRay = new THREE.Raycaster();
+    const skyOrigin = new THREE.Vector3();
+    const skyDirection = new THREE.Vector3();
+    const skyHits = [];
     const playerRadius = 0.4;
     const playerStepHeight = 0.5;
     const snapDownDistance = 0.35;
@@ -1226,6 +1275,7 @@
     const groundHits = [];
     const wallHits = [];
     const solidMeshes = [];
+    const villageSolidMeshes = [];
     const colliderMaterial = new THREE.MeshBasicMaterial({
       side: THREE.DoubleSide,
       visible: false
@@ -1407,6 +1457,7 @@
         }
       });
       addSolidMeshes(village);
+      villageSolidMeshes.push(...solidMeshes);
       applyWrongWaterTerrainPatch();
       const spawnGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y, 100, 200);
       if (spawnGround !== null) player.feet.y = spawnGround;
@@ -1417,14 +1468,16 @@
       loadCustomSakuraTrees();
       loadCanalPath();
       startBirdTerrainScan(villageBounds);
-      loadGuards();
-      window.__d = { camera, player, THREE, solidMeshes, guards, findGroundHeight, renderer, scene, updateGuards }; // TEMPDBG
+      loadModels();
     }
 
     loader.load('./village.glb', addVillage, undefined, (error) => {
       console.error('Could not load village.glb', error);
       overlay.textContent = 'Could not load village.glb. Keep it beside index.html and reload.';
     });
+
+    let resolveRamenForModels;
+    const ramenForModelsReady = new Promise((resolve) => { resolveRamenForModels = resolve; });
 
     loader.load('./ichiraku_ramen_shop.glb', (gltf) => {
       const shop = gltf.scene;
@@ -1439,9 +1492,11 @@
         }
       });
       addSolidMeshes(shop);
+      resolveRamenForModels(shop);
     }, undefined, (error) => {
       console.error('Could not load ichiraku_ramen_shop.glb', error);
       overlay.textContent = 'Could not load ichiraku_ramen_shop.glb. Keep it beside index.html and reload.';
+      resolveRamenForModels(null);
     });
 
     controls.addEventListener('unlock', () => {
@@ -1450,8 +1505,71 @@
       targetVelocity.set(0, 0);
     });
 
+    document.addEventListener('mousemove', (event) => {
+      if (painArcActive) event.stopImmediatePropagation();
+    }, true);
+
     addEventListener('keydown', (event) => {
-      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
+      if (event.code === 'F4' && !event.repeat) {
+        event.preventDefault();
+        painAudioMuted = !painAudioMuted;
+        if (painArc) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
+        console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
+        return;
+      }
+      if (painArcActive) {
+        event.preventDefault();
+        if (event.code === 'Backspace' && !event.repeat) stopPainArc();
+        return;
+      }
+      if ((event.code === 'Enter' || event.code === 'F9') && !event.repeat) {
+        if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
+          event.preventDefault();
+          startPainArc();
+          return;
+        }
+      }
+      if (event.code === 'Backspace') {
+        event.preventDefault();
+        return;
+      }
+      if (event.code === 'KeyZ' && !event.repeat) {
+        event.preventDefault();
+        modelPanel.hidden = !modelPanel.hidden;
+        updateModelPanel();
+        return;
+      }
+      if (!modelPanel.hidden && handleModelPanelKey(event)) return;
+      if ((event.code === 'F7' || event.code === 'F8') && !event.repeat) {
+        event.preventDefault();
+        togglePainBehavior(event.code);
+        return;
+      }
+      if (event.code === 'F6') {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (!skyMode && (!controls.isLocked || !modelPanel.hidden)) {
+          console.warn('[Sky mode] Close the panel and enter the game before enabling sky mode.');
+          return;
+        }
+        skyMode = !skyMode;
+        player.velocity.y = 0;
+        player.grounded = false;
+        keys.delete('Space');
+        return;
+      }
+      if (event.code === 'Backquote' && !event.repeat) {
+        event.preventDefault();
+        togglePainGlow();
+        return;
+      }
+      if (!event.repeat && ['Digit0', 'Semicolon', 'Quote', 'Backslash'].includes(event.code)) {
+        event.preventDefault();
+        controlNarutoAnimation(event.code);
+        return;
+      }
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code) ||
+          (skyMode && event.code === 'Space')) {
         keys.add(event.code);
         event.preventDefault();
       }
@@ -1465,6 +1583,17 @@
       if (event.shiftKey && event.code === 'KeyC') {
         event.preventDefault();
         if (!event.repeat) clearCustomSakuraTrees();
+      } else if (event.code === 'KeyC' && !event.repeat) {
+        const credits = document.querySelector('#credits');
+        credits.hidden = !credits.hidden;
+      } else if (event.code === 'KeyH' && !event.repeat) {
+        moveSelectedModel();
+      } else if (event.code === 'KeyF' && !event.repeat) {
+        turnSelectedModel();
+      } else if ((event.code === 'KeyQ' || event.code === 'KeyE') && !event.repeat) {
+        resizeSelectedModel(event.code === 'KeyE' ? 1.1 : 0.9);
+      } else if (event.code === 'KeyI' && !event.repeat) {
+        cycleSelectedModel();
       } else if (event.code === 'KeyT' && !event.repeat) {
         event.preventDefault();
         placeCustomSakuraTree();
@@ -1489,8 +1618,6 @@
       } else if (event.code === 'BracketRight' || event.code === 'BracketLeft') {
         event.preventDefault();
         adjustNearestCanalWidth((event.code === 'BracketRight' ? 1 : -1) * (event.shiftKey ? 0.5 : 0.1));
-      } else if ((event.code === 'Digit1' || event.code === 'Digit2') && !event.repeat) {
-        moveGuardToPlayer(event.code === 'Digit1' ? 0 : 1);
       } else if (event.code === 'KeyV' && !event.repeat) {
         event.preventDefault();
         birdsEnabled = !birdsEnabled;
@@ -1526,7 +1653,7 @@
       }
       if (event.code === 'Space') {
         event.preventDefault();
-        if (!event.repeat && controls.isLocked && player.grounded) {
+        if (!skyMode && !event.repeat && controls.isLocked && player.grounded) {
           player.velocity.y = jumpSpeed;
           player.grounded = false;
         }
@@ -1554,6 +1681,16 @@
         const feetForCollision = player.feet.clone();
         if (canStep) feetForCollision.y = nextGround;
         if (isMovementBlocked(feetForCollision, moveX, moveZ)) continue;
+        if (skyMode && !keys.has('Space')) {
+          const ground = findGroundHeight(nextX, nextZ, player.feet.y, playerStepHeight, 0.03);
+          if (ground !== null && ground >= player.feet.y - 0.02) {
+            player.feet.set(nextX, ground, nextZ);
+            player.velocity.y = 0;
+            player.grounded = true;
+            skyMode = false;
+            continue;
+          }
+        }
         player.feet.x = nextX;
         player.feet.z = nextZ;
         if (canStep) {
@@ -1563,6 +1700,40 @@
         } else {
           player.grounded = false;
         }
+      }
+    }
+
+    function moveSkyVertically(delta) {
+      if (!controls.isLocked || !modelPanel.hidden) return;
+      const direction = Number(keys.has('Space')) - Number(keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      if (!direction) return;
+      const distance = skyVerticalSpeed * delta;
+      let permitted = distance;
+      let groundHit = null;
+      skyDirection.set(0, direction, 0);
+      for (const [x, z] of [[0, 0], [playerRadius * 0.7, 0], [-playerRadius * 0.7, 0],
+        [0, playerRadius * 0.7], [0, -playerRadius * 0.7]]) {
+        skyRay.set(skyOrigin.set(player.feet.x + x,
+          player.feet.y + (direction > 0 ? eyeHeight - 0.03 : 0.03), player.feet.z + z), skyDirection);
+        skyRay.far = distance + 0.03;
+        skyHits.length = 0;
+        skyRay.intersectObjects(solidMeshes, false, skyHits);
+        if (!skyHits.length) continue;
+        const hit = skyHits[0];
+        const hitDistance = Math.max(0, hit.distance - 0.03);
+        if (hitDistance <= permitted) {
+          permitted = hitDistance;
+          groundHit = direction < 0 && hit.face &&
+            wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y >= 0.55 ? hit : null;
+        }
+      }
+      player.feet.y = Math.min(250, player.feet.y + direction * permitted);
+      if (groundHit) {
+        player.feet.y = groundHit.point.y;
+        player.velocity.y = 0;
+        player.grounded = true;
+        skyMode = false;
+        keys.delete('Space');
       }
     }
 
@@ -1576,9 +1747,9 @@
       moveRightVector.crossVectors(moveForwardVector, camera.up).normalize();
       targetVelocity.set(
         (moveForwardVector.x * forward + moveRightVector.x * strafe) / magnitude *
-          (keys.has('ShiftLeft') || keys.has('ShiftRight') ? runSpeed : walkSpeed),
+          (!skyMode && (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? runSpeed : walkSpeed),
         (moveForwardVector.z * forward + moveRightVector.z * strafe) / magnitude *
-          (keys.has('ShiftLeft') || keys.has('ShiftRight') ? runSpeed : walkSpeed)
+          (!skyMode && (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? runSpeed : walkSpeed)
       );
       const isMoving = forward !== 0 || strafe !== 0;
       horizontalVelocity.lerp(targetVelocity, 1 - Math.exp(-(isMoving ? 18 : 16) * delta));
@@ -1587,7 +1758,11 @@
         movePlayer(horizontalVelocity.x * delta, horizontalVelocity.y * delta);
       }
 
-      if (player.grounded) {
+      if (skyMode) {
+        moveSkyVertically(delta);
+      }
+
+      if (!skyMode && player.grounded) {
         const ground = findGroundHeight(
           player.feet.x,
           player.feet.z,
@@ -1604,7 +1779,7 @@
         }
       }
 
-      if (!player.grounded) {
+      if (!skyMode && !player.grounded) {
         const previousY = player.feet.y;
         player.velocity.y = Math.max(
           player.velocity.y - gravity * delta,
@@ -1633,412 +1808,1351 @@
         player.velocity.set(0, 0, 0);
         horizontalVelocity.set(0, 0);
         player.grounded = true;
+        skyMode = false;
       }
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
     }
+    // ===== VILLAGE CHARACTERS =====
+    const MODEL_STORAGE_KEY = 'genjutsu.modelPlacements.v2';
+    const MODEL_SELECTION_KEY = 'genjutsu.selectedModel.v2';
+    const modelRay = new THREE.Raycaster();
+    const modelOrigin = new THREE.Vector3();
+    const modelDirection = new THREE.Vector3();
+    const modelSelection = document.querySelector('#model-selection');
+    const modelPanel = document.querySelector('#model-panel');
+    const auraColors = [0xff8c20, 0x318dff, 0xffffff];
+    const animationSpeeds = [0.5, 1, 1.5];
+    const painMessage = document.querySelector('#pain-message');
+    let painArcActive = false;
+    let painArc = null;
+    let painAudioMuted = false;
+    let narutoAnimation = null;
+    let selectedModelIndex = 0;
+    let characters = [];
 
-    // ===== GATE GUARDS =====
-    const GUARD_STORAGE_KEY = 'genjutsu.guardPositions';
-    const guards = [];
-    const guardWorkVector = new THREE.Vector3();
-    const guardWorkQuaternion = new THREE.Quaternion();
-    const guardDirection = new THREE.Vector3();
-
-    function loadSavedGuardPositions() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(GUARD_STORAGE_KEY) || 'null');
-        if (!Array.isArray(saved)) return;
-        saved.forEach((entry, index) => {
-          if (GUARD_POSITIONS[index] && entry && Number.isFinite(entry.x) && Number.isFinite(entry.z)) {
-            GUARD_POSITIONS[index].x = entry.x;
-            GUARD_POSITIONS[index].z = entry.z;
-            GUARD_POSITIONS[index].yaw = Number.isFinite(entry.yaw) ? entry.yaw : null;
-          }
-        });
-      } catch (error) {
-        console.warn('[Guards] Could not read saved positions.', error);
-      }
+    function isNearPainButton() {
+      const button = characters.find((character) => character.proceduralButton && character.group);
+      return !!button && button.group.position.distanceTo(player.feet) <= 3;
     }
 
-    function makeLeafSymbolTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 96;
-      const ctx = canvas.getContext('2d');
-      const gradient = ctx.createLinearGradient(0, 0, 0, 96);
-      gradient.addColorStop(0, '#e9edf2');
-      gradient.addColorStop(0.5, '#b9c0c9');
-      gradient.addColorStop(1, '#8e97a3');
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, 256, 96);
-      ctx.strokeStyle = '#6c7480';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, 252, 92);
-      ctx.strokeStyle = '#2a3140';
-      ctx.fillStyle = '#2a3140';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      for (let i = 0; i <= 90; i++) {
-        const angle = i * 0.2;
-        const radius = 3 + i * 0.3;
-        const x = 128 + Math.cos(angle) * radius;
-        const y = 48 + Math.sin(angle) * radius * 0.95;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(128 + 26, 48 + 14);
-      ctx.lineTo(128 + 36, 48 + 30);
-      ctx.lineTo(128 + 12, 48 + 30);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      for (const x of [14, 242]) {
+    function createPainEyes() {
+      const screen = document.createElement('div');
+      screen.className = 'pain-screen';
+      const eyes = document.createElement('div');
+      eyes.className = 'pain-eyes';
+      const lids = [];
+      for (let i = 0; i < 2; i++) {
+        const eye = document.createElement('div');
+        eye.className = 'pain-eye';
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 220;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Could not create Rinnegan canvas.');
+        ctx.shadowColor = '#b365ff';
+        ctx.shadowBlur = 28;
+        ctx.fillStyle = '#b78cdb';
         ctx.beginPath();
-        ctx.arc(x, 14, 4, 0, Math.PI * 2);
-        ctx.arc(x, 82, 4, 0, Math.PI * 2);
+        ctx.moveTo(20, 110);
+        ctx.quadraticCurveTo(200, -25, 380, 110);
+        ctx.quadraticCurveTo(200, 245, 20, 110);
         ctx.fill();
-      }
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 4;
-      return texture;
-    }
-
-    function makeFlakJacketTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 512;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#4c6b3a';
-      ctx.fillRect(0, 0, 512, 256);
-      for (let i = 0; i < 900; i++) {
-        ctx.fillStyle = `rgba(${20 + Math.random() * 30},${40 + Math.random() * 30},20,0.07)`;
-        ctx.fillRect(Math.random() * 512, Math.random() * 256, 3, 3);
-      }
-      ctx.strokeStyle = '#26381c';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(256, 0);
-      ctx.lineTo(256, 256);
-      ctx.stroke();
-      // Pockets sit either side of the zip (front of the jacket is at u = 0.5)
-      for (const side of [-1, 1]) {
-        const x = 256 + side * 62;
-        ctx.strokeRect(x - 34, 118, 68, 96);
-        ctx.beginPath();
-        ctx.moveTo(x - 34, 138);
-        ctx.lineTo(x + 34, 138);
-        ctx.stroke();
-        ctx.strokeRect(x - 34, 36, 68, 52);
-      }
-      ctx.strokeStyle = '#2f4523';
-      for (let x = 0; x < 512; x += 64) {
-        ctx.beginPath();
-        ctx.moveTo(x, 232);
-        ctx.lineTo(x, 256);
-        ctx.stroke();
-      }
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 4;
-      return texture;
-    }
-
-    function makeBandageTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#e4e2da';
-      ctx.fillRect(0, 0, 64, 128);
-      ctx.fillStyle = '#c8c6bd';
-      for (let y = 0; y < 128; y += 16) ctx.fillRect(0, y, 64, 3);
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      return texture;
-    }
-
-    // Attaches a mesh to a bone while placing it at a world-space position, axis aligned with the world at bind pose.
-    function attachToBoneAtWorld(mesh, bone, worldPosition) {
-      bone.updateWorldMatrix(true, false);
-      const worldScale = new THREE.Vector3();
-      bone.matrixWorld.decompose(guardWorkVector, guardWorkQuaternion, worldScale);
-      mesh.position.copy(worldPosition);
-      bone.worldToLocal(mesh.position);
-      mesh.quaternion.copy(guardWorkQuaternion).invert();
-      mesh.scale.set(1 / worldScale.x, 1 / worldScale.y, 1 / worldScale.z);
-      bone.add(mesh);
-    }
-
-    function dressGuardAsShinobi(model) {
-      model.updateMatrixWorld(true);
-      const bone = (name) => model.getObjectByName(name);
-      const prefix = (() => {
-        let found = 'mixamorig';
-        model.traverse((object) => {
-          const match = object.isBone && /^(mixamorig\d*)Hips$/.exec(object.name);
-          if (match) found = match[1];
-        });
-        return found;
-      })();
-      const worldOf = (name) => bone(prefix + name).getWorldPosition(new THREE.Vector3());
-
-      // Recolour the clothing (they share one texture atlas, so give each piece its own plain colour)
-      const clothing = {
-        Ch31_Sweater: 0x243a68,
-        Ch31_Pants: 0x1c2d55,
-        Ch31_Collar: 0x1a2a50,
-        Ch31_Shoes: 0x16203d
-      };
-      model.traverse((object) => {
-        if (!object.isMesh) return;
-        object.frustumCulled = false;
-        object.material = Array.isArray(object.material) ? object.material.map((m) => m.clone()) : object.material.clone();
-        const color = clothing[object.name];
-        if (color !== undefined) {
-          object.material.map = null;
-          object.material.color.setHex(color);
-          object.material.specular?.setHex(0x111111);
-          object.material.shininess = 8;
-          object.material.needsUpdate = true;
+        ctx.shadowBlur = 0;
+        ctx.save();
+        ctx.clip();
+        const iris = ctx.createRadialGradient(200, 110, 8, 200, 110, 140);
+        iris.addColorStop(0, '#d6c6e8');
+        iris.addColorStop(1, '#a476c7');
+        ctx.fillStyle = iris;
+        ctx.fillRect(0, 0, 400, 220);
+        ctx.strokeStyle = '#685078';
+        ctx.lineWidth = 3;
+        for (let radius = 20; radius <= 120; radius += 20) {
+          ctx.beginPath();
+          ctx.arc(200, 110, radius, 0, Math.PI * 2);
+          ctx.stroke();
         }
-      });
-
-      // Forehead protector on the head bone
-      const head = worldOf('Head');
-      const headTop = worldOf('HeadTop_End');
-      const headHeight = headTop.y - head.y;
-      const foreheadY = head.y + headHeight * 0.66;
-      const headBone = bone(prefix + 'Head');
-      const bandGeometry = new THREE.CylinderGeometry(1, 1, headHeight * 0.2, 28, 1, true);
-      bandGeometry.scale(headHeight * 0.43, 1, headHeight * 0.5);
-      const bandMaterial = new THREE.MeshLambertMaterial({ color: 0x1b2a5c, side: THREE.DoubleSide });
-      const band = new THREE.Mesh(bandGeometry, bandMaterial);
-      band.name = 'Forehead band';
-      attachToBoneAtWorld(band, headBone, new THREE.Vector3(head.x, foreheadY, head.z + headHeight * 0.04));
-      const plateTexture = makeLeafSymbolTexture();
-      const plateMaterial = new THREE.MeshStandardMaterial({ map: plateTexture, metalness: 0.6, roughness: 0.35 });
-      const plateSide = new THREE.MeshStandardMaterial({ color: 0x9aa2ad, metalness: 0.6, roughness: 0.4 });
-      const plate = new THREE.Mesh(
-        new THREE.BoxGeometry(headHeight * 0.4, headHeight * 0.16, headHeight * 0.03),
-        [plateSide, plateSide, plateSide, plateSide, plateMaterial, plateSide]
-      );
-      plate.name = 'Leaf plate';
-      attachToBoneAtWorld(plate, headBone, new THREE.Vector3(head.x, foreheadY, head.z + headHeight * 0.04 + headHeight * 0.5));
-      // Cloth tails at the back of the head
-      const tailMaterial = new THREE.MeshLambertMaterial({ color: 0x1b2a5c, side: THREE.DoubleSide });
-      for (const side of [-1, 1]) {
-        const tail = new THREE.Mesh(new THREE.PlaneGeometry(headHeight * 0.08, headHeight * 0.55), tailMaterial);
-        tail.rotation.x = 0.25;
-        tail.rotation.z = side * 0.18;
-        const holder = new THREE.Group();
-        holder.add(tail);
-        tail.position.y = -headHeight * 0.27;
-        holder.position.set(head.x + side * headHeight * 0.05, foreheadY, head.z - headHeight * 0.44);
-        attachToBoneAtWorld(holder, headBone, holder.position);
-      }
-
-      // Flak jacket on the chest bone
-      const spine2Name = prefix + 'Spine2';
-      const hips = worldOf('Hips');
-      const spine = worldOf('Spine');
-      const chest = worldOf('Spine2');
-      const neck = worldOf('Neck');
-      const leftArm = worldOf('LeftArm');
-      const rightArm = worldOf('RightArm');
-      const shoulderSpan = Math.abs(leftArm.x - rightArm.x);
-      const jacketBottom = hips.y + (spine.y - hips.y) * 0.2;
-      const jacketTop = neck.y - (neck.y - chest.y) * 0.12;
-      const jacketHeight = (jacketTop - jacketBottom) * 1.04;
-      const halfWidth = shoulderSpan * 0.5 * 0.95;
-      const halfDepth = halfWidth * 0.68 * 1.6;
-      const jacketGeometry = new THREE.CylinderGeometry(0.9, 1, jacketHeight, 32, 1, true);
-      jacketGeometry.rotateY(Math.PI);
-      jacketGeometry.scale(halfWidth, 1, halfDepth);
-      const jacket = new THREE.Mesh(jacketGeometry, new THREE.MeshLambertMaterial({
-        map: makeFlakJacketTexture(),
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3
-      }));
-      jacket.name = 'Flak jacket';
-      attachToBoneAtWorld(jacket, bone(spine2Name), new THREE.Vector3(chest.x, (jacketBottom + jacketTop) / 2 * 1.0, chest.z + halfDepth * 0.4));
-      const collarHeight = (neck.y - chest.y) * 0.34;
-      const collarGeometry = new THREE.CylinderGeometry(halfWidth * 0.4, halfWidth * 0.5, collarHeight, 20, 1, true);
-      collarGeometry.scale(1, 1, 0.85);
-      const collar = new THREE.Mesh(collarGeometry, new THREE.MeshLambertMaterial({ color: 0x24361b, side: THREE.DoubleSide }));
-      collar.name = 'Flak jacket collar';
-      attachToBoneAtWorld(collar, bone(spine2Name), new THREE.Vector3(neck.x, jacketTop + collarHeight * 0.2, neck.z + halfDepth * 0.05));
-
-      // Arm guards (bandages) on both forearms
-      const bandageTexture = makeBandageTexture();
-      for (const side of ['Left', 'Right']) {
-        const forearm = bone(`${prefix}${side}ForeArm`);
-        const hand = bone(`${prefix}${side}Hand`);
-        const axis = hand.position.clone();
-        const length = axis.length();
-        axis.normalize();
-        const radiusHint = halfWidth * 0.28;
-        const guardGeometry = new THREE.CylinderGeometry(radiusHint * 0.82, radiusHint, length * 0.55, 16, 1, true);
-        const guardMesh = new THREE.Mesh(guardGeometry, new THREE.MeshLambertMaterial({
-          map: bandageTexture,
-          side: THREE.DoubleSide
-        }));
-        guardMesh.name = `${side} arm guard`;
-        guardMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-        guardMesh.position.copy(axis).multiplyScalar(length * 0.58);
-        forearm.add(guardMesh);
-      }
-    }
-
-    function stripRootMotion(clip, hipsTrackName) {
-      for (const track of clip.tracks) {
-        if (track.name !== hipsTrackName) continue;
-        const values = track.values;
-        for (let i = 3; i < values.length; i += 3) {
-          values[i] = values[0];
-          values[i + 2] = values[2];
+        ctx.fillStyle = '#201525';
+        ctx.beginPath();
+        ctx.arc(200, 110, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        eye.appendChild(canvas);
+        for (const side of ['top', 'bottom']) {
+          const lid = document.createElement('div');
+          lid.className = `pain-lid ${side}`;
+          eye.appendChild(lid);
+          lids.push(lid);
         }
+        eyes.appendChild(eye);
       }
+      screen.appendChild(eyes);
+      document.body.appendChild(screen);
+      return { screen, eyes, lids };
     }
 
-    function guardYaw(index) {
-      const entry = GUARD_POSITIONS[index];
-      if (Number.isFinite(entry.yaw)) return entry.yaw;
-      // Model faces +Z at yaw 0, so north (-Z) is yaw PI. Turn towards the other guard.
-      const other = GUARD_POSITIONS[(index + 1) % GUARD_POSITIONS.length];
-      const turn = Math.sign(other.x - entry.x) * GUARD_TURN_IN;
-      return Math.PI - turn;
-    }
-
-    function placeGuard(guard, index, referenceY, maxAbove) {
-      const entry = GUARD_POSITIONS[index];
-      let y = findGroundHeight(entry.x, entry.z, referenceY, maxAbove, 60);
-      if (y === null) {
-        // No surface exactly here: use the nearest ground within a few units
-        for (let radius = 0.5; radius <= 4 && y === null; radius += 0.5) {
-          for (let step = 0; step < 16 && y === null; step++) {
-            const angle = (step / 16) * Math.PI * 2;
-            y = findGroundHeight(entry.x + Math.cos(angle) * radius, entry.z + Math.sin(angle) * radius, referenceY, maxAbove, 60);
+    async function loadPainAudio(arc) {
+      const files = ['pain_feel_pain.mp3', 'rinnegan_sound.mp3', 'destruction_sound.mp3'];
+      const missing = [];
+      await Promise.all(files.map(async (file, index) => {
+        try {
+          const response = await fetch(`./${file}`, { signal: arc.fetchController.signal });
+          if (response.status === 404) {
+            missing.push(file);
+            return;
           }
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const buffer = await listener.context.decodeAudioData(await response.arrayBuffer());
+          if (painArc !== arc) return;
+          if (index === 0) arc.feelPain = buffer;
+          else if (index === 1) arc.rinnegan = buffer;
+          else arc.destructionAudio = buffer;
+          if (arc.eyesStarted && !arc.destructionStarted) playPainOpeningFiles(arc);
+          if (index === 2 && arc.destruction) playDestructionAudio(arc);
+        } catch (error) {
+          if (error.name !== 'AbortError') console.warn(`[Pain arc] Could not load ${file}:`, error);
         }
-        console.warn(`[Guards] No ground exactly at (${entry.x}, ${entry.z}); used the nearest ground height ${y}.`);
+      }));
+      if (missing.length) console.info(`[Pain arc] Optional audio not found: ${missing.join(', ')}; using synthesized sound where needed.`);
+    }
+
+    function playPainBuffer(arc, buffer) {
+      const source = listener.context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(arc.master);
+      arc.sources.add(source);
+      source.onended = () => { arc.sources.delete(source); source.disconnect(); };
+      source.start();
+    }
+
+    function playPainRipple(arc, small = false) {
+      const context = listener.context;
+      const now = context.currentTime;
+      const tones = [];
+      const makeTone = (frequency, endFrequency, duration, level, type) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, now);
+        oscillator.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+        gain.gain.setValueAtTime(level, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        oscillator.connect(gain);
+        gain.connect(arc.master);
+        gain.connect(arc.reverb);
+        arc.sources.add(oscillator);
+        tones.push(oscillator);
+        oscillator.onended = () => { arc.sources.delete(oscillator); oscillator.disconnect(); gain.disconnect(); };
+        oscillator.start(now);
+        oscillator.stop(now + duration);
+      };
+      if (!small) makeTone(100, 34, 1.5, 0.45, 'sine');
+      makeTone(small ? 750 : 1100, small ? 440 : 550, small ? 0.65 : 1.8, small ? 0.08 : 0.13, 'sine');
+      return tones;
+    }
+
+    function playPainOpeningFiles(arc) {
+      if (arc.feelPain && !arc.feelPlayed) {
+        arc.feelPlayed = true;
+        playPainBuffer(arc, arc.feelPain);
       }
-      if (y === null) y = referenceY;
-      guard.group.position.set(entry.x, y, entry.z);
-      guard.group.rotation.y = guardYaw(index);
-      guard.group.updateMatrixWorld(true);
-      guard.collider.matrix.makeTranslation(entry.x, y, entry.z);
-      guard.collider.matrixWorld.copy(guard.collider.matrix);
-      console.log(`[Guards] ${entry.name}: x ${entry.x.toFixed(2)}, ground y ${y.toFixed(2)}, z ${entry.z.toFixed(2)}, yaw ${(guard.group.rotation.y * 180 / Math.PI).toFixed(0)} deg`);
+      if (arc.rinnegan && !arc.rinneganPlayed) {
+        arc.rinneganPlayed = true;
+        for (const source of arc.openingSynth || []) {
+          if (arc.sources.has(source)) source.stop();
+        }
+        playPainBuffer(arc, arc.rinnegan);
+      }
     }
 
-    function moveGuardToPlayer(index) {
-      const guard = guards[index];
-      if (!guard) return;
-      camera.getWorldDirection(guardDirection);
-      const entry = GUARD_POSITIONS[index];
-      entry.x = player.feet.x;
-      entry.z = player.feet.z;
-      entry.yaw = Math.atan2(guardDirection.x, guardDirection.z);
-      placeGuard(guard, index, player.feet.y, 0.6);
-      localStorage.setItem(GUARD_STORAGE_KEY, JSON.stringify(GUARD_POSITIONS.map(({ x, z, yaw }) => ({ x, z, yaw }))));
+    function playDestructionAudio(arc) {
+      if (arc.destructionAudio && !arc.destructionAudioPlayed) {
+        arc.destructionAudioPlayed = true;
+        for (const source of arc.destructionSources || []) {
+          if (arc.sources.has(source)) source.stop();
+        }
+        playPainBuffer(arc, arc.destructionAudio);
+        return;
+      }
+      if (arc.destructionSources || arc.destructionAudioPlayed) return;
+      const context = listener.context;
+      const now = context.currentTime;
+      arc.destructionSources = [];
+      const connect = (source, gain) => {
+        source.connect(gain);
+        gain.connect(arc.master);
+        arc.sources.add(source);
+        arc.destructionSources.push(source);
+        source.onended = () => { arc.sources.delete(source); source.disconnect(); gain.disconnect(); };
+        source.start(now);
+        source.stop(now + PAIN_DESTRUCTION_SECONDS);
+      };
+      const boom = context.createOscillator();
+      const boomGain = context.createGain();
+      boom.frequency.setValueAtTime(110, now);
+      boom.frequency.exponentialRampToValueAtTime(30, now + 1.3);
+      boomGain.gain.setValueAtTime(0.7, now);
+      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+      connect(boom, boomGain);
+      const rumble = context.createOscillator();
+      const rumbleGain = context.createGain();
+      rumble.frequency.value = 38;
+      rumbleGain.gain.setValueAtTime(0.12, now);
+      rumbleGain.gain.setValueAtTime(0.12, now + PAIN_DESTRUCTION_SECONDS - 2);
+      rumbleGain.gain.linearRampToValueAtTime(0, now + PAIN_DESTRUCTION_SECONDS);
+      connect(rumble, rumbleGain);
+      const noise = context.createBufferSource();
+      const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      noise.buffer = buffer;
+      noise.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 600;
+      const windGain = context.createGain();
+      windGain.gain.setValueAtTime(0.18, now);
+      windGain.gain.linearRampToValueAtTime(0, now + PAIN_DESTRUCTION_SECONDS);
+      noise.connect(filter);
+      filter.connect(windGain);
+      windGain.connect(arc.master);
+      arc.sources.add(noise);
+      arc.destructionSources.push(noise);
+      noise.onended = () => { arc.sources.delete(noise); noise.disconnect(); filter.disconnect(); windGain.disconnect(); };
+      noise.start(now);
+      noise.stop(now + PAIN_DESTRUCTION_SECONDS);
     }
 
-    function scheduleGuardLook(guard) {
-      guard.nextLook = guard.time + 6 + Math.random() * 6;
+    function runDestruction(done) {
+      const arc = painArc;
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!pain || !villageSolidMeshes.length) {
+        console.error('[Pain arc] Cannot start destruction: Pain or village geometry is unavailable.');
+        done();
+        return null;
+      }
+      const center = pain.group.position.clone();
+      const bounds = new THREE.Box3();
+      for (const mesh of villageSolidMeshes) bounds.expandByObject(mesh);
+      bounds.expandByScalar(40);
+      const screen = document.createElement('div');
+      screen.className = 'pain-vignette';
+      document.body.appendChild(screen);
+      const group = new THREE.Group();
+      scene.add(group);
+      const geometry = new THREE.IcosahedronGeometry(1, 1);
+      const vertices = geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+        const noise = Math.sin(x * 13.7 + y * 41.3 + z * 23.9) * 43758.5453;
+        const distortion = 0.85 + (noise - Math.floor(noise)) * 0.3;
+        vertices.setXYZ(i, x * distortion, y * distortion, z * distortion);
+      }
+      geometry.computeVertexNormals();
+      const stoneMaterial = new THREE.MeshStandardMaterial({ color: 0x4b3935, emissive: 0x57130b, emissiveIntensity: 0.45, roughness: 1 });
+      const stones = new THREE.InstancedMesh(geometry, stoneMaterial, PAIN_STONE_COUNT);
+      stones.frustumCulled = false;
+      group.add(stones);
+      const rockData = [];
+      const ray = new THREE.Raycaster();
+      ray.firstHitOnly = true;
+      const groundOrigin = new THREE.Vector3();
+      for (let i = 0; i < PAIN_STONE_COUNT; i++) {
+        let x, z;
+        do {
+          if (i < 25) {
+            x = center.x + (Math.random() - 0.5) * 90;
+            z = center.z + (Math.random() - 0.5) * 90;
+          } else {
+            x = THREE.MathUtils.lerp(bounds.min.x, bounds.max.x, Math.random());
+            z = THREE.MathUtils.lerp(bounds.min.z, bounds.max.z, Math.random());
+          }
+        } while (Math.hypot(x - player.feet.x, z - player.feet.z) < 10);
+        groundOrigin.set(x, bounds.max.y + 100, z);
+        ray.set(groundOrigin, down);
+        ray.far = bounds.max.y - bounds.min.y + 200;
+        const hit = ray.intersectObjects(villageSolidMeshes, false)[0];
+        const size = i < 10 ? 10 + Math.random() * 8 : 2 + Math.random() * 4;
+        rockData.push({ x, z, y: hit ? hit.point.y : player.feet.y, size, height: 15 + Math.random() * 75,
+          delay: Math.min(2.5, Math.hypot(x - center.x, z - center.z) / PAIN_SHOCKWAVE_SPEED),
+          speed: i < 10 ? 0.42 : 0.6 + Math.random() * 0.45, rotation: Math.random() * Math.PI });
+      }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96),
+        new THREE.MeshBasicMaterial({ color: 0xff291c, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(center.x, player.feet.y + 1.5, center.z);
+      group.add(ring);
+      const skyRing = new THREE.Mesh(ring.geometry.clone(), ring.material.clone());
+      skyRing.rotation.x = -Math.PI / 2;
+      skyRing.position.copy(center);
+      group.add(skyRing);
+      const particleCanvas = document.createElement('canvas');
+      particleCanvas.width = particleCanvas.height = 64;
+      const context = particleCanvas.getContext('2d');
+      if (!context) throw new Error('Could not create destruction particle texture.');
+      const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, 'rgba(255,255,255,0.65)');
+      gradient.addColorStop(1, 'rgba(255,255,255,0)');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 64, 64);
+      const texture = new THREE.CanvasTexture(particleCanvas);
+      const makeParticles = (count, size, color, opacity, blending) => {
+        const particleGeometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const material = new THREE.PointsMaterial({ size, color, map: texture, transparent: true, opacity, blending, depthWrite: false });
+        const points = new THREE.Points(particleGeometry, material);
+        points.frustumCulled = false;
+        group.add(points);
+        return points;
+      };
+      const dust = makeParticles(PAIN_DUST_COUNT, 14, 0x63302a, 0.65, THREE.NormalBlending);
+      const ash = makeParticles(PAIN_ASH_COUNT, 1.5, 0xff5524, 0.75, THREE.AdditiveBlending);
+      const particleData = Array.from({ length: Math.max(PAIN_DUST_COUNT, PAIN_ASH_COUNT) }, () => ({
+        x: (Math.random() - 0.5) * 180 + player.feet.x,
+        z: (Math.random() - 0.5) * 180 + player.feet.z,
+        y: Math.random() * 80, speed: 3 + Math.random() * 10, phase: Math.random() * 10
+      }));
+      const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: 0x50342b, roughness: 1 }), PAIN_DEBRIS_COUNT);
+      debris.frustumCulled = false;
+      group.add(debris);
+      const debrisData = Array.from({ length: PAIN_DEBRIS_COUNT }, () => {
+        const angle = Math.random() * Math.PI * 2;
+        return { angle, radius: 5 + Math.random() * 60, speed: 5 + Math.random() * 20,
+          height: 4 + Math.random() * 45, size: 0.2 + Math.random() * 1.2 };
+      });
+      const original = {
+        position: camera.position.clone(), rotation: camera.rotation.clone(),
+        background: scene.background.clone(), fog: scene.fog.color.clone(), fogDensity: scene.fog.density,
+        sunColor: sunLight.color.clone(), sunIntensity: sunLight.intensity,
+        hemiColor: hemiLight.color.clone(), hemiGround: hemiLight.groundColor.clone(), hemiIntensity: hemiLight.intensity,
+        horizon: skyMaterial.uniforms.horizonColor.value.clone(), middle: skyMaterial.uniforms.middleColor.value.clone(),
+        zenith: skyMaterial.uniforms.zenithColor.value.clone(),
+        sunVisibility: [sunCore, sunHalo, sunOuterGlow, sunLensGlow, sunDisc, ...sunGhosts, godRays].map((object) => [object, object.visible])
+      };
+      const target = new THREE.PerspectiveCamera();
+      target.position.copy(camera.position);
+      target.lookAt(center.x, center.y + 5, center.z);
+      const targetEuler = new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ');
+      const state = { group, screen, stones, ring, skyRing, dust, ash, debris, texture, rockData, debrisData, particleData,
+        original, targetEuler, center, done, started: performance.now(), dummy: new THREE.Object3D(),
+        red: new THREE.Color(0x7d140e), darkRed: new THREE.Color(0x310707), orange: new THREE.Color(0x9b2c13) };
+      arc.destruction = state;
+      playDestructionAudio(arc);
+      return state;
     }
 
-    function loadGuards() {
-      loadSavedGuardPositions();
-      const fbxLoader = new FBXLoader();
-      const files = ['./guard_character.fbx', './looking_around.fbx'];
-      Promise.all(files.map((file) => fbxLoader.loadAsync(file))).then(([character, lookFile]) => {
-        console.log('[Guards] Loaded files:', files.join(', '));
-        console.log('[Guards] guard_character.fbx clips:', character.animations.map((c) => `${c.name} (${c.duration.toFixed(2)}s, ${c.tracks.length} tracks)`));
-        console.log('[Guards] looking_around.fbx clips:', lookFile.animations.map((c) => `${c.name} (${c.duration.toFixed(2)}s, ${c.tracks.length} tracks)`));
-        const idleClip = character.animations.find((c) => c.tracks.length > 0);
-        const lookClip = lookFile.animations.find((c) => c.tracks.length > 0);
-        if (!idleClip || !lookClip) {
-          console.error('[Guards] Could not find the Idle or Looking Around clip.');
+    function cleanupDestruction(state) {
+      if (!state) return;
+      const saved = state.original;
+      camera.position.copy(saved.position);
+      camera.rotation.copy(saved.rotation);
+      scene.background.copy(saved.background);
+      scene.fog.color.copy(saved.fog);
+      scene.fog.density = saved.fogDensity;
+      sunLight.color.copy(saved.sunColor);
+      sunLight.intensity = saved.sunIntensity;
+      hemiLight.color.copy(saved.hemiColor);
+      hemiLight.groundColor.copy(saved.hemiGround);
+      hemiLight.intensity = saved.hemiIntensity;
+      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon);
+      skyMaterial.uniforms.middleColor.value.copy(saved.middle);
+      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith);
+      for (const [object, visible] of saved.sunVisibility) object.visible = visible;
+      state.group.removeFromParent();
+      state.group.traverse((object) => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) object.material.dispose();
+        if (object.isInstancedMesh) object.dispose();
+      });
+      state.texture.dispose();
+      state.screen.remove();
+    }
+
+    function updateDestruction(state, time) {
+      const t = (time - state.started) / 1000;
+      const clamp = THREE.MathUtils.clamp;
+      const recoveryAt = PAIN_DESTRUCTION_SECONDS - PAIN_DESTRUCTION_RECOVERY_SECONDS;
+      const intensity = Math.min(clamp(t / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1),
+        clamp((PAIN_DESTRUCTION_SECONDS - t) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1));
+      const saved = state.original;
+      scene.background.copy(saved.background).lerp(state.darkRed, intensity);
+      scene.fog.color.copy(saved.fog).lerp(state.red, intensity);
+      scene.fog.density = THREE.MathUtils.lerp(saved.fogDensity, 0.006, intensity);
+      sunLight.color.copy(saved.sunColor).lerp(state.red, intensity);
+      sunLight.intensity = saved.sunIntensity * (1 - 0.55 * intensity);
+      hemiLight.color.copy(saved.hemiColor).lerp(state.orange, intensity);
+      hemiLight.groundColor.copy(saved.hemiGround).lerp(state.darkRed, intensity);
+      hemiLight.intensity = saved.hemiIntensity * (1 - 0.5 * intensity);
+      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(state.orange, intensity);
+      skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(state.red, intensity);
+      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(state.darkRed, intensity);
+      for (const [object, visible] of saved.sunVisibility) object.visible = visible && intensity < 0.3;
+      state.screen.style.opacity = String(intensity * (0.6 + 0.08 * Math.sin(t * Math.PI)));
+
+      const turn = Math.min(clamp(t / 1.2, 0, 1), clamp((PAIN_DESTRUCTION_SECONDS - t) / 2, 0, 1));
+      const yawDelta = Math.atan2(Math.sin(state.targetEuler.y - saved.rotation.y), Math.cos(state.targetEuler.y - saved.rotation.y));
+      const shake = PAIN_SHAKE_STRENGTH * intensity;
+      camera.position.copy(saved.position).add(new THREE.Vector3(
+        Math.sin(t * 19) * shake, Math.sin(t * 23.7) * shake * 0.6, Math.sin(t * 16.3) * shake * 0.5));
+      camera.rotation.set(
+        THREE.MathUtils.clamp(THREE.MathUtils.lerp(saved.rotation.x, state.targetEuler.x, turn) + Math.sin(t * 17) * shake * 0.06, -Math.PI / 2 + 0.02, Math.PI / 2 - 0.02),
+        saved.rotation.y + yawDelta * turn + Math.sin(t * 21) * shake * 0.06, 0, 'YXZ');
+
+      const ringRadius = Math.max(0.1, t * PAIN_SHOCKWAVE_SPEED);
+      state.ring.scale.setScalar(ringRadius);
+      state.ring.material.opacity = 0.9 * clamp(1 - t / 2.5, 0, 1);
+      state.skyRing.scale.setScalar(ringRadius);
+      state.skyRing.material.opacity = state.ring.material.opacity;
+      const sink = clamp((t - recoveryAt) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1);
+      const dummy = state.dummy;
+      state.rockData.forEach((rock, index) => {
+        const rise = clamp((t - rock.delay) * rock.speed / 3, 0, 1);
+        const eased = rise * rise * (3 - 2 * rise);
+        const visibleScale = Math.min(1, Math.max(0, (t - rock.delay) * 2)) * (1 - sink);
+        dummy.position.set(rock.x, rock.y + rock.height * eased * (1 - sink), rock.z);
+        dummy.rotation.set(rock.rotation + t * 0.22, rock.rotation + t * 0.13, t * 0.16);
+        dummy.scale.setScalar(rock.size * 0.5 * visibleScale);
+        dummy.updateMatrix();
+        state.stones.setMatrixAt(index, dummy.matrix);
+      });
+      state.stones.instanceMatrix.needsUpdate = true;
+      const updateParticles = (points, falling) => {
+        const attribute = points.geometry.attributes.position;
+        for (let i = 0; i < attribute.count; i++) {
+          const p = state.particleData[i];
+          attribute.setXYZ(i, p.x + Math.sin(t * 0.3 + p.phase) * 5,
+            player.feet.y + ((p.y + (falling ? -1 : 1) * t * p.speed + 800) % 80),
+            p.z + Math.cos(t * 0.3 + p.phase) * 5);
+        }
+        attribute.needsUpdate = true;
+        points.material.opacity = (falling ? 0.75 : 0.65) * intensity;
+      };
+      updateParticles(state.dust, false);
+      updateParticles(state.ash, true);
+      state.debrisData.forEach((piece, index) => {
+        const radius = piece.radius + piece.speed * t;
+        dummy.position.set(state.center.x + Math.cos(piece.angle) * radius,
+          player.feet.y + piece.height * Math.sin(Math.min(t / PAIN_DESTRUCTION_SECONDS, 1) * Math.PI),
+          state.center.z + Math.sin(piece.angle) * radius);
+        dummy.rotation.set(t * 0.8 + piece.angle, t * 0.5, t * 0.7);
+        dummy.scale.set(piece.size * 2 * intensity, piece.size * 0.3 * intensity, piece.size * 0.5 * intensity);
+        dummy.updateMatrix();
+        state.debris.setMatrixAt(index, dummy.matrix);
+      });
+      state.debris.instanceMatrix.needsUpdate = true;
+      if (t >= PAIN_DESTRUCTION_SECONDS) {
+        cleanupDestruction(state);
+        if (painArc) painArc.destruction = null;
+        state.done();
+      }
+    }
+
+    function setPainMusicVolume(volume) {
+      music.gain.gain.cancelScheduledValues(listener.context.currentTime);
+      music.gain.gain.value = volume;
+    }
+
+    function startPainArc() {
+      if (painArcActive) return;
+      const button = characters.find((character) => character.proceduralButton && character.group);
+      if (!button) {
+        console.error('[Pain arc] The button has not loaded.');
+        return;
+      }
+      let visual;
+      try {
+        visual = createPainEyes();
+      } catch (error) {
+        console.error('[Pain arc] Could not create cinematic overlay.', error);
+        return;
+      }
+      const context = listener.context;
+      const master = context.createGain();
+      master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
+      master.connect(context.destination);
+      const reverb = context.createConvolver();
+      const impulse = context.createBuffer(2, Math.floor(context.sampleRate * 1.8), context.sampleRate);
+      for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
+        const samples = impulse.getChannelData(channel);
+        for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples.length, 3) * 0.25;
+      }
+      reverb.buffer = impulse;
+      reverb.connect(master);
+      const arc = { ...visual, master, reverb, sources: new Set(), fetchController: new AbortController(),
+        started: performance.now(), musicVolume: music.getVolume(), eyesStarted: false,
+        blinkStarted: false, destructionStarted: false, fadeStarted: null, destruction: null };
+      painArc = arc;
+      painArcActive = true;
+      keys.clear();
+      horizontalVelocity.set(0, 0);
+      targetVelocity.set(0, 0);
+      painMessage.hidden = true;
+      context.resume().catch((error) => console.error('[Pain arc] Could not start cinematic audio.', error));
+      loadPainAudio(arc);
+    }
+
+    function stopPainArc() {
+      if (!painArcActive) return;
+      const arc = painArc;
+      painArcActive = false;
+      painArc = null;
+      cleanupDestruction(arc.destruction);
+      arc.fetchController.abort();
+      for (const source of arc.sources) {
+        source.onended = null;
+        source.stop();
+        source.disconnect();
+      }
+      arc.sources.clear();
+      arc.reverb.disconnect();
+      arc.master.disconnect();
+      setPainMusicVolume(arc.musicVolume);
+      arc.screen.remove();
+      keys.clear();
+      const button = characters.find((character) => character.proceduralButton && character.group);
+      if (button) {
+        button.buttonPad.position.y = button.buttonPad.userData.restY;
+        button.buttonPadOutline.position.y = button.buttonPad.userData.restY;
+      }
+      painMessage.hidden = true;
+    }
+
+    function updatePainArc(time) {
+      const arc = painArc;
+      if (!arc) return;
+      const elapsed = (time - arc.started) / 1000;
+      const blinkAt = PAIN_FADE_IN_SECONDS + PAIN_EYES_SECONDS;
+      const destructionAt = blinkAt + PAIN_BLINK_SECONDS;
+      const clamp = THREE.MathUtils.clamp;
+      if (arc.fadeStarted !== null) {
+        const fade = clamp((time - arc.fadeStarted) / (PAIN_FADE_OUT_SECONDS * 1000), 0, 1);
+        arc.screen.style.opacity = '0';
+        arc.eyes.style.opacity = '0';
+        setPainMusicVolume(arc.musicVolume * (PAIN_MUSIC_LEVEL + (1 - PAIN_MUSIC_LEVEL) * fade));
+        if (fade >= 1) stopPainArc();
+        return;
+      }
+      const fadeIn = clamp(elapsed / PAIN_FADE_IN_SECONDS, 0, 1);
+      arc.screen.style.opacity = String(fadeIn);
+      setPainMusicVolume(arc.musicVolume * (1 - (1 - PAIN_MUSIC_LEVEL) * fadeIn));
+      if (elapsed >= PAIN_FADE_IN_SECONDS && !arc.eyesStarted) {
+        arc.eyesStarted = true;
+        playPainOpeningFiles(arc);
+        if (!arc.rinneganPlayed) arc.openingSynth = playPainRipple(arc);
+      }
+      if (elapsed >= blinkAt && !arc.blinkStarted) {
+        arc.blinkStarted = true;
+        playPainRipple(arc, true);
+      }
+      if (elapsed >= destructionAt && !arc.destructionStarted) {
+        arc.destructionStarted = true;
+        runDestruction(() => {
+          if (painArc === arc) arc.fadeStarted = performance.now();
+        });
+      }
+      if (arc.destruction) {
+        const destructionTime = (time - arc.destruction.started) / 1000;
+        arc.screen.style.opacity = String(1 - clamp(destructionTime / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1));
+        updateDestruction(arc.destruction, time);
+      }
+      const eyeFade = clamp((elapsed - PAIN_FADE_IN_SECONDS) / 0.8, 0, 1);
+      const pulse = 0.9 + 0.1 * Math.sin(elapsed * Math.PI / 2);
+      arc.eyes.style.opacity = String(elapsed < destructionAt ? eyeFade * pulse : 0);
+      const blink = clamp((elapsed - blinkAt) / PAIN_BLINK_SECONDS, 0, 1);
+      const closed = 1 - Math.abs(2 * blink - 1);
+      for (const lid of arc.lids) lid.style.transform = `scaleY(${closed})`;
+    }
+
+    function updatePainButton(time) {
+      updatePainArc(time);
+      const button = characters.find((character) => character.proceduralButton && character.group);
+      if (!button) return;
+      button.buttonPad.position.y = button.buttonPad.userData.restY - (painArcActive ? 0.08 : 0);
+      button.buttonPadOutline.position.y = button.buttonPad.position.y;
+      button.buttonPad.material.emissiveIntensity = painArcActive ? 3 : 1.1 + 0.25 * Math.sin(time * 0.002);
+      button.buttonGlow.material.opacity = painArcActive ? 1 : 0.65 + 0.2 * Math.sin(time * 0.002);
+      if (!painArcActive) {
+        const show = controls.isLocked && modelPanel.hidden && isNearPainButton();
+        painMessage.hidden = !show;
+        if (show) painMessage.textContent = 'Press Enter to awaken Pain';
+      }
+    }
+
+    function updateModelSelection(message) {
+      const character = characters[selectedModelIndex];
+      const animation = narutoAnimation;
+      const animationStatus = animation
+        ? `\nNaruto: ${animation.clips[animation.index].name} | ${animation.paused ? 'paused' : 'playing'} | ${animationSpeeds[animation.speedIndex]}x | random ${animation.random ? 'on' : 'off'}${animation.calmIndices.length ? '' : ' (no alternate calm clips)'}`
+        : '';
+      modelSelection.textContent = (message || `Selected model: ${character?.group ? character.name : 'none'}`) + animationStatus;
+      updateModelPanel();
+    }
+
+    function readModelPlacements() {
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || 'null');
+        localStorage.removeItem('genjutsu.sasukePlacement.v1');
+      } catch (error) {
+        console.error('[Models] Could not read saved placements.', error);
+        updateModelSelection('Model placement storage could not be read; see console.');
+      }
+      return MODEL_PLACEMENTS.map((defaults) => {
+        const stored = saved?.[defaults.file];
+        const entry = stored;
+        const valid = entry && ['x', 'z', 'rotation', 'scale'].every((key) => Number.isFinite(entry[key])) && entry.scale > 0;
+        const validPlacement = valid && (!defaults.placementVersion || entry.placementVersion === defaults.placementVersion) &&
+          (!defaults.aboveHokage || (entry.painRoofHeight === PAIN_HEIGHT_ABOVE_ROOF &&
+            entry.painDefaultScale === PAIN_SCALE && entry.painDefaultFacing === PAIN_FACING_Y));
+        const relocatePain = defaults.aboveHokage && valid && [3, 4, 5].includes(entry.placementVersion) &&
+          entry.painRoofHeight === 30 && entry.painDefaultScale === PAIN_SCALE &&
+          entry.painDefaultFacing === PAIN_FACING_Y && Number.isFinite(entry.y) && Number.isFinite(entry.offset);
+        if (entry && !valid) console.error(`[Models] Invalid saved placement for ${defaults.name}; using defaults.`);
+        return { ...defaults, ...(valid ? {
+          ...(validPlacement ? { x: entry.x, z: entry.z, rotation: entry.rotation, scale: entry.scale,
+            y: Number.isFinite(entry.y) ? entry.y : undefined,
+            offset: Number.isFinite(entry.offset) ? entry.offset : 0 } : relocatePain
+              ? { ...(entry.placementVersion === 5 ? { x: entry.x, z: entry.z } : {}),
+                rotation: entry.rotation, scale: entry.scale, previousFeetHeight: entry.y + entry.offset + 25, offset: 0 }
+              : { offset: 0 }),
+          brightness: Number.isFinite(entry.brightness) ? entry.brightness : 1,
+          tint: Number.isFinite(entry.tint) ? entry.tint : 0,
+          outline: entry.outline === true, aura: entry.aura === true,
+          auraColor: Number.isInteger(entry.auraColor) && entry.auraColor >= 0 && entry.auraColor < 3 ? entry.auraColor : 0,
+          auraStrength: Number.isFinite(entry.auraStrength) ? entry.auraStrength : 0.5,
+          hoverGlow: entry.hoverGlow !== false,
+          painEffects: entry.painEffects !== false
+        } : { offset: 0, brightness: 1, tint: 0, outline: false, aura: false, auraColor: 0, auraStrength: 0.5, hoverGlow: true, painEffects: true }),
+          hasSavedPlacement: !!validPlacement, group: null, collider: null };
+      });
+    }
+
+    function saveModelPlacements() {
+      try {
+        const saved = {};
+        for (const { file, x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength, hoverGlow, placementVersion, aboveHokage, painEffects } of characters) {
+          saved[file] = { x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength,
+            ...(placementVersion ? { placementVersion, hoverGlow } : {}),
+            ...(aboveHokage ? { painRoofHeight: PAIN_HEIGHT_ABOVE_ROOF, painDefaultScale: PAIN_SCALE, painDefaultFacing: PAIN_FACING_Y, painEffects } : {}) };
+        }
+        localStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(saved));
+        if (characters[selectedModelIndex]) {
+          localStorage.setItem(MODEL_SELECTION_KEY, characters[selectedModelIndex].file);
+        } else {
+          localStorage.removeItem(MODEL_SELECTION_KEY);
+        }
+      } catch (error) {
+        console.error('[Models] Could not save placements.', error);
+        updateModelSelection('Model placement could not be saved; see console.');
+      }
+    }
+
+    function modelGroundHeight(x, z, rayTop, villageOnly = false) {
+      modelRay.set(modelOrigin.set(x, rayTop, z), down);
+      modelRay.far = 100;
+      const surfaces = villageOnly ? villageSolidMeshes : solidMeshes.filter((mesh) => !mesh.userData.characterCollider);
+      const hit = modelRay.intersectObjects(surfaces, false).find((entry) => entry.face &&
+        wallNormal.copy(entry.face.normal).transformDirection(entry.object.matrixWorld).y >= 0.55);
+      return hit ? hit.point.y : null;
+    }
+
+    function placePainAboveHokage(character) {
+      let roof = -Infinity;
+      for (let x = -10; x <= 10; x += 0.5) {
+        for (let z = -10; z <= 10; z += 0.5) {
+          if (x * x + z * z > 100) continue;
+          modelRay.set(modelOrigin.set(0.04 + x, 200, -32.75 + z), down);
+          modelRay.far = 400;
+          const hit = modelRay.intersectObjects(villageSolidMeshes, false)[0];
+          if (hit) roof = Math.max(roof, hit.point.y);
+        }
+      }
+      const ground = modelGroundHeight(character.x, character.z, 90, true);
+      if (!Number.isFinite(roof) || ground === null) {
+        throw new Error('Could not measure the Hokage roof or interior floor.');
+      }
+      character.y = ground;
+      character.offset = roof + PAIN_HEIGHT_ABOVE_ROOF - ground;
+      console.log(`[Pain] Roof height ${roof.toFixed(3)}, support height ${ground.toFixed(3)}, feet height ${(ground + character.offset).toFixed(3)}.`);
+    }
+
+    function applyModelPlacement(character, rayTop, villageOnly = false) {
+      const y = modelGroundHeight(character.x, character.z, rayTop, villageOnly);
+      if (y === null) {
+        console.error(`[Models] No ground under ${character.name} at (${character.x.toFixed(2)}, ${character.z.toFixed(2)}).`);
+        updateModelSelection(`No ground for ${character.name}; placement unchanged.`);
+        return false;
+      }
+      character.y = y;
+      const height = character.sourceHeight * character.scale;
+      character.model.scale.setScalar(character.scale);
+      character.model.position.set(-character.center.x * character.scale, -character.bounds.min.y * character.scale, -character.center.z * character.scale);
+      character.group.position.set(character.x, y + character.offset, character.z);
+      character.group.rotation.y = character.rotation;
+      character.group.updateMatrixWorld(true);
+      if (character.outlines) {
+        for (const hull of character.outlines) {
+          const worldScale = hull.getWorldScale(new THREE.Vector3());
+          hull.userData.outlineThickness.value = 0.015 / Math.max(worldScale.x, worldScale.y, worldScale.z);
+        }
+        character.auraShell.position.y = height * 0.5;
+        character.auraShell.scale.set(height * 0.36, height * 0.62, height * 0.36);
+        character.auraPoints.scale.setScalar(height / 2);
+      }
+      if (character.collider) {
+        const radius = character.proceduralButton ? 0.75 * character.scale : height * 0.2;
+        character.collider.matrix.compose(character.group.position, new THREE.Quaternion(), new THREE.Vector3(radius, height, radius));
+        character.collider.matrixWorld.copy(character.collider.matrix);
+      }
+      if (character.hoverEffect) character.hoverEffect.scale.setScalar(height / 2);
+      if (character.painPower) character.painPower.scale.setScalar(height / 2);
+      console.log(`[Models] ${character.name}: (${character.x.toFixed(2)}, ${y.toFixed(2)}, ${character.z.toFixed(2)}), rotation ${(character.rotation * 180 / Math.PI).toFixed(1)} degrees, height ${height.toFixed(2)}, scale ${character.scale.toFixed(6)}.`);
+      updateModelPanel();
+      return true;
+    }
+
+    function cycleSelectedModel() {
+      for (let step = 1; step <= characters.length; step++) {
+        const index = (selectedModelIndex + step) % characters.length;
+        if (characters[index].group) {
+          selectedModelIndex = index;
+          updateModelSelection();
+          saveModelPlacements();
           return;
         }
-        idleClip.name = 'Idle';
-        lookClip.name = 'Looking Around';
-        const hipsTrack = idleClip.tracks.find((t) => /Hips\.position$/.test(t.name))?.name;
-        if (hipsTrack) {
-          stripRootMotion(idleClip, hipsTrack);
-          stripRootMotion(lookClip, hipsTrack);
-        }
-
-        character.name = 'Leonard';
-        dressGuardAsShinobi(character);
-        const bounds = new THREE.Box3().setFromObject(character);
-        const modelScale = GUARD_HEIGHT / (bounds.max.y - bounds.min.y);
-        console.log(`[Guards] Model height ${(bounds.max.y - bounds.min.y).toFixed(1)} units, scale ${modelScale.toFixed(5)} -> ${GUARD_HEIGHT} tall`);
-
-        const models = GUARD_POSITIONS.map((_, index) => (index === 0 ? character : SkeletonUtils.clone(character)));
-        GUARD_POSITIONS.forEach((entry, index) => {
-          const model = models[index];
-          model.traverse((object) => {
-            if (object.isMesh && index !== 0) {
-              object.material = Array.isArray(object.material) ? object.material.map((m) => m.clone()) : object.material.clone();
-            }
-          });
-          model.position.y = -bounds.min.y * modelScale;
-          model.scale.multiplyScalar(modelScale);
-          const group = new THREE.Group();
-          group.name = entry.name;
-          group.add(model);
-          scene.add(group);
-
-          const colliderGeometry = new THREE.CylinderGeometry(GUARD_COLLIDER_RADIUS, GUARD_COLLIDER_RADIUS, GUARD_HEIGHT, 12, 1, true);
-          colliderGeometry.translate(0, GUARD_HEIGHT / 2, 0);
-          colliderGeometry.computeBoundsTree();
-          const collider = new THREE.Mesh(colliderGeometry, colliderMaterial);
-          collider.matrixAutoUpdate = false;
-          collider.userData.guard = true;
-
-          const mixer = new THREE.AnimationMixer(model);
-          const idle = mixer.clipAction(idleClip);
-          const look = mixer.clipAction(lookClip);
-          look.setLoop(THREE.LoopOnce, 1);
-          look.clampWhenFinished = true;
-          idle.play();
-          idle.time = Math.random() * idleClip.duration;
-          const guard = { group, model, collider, mixer, idle, look, looking: false, time: 0, nextLook: 0, lookEnd: 0 };
-          scheduleGuardLook(guard);
-          guards[index] = guard;
-          placeGuard(guard, index, 0, 6);
-          solidMeshes.push(collider);
-        });
-      }).catch((error) => {
-        console.error('[Guards] Could not load guard_character.fbx / looking_around.fbx', error);
-      });
+      }
+      updateModelSelection('Selected model: none');
+      saveModelPlacements();
     }
 
-    function updateGuards(delta) {
-      for (const guard of guards) {
-        if (!guard) continue;
-        const dx = guard.group.position.x - player.feet.x;
-        const dz = guard.group.position.z - player.feet.z;
-        if (dx * dx + dz * dz > GUARD_ANIMATION_RANGE * GUARD_ANIMATION_RANGE) continue;
-        guard.time += delta;
-        if (!guard.looking && guard.time >= guard.nextLook) {
-          guard.looking = true;
-          guard.lookEnd = guard.time + guard.look.getClip().duration - 0.4;
-          guard.look.reset().setEffectiveWeight(1).play();
-          guard.idle.crossFadeTo(guard.look, 0.3 + Math.random() * 0.2, false);
-        } else if (guard.looking && guard.time >= guard.lookEnd) {
-          guard.looking = false;
-          guard.idle.reset().setEffectiveWeight(1).play();
-          guard.look.crossFadeTo(guard.idle, 0.3 + Math.random() * 0.2, false);
-          scheduleGuardLook(guard);
+    function selectedCharacter() {
+      const character = characters[selectedModelIndex];
+      if (!character?.group) {
+        updateModelSelection('No model selected or model still loading.');
+        return null;
+      }
+      return character;
+    }
+
+    function moveSelectedModel() {
+      const character = selectedCharacter();
+      if (!character) return;
+      const previous = { x: character.x, z: character.z, rotation: character.rotation };
+      camera.getWorldDirection(modelDirection);
+      character.x = player.feet.x;
+      character.z = player.feet.z;
+      const previousOffset = character.offset;
+      character.offset = 0;
+      character.rotation = Math.atan2(modelDirection.x, modelDirection.z) - (character.forwardOffset || 0);
+      if (applyModelPlacement(character, player.feet.y + 0.6)) saveModelPlacements();
+      else { Object.assign(character, previous); character.offset = previousOffset; }
+    }
+
+    function turnSelectedModel() {
+      const character = selectedCharacter();
+      if (!character) return;
+      character.rotation += Math.PI / 2;
+      if (applyModelPlacement(character, character.y + 0.6)) saveModelPlacements();
+      else character.rotation -= Math.PI / 2;
+    }
+
+    function resizeSelectedModel(factor) {
+      const character = selectedCharacter();
+      if (!character) return;
+      const height = character.sourceHeight * character.scale;
+      const center = character.group.position.clone().add(new THREE.Vector3(0, height / 2, 0));
+      camera.getWorldDirection(modelDirection);
+      modelRay.set(camera.position, modelDirection);
+      const target = modelRay.ray.intersectSphere(new THREE.Sphere(center, height * 0.55), new THREE.Vector3());
+      if (!target || camera.position.distanceTo(target) > 60) {
+        updateModelSelection(`Look at ${character.name} within 60 units to resize.`);
+        return;
+      }
+      modelRay.far = camera.position.distanceTo(target);
+      if (modelRay.intersectObjects(solidMeshes.filter((mesh) => mesh !== character.collider), false).length) {
+        updateModelSelection(`${character.name} is behind an obstacle.`);
+        return;
+      }
+      const previous = character.scale;
+      character.scale *= factor;
+      if (applyModelPlacement(character, character.y + 0.6)) {
+        saveModelPlacements();
+        updateModelSelection();
+      } else character.scale = previous;
+    }
+
+    function togglePainGlow() {
+      const pain = characters.find((character) => character.hover && character.group);
+      if (!pain) {
+        updateModelSelection('Pain is not available.');
+        return;
+      }
+      pain.hoverGlow = !pain.hoverGlow;
+      pain.hoverEffect.visible = pain.hoverGlow;
+      saveModelPlacements();
+      updateModelSelection(`Pain glow: ${pain.hoverGlow ? 'on' : 'off'}`);
+    }
+
+    function togglePainBehavior(code) {
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!pain) {
+        updateModelSelection('Pain is not available.');
+        return;
+      }
+      if (code === 'F7') {
+        pain.gazeEnabled = !pain.gazeEnabled;
+        updateModelSelection(`Pain gaze: ${pain.gazeEnabled ? 'on' : 'off'}`);
+      } else {
+        pain.painEffects = !pain.painEffects;
+        pain.painPower.visible = pain.painEffects;
+        saveModelPlacements();
+        updateModelSelection(`Pain rocks and ring: ${pain.painEffects ? 'on' : 'off'}`);
+      }
+    }
+
+    function setupNarutoAnimation(character, gltf, meshes, triangles) {
+      const skinned = meshes.filter((mesh) => mesh.isSkinnedMesh);
+      const bones = new Set(skinned.flatMap((mesh) => mesh.skeleton?.bones || []));
+      const valid = skinned.length > 0 && skinned.every((mesh) =>
+        mesh.skeleton && mesh.skeleton.bones.length > 0 &&
+        mesh.skeleton.bones.length === mesh.skeleton.boneInverses.length &&
+        mesh.skeleton.bones.every((bone) => bone?.isBone) &&
+        mesh.skeleton.boneInverses.every((matrix) => matrix.elements.every(Number.isFinite)));
+      console.log('[Naruto animation] Skinned meshes:', skinned.length, 'valid skeleton:', valid,
+        'bones:', bones.size, 'triangles:', triangles,
+        'clips:', gltf.animations.map((clip) => `${clip.name} (${clip.duration.toFixed(2)}s)`));
+      if (triangles > 100000) console.warn('[Naruto animation] Model exceeds 100,000 triangles; consider a lower-poly version for performance.');
+      if (!valid || !gltf.animations.length) {
+        console.error('[Naruto animation] No valid skeleton and animation clips; animation not started.');
+        return;
+      }
+      let rootMotionLocked = false;
+      let unsupportedRootMotion = false;
+      const clips = gltf.animations.map((source) => {
+        const clip = source.clone();
+        for (const track of clip.tracks) {
+          const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+          if (parsed.propertyName !== 'position' ||
+              !/(^_?root|root_\d*$|hips|pelvis)/i.test(parsed.nodeName || '')) continue;
+          const values = track.values;
+          const cubic = track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline === true;
+          const stride = cubic ? 9 : 3;
+          if (track.getValueSize() !== stride) {
+            unsupportedRootMotion = true;
+            console.error(`[Naruto animation] Cannot lock unsupported root motion track: ${track.name}`);
+            continue;
+          }
+          const offset = cubic ? 3 : 0;
+          const x = values[offset], z = values[offset + 2];
+          let moved = false;
+          for (let i = 0; i < values.length; i += stride) {
+            if (Math.abs(values[i + offset] - x) > 1e-5 || Math.abs(values[i + offset + 2] - z) > 1e-5) moved = true;
+            values[i + offset] = x;
+            values[i + offset + 2] = z;
+            if (cubic) {
+              if (values[i] || values[i + 2] || values[i + 6] || values[i + 8]) moved = true;
+              values[i] = values[i + 2] = values[i + 6] = values[i + 8] = 0;
+            }
+          }
+          if (moved) {
+            rootMotionLocked = true;
+            console.log(`[Naruto animation] Locked horizontal root motion: ${clip.name} / ${track.name}`);
+          }
         }
-        guard.mixer.update(delta);
+        return clip;
+      });
+      if (!rootMotionLocked && !unsupportedRootMotion) console.log('[Naruto animation] No horizontal root motion required locking.');
+      const idleIndex = Math.max(0, clips.findIndex((clip) => /idle|stand|breathe/i.test(clip.name)));
+      const mixer = new THREE.AnimationMixer(character.model);
+      const actions = clips.map((clip) => mixer.clipAction(clip).setLoop(THREE.LoopRepeat, Infinity));
+      const calmIndices = clips.map((clip, index) => index !== idleIndex && /idle|stand|breathe|look/i.test(clip.name) ? index : -1).filter((index) => index >= 0);
+      const state = {
+        mixer, clips, actions, idleIndex, index: idleIndex, speedIndex: 1,
+        paused: false, random: true, calmIndices, nextRandom: 10 + Math.random() * 10,
+        randomRemaining: 0
+      };
+      skinned.forEach((mesh) => { mesh.frustumCulled = false; });
+      character.outlines.forEach((hull) => { if (hull.isSkinnedMesh) hull.frustumCulled = false; });
+      character.animation = state;
+      narutoAnimation = state;
+      actions[idleIndex].reset().play();
+      mixer.update(0);
+      console.log(`[Naruto animation] Default: ${clips[idleIndex].name}${/idle|stand|breathe/i.test(clips[idleIndex].name) ? '' : ' (no named idle clip)'}.`);
+      updateModelSelection();
+    }
+
+    function switchNarutoClip(state, index) {
+      if (index === state.index) return;
+      const previous = state.actions[state.index];
+      const next = state.actions[index];
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+      previous.crossFadeTo(next, 0.4, false);
+      state.index = index;
+      updateModelSelection();
+    }
+
+    function controlNarutoAnimation(code) {
+      const state = narutoAnimation;
+      if (!state) {
+        updateModelSelection('Naruto animation is not available.');
+        return;
+      }
+      if (code === 'Digit0') {
+        state.randomRemaining = 0;
+        switchNarutoClip(state, (state.index + 1) % state.clips.length);
+        if (state.clips.length === 1) console.log('[Naruto animation] Only one clip is available.');
+      } else if (code === 'Semicolon') {
+        state.paused = !state.paused;
+        state.mixer.timeScale = state.paused ? 0 : animationSpeeds[state.speedIndex];
+      } else if (code === 'Quote') {
+        state.speedIndex = (state.speedIndex + 1) % animationSpeeds.length;
+        if (!state.paused) state.mixer.timeScale = animationSpeeds[state.speedIndex];
+      } else if (code === 'Backslash') {
+        state.random = !state.random;
+        if (!state.random && state.randomRemaining > 0) {
+          state.randomRemaining = 0;
+          switchNarutoClip(state, state.idleIndex);
+        }
+      }
+      updateModelSelection();
+    }
+
+    function updateModelPanel() {
+      if (modelPanel.hidden) return;
+      const c = characters[selectedModelIndex];
+      if (!c?.group) { modelPanel.textContent = 'No model selected. Press I to select; Z closes.'; return; }
+      modelPanel.textContent = `Customize: ${c.name} (Z closes; I selects)
+Position X ${c.x.toFixed(2)} Y ${(c.y + c.offset).toFixed(2)} Z ${c.z.toFixed(2)} | height offset ${c.offset.toFixed(2)}
+Rotation ${(c.rotation * 180 / Math.PI).toFixed(1)}° | scale ${c.scale.toFixed(4)}
+Brightness ${c.brightness.toFixed(2)} | tint ${c.tint.toFixed(2)}
+Outline ${c.outline ? 'on' : 'off'} | aura ${c.aura ? 'on' : 'off'} ${['orange', 'blue', 'white'][c.auraColor]} ${c.auraStrength.toFixed(1)}${c.hover ? ` | hover glow ${c.hoverGlow ? 'on' : 'off'}` : ''}
+Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
+, / .: rotate | /: snap 90° | - / =: size 5%
+1 / 2: darker / brighter | 3 / 4: cooler / warmer
+5: outline | 6: aura | 7: aura colour | 8 / 9: aura strength`;
+    }
+
+    function updateModelAppearance(character) {
+      for (const { material, color } of character.materials) {
+        material.color.copy(color).multiplyScalar(character.brightness);
+        material.color.r *= 1 + character.tint * 0.3;
+        material.color.b *= 1 - character.tint * 0.3;
+      }
+      for (const outline of character.outlines) outline.visible = character.outline;
+      character.auraGroup.visible = character.aura;
+      character.auraMaterial.uniforms.glowColor.value.setHex(auraColors[character.auraColor]);
+      character.auraMaterial.uniforms.strength.value = character.auraStrength;
+      character.particleMaterial.color.setHex(auraColors[character.auraColor]);
+      character.particleMaterial.opacity = character.auraStrength * 0.7;
+      updateModelPanel();
+    }
+
+    function setupModelAppearance(character, meshes) {
+      character.materials = [];
+      const materialMap = new Map();
+      for (const mesh of meshes) {
+        const cloneMaterial = (original) => {
+          if (!materialMap.has(original)) {
+            const material = original.clone();
+            if (character.atRamen && material.color) material.color.multiplyScalar(0.7);
+            materialMap.set(original, material);
+            if (material.color) character.materials.push({ material, color: material.color.clone() });
+          }
+          return materialMap.get(original);
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cloneMaterial) : cloneMaterial(mesh.material);
+      }
+      character.outlines = meshes.map((mesh) => {
+        const material = new THREE.MeshBasicMaterial({ color: 0x101419, side: THREE.BackSide, depthWrite: false });
+        const thickness = { value: 0 };
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.outlineThickness = thickness;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float outlineThickness;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * outlineThickness;');
+        };
+        const hull = mesh.clone(false);
+        hull.name = `${mesh.name} outline`;
+        hull.material = material;
+        hull.userData.outlineThickness = thickness;
+        hull.raycast = () => {};
+        hull.visible = false;
+        mesh.parent.add(hull);
+        return hull;
+      });
+      const auraMaterial = new THREE.ShaderMaterial({
+        uniforms: { glowColor: { value: new THREE.Color() }, strength: { value: 0.5 } },
+        vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main(){ vec4 p=modelViewMatrix*vec4(position,1.0); vNormal=normalize(normalMatrix*normal); vView=normalize(-p.xyz); gl_Position=projectionMatrix*p; }',
+        fragmentShader: 'uniform vec3 glowColor; uniform float strength; varying vec3 vNormal; varying vec3 vView; void main(){ float rim=pow(1.0-abs(dot(normalize(vNormal),normalize(vView))),2.0); gl_FragColor=vec4(glowColor, rim*strength); }',
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide
+      });
+      const auraGroup = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), auraMaterial);
+      auraGroup.add(shell);
+      const particleGeometry = new THREE.BufferGeometry();
+      const particles = new Float32Array(24 * 3);
+      for (let i = 0; i < 24; i++) {
+        const angle = i * 2.39996;
+        particles[i * 3] = Math.cos(angle) * (0.25 + 0.2 * (i % 3));
+        particles[i * 3 + 1] = (i / 24) * 2;
+        particles[i * 3 + 2] = Math.sin(angle) * (0.25 + 0.2 * (i % 3));
+      }
+      particleGeometry.setAttribute('position', new THREE.BufferAttribute(particles, 3));
+      const particleMaterial = new THREE.PointsMaterial({ size: 0.055, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const points = new THREE.Points(particleGeometry, particleMaterial);
+      auraGroup.add(points);
+      auraGroup.visible = false;
+      character.group.add(auraGroup);
+      Object.assign(character, { auraGroup, auraMaterial, particleMaterial, auraShell: shell, auraPoints: points });
+      updateModelAppearance(character);
+    }
+
+    function setupHoverEffect(character) {
+      const effect = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.ShaderMaterial({
+        vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+        fragmentShader: 'varying vec2 vUv; void main(){ float glow=pow(max(0.0,1.0-length(vUv-0.5)*2.0),2.0); gl_FragColor=vec4(0.38,0.12,0.65,glow*0.26); }',
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      }));
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = -0.08;
+      effect.add(disc);
+      const geometry = new THREE.BufferGeometry();
+      const positions = new Float32Array(16 * 3);
+      for (let i = 0; i < 16; i++) {
+        const angle = i * 2.39996;
+        const radius = 0.18 + (i % 4) * 0.12;
+        positions[i * 3] = Math.cos(angle) * radius;
+        positions[i * 3 + 1] = (i / 16) * 0.8 - 0.1;
+        positions[i * 3 + 2] = Math.sin(angle) * radius;
+      }
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+        color: 0x7d36b8, size: 0.045, transparent: true, opacity: 0.35,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      effect.add(points);
+      effect.visible = character.hoverGlow;
+      character.group.add(effect);
+      character.hoverEffect = effect;
+      character.hoverPoints = points;
+    }
+
+    function setupPainPower(character) {
+      const power = new THREE.Group();
+      const ringMaterial = new THREE.ShaderMaterial({
+        vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader: 'varying vec2 vUv; void main(){vec2 p=vUv-0.5; float r=length(p)*2.0; float a=smoothstep(0.69,0.74,r)*(1.0-smoothstep(0.78,0.83,r)); float detail=0.8+0.2*cos(6.0*atan(p.y,p.x)); gl_FragColor=vec4(0.35,0.12,0.65,a*detail*0.1);}',
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), ringMaterial);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = -0.15;
+      power.add(ring);
+      const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),
+        new THREE.MeshStandardMaterial({ color: 0x5d565c, roughness: 1 }), 8);
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < rocks.count; i++) {
+        const angle = i * Math.PI * 2 / rocks.count;
+        dummy.position.set(Math.cos(angle) * (0.65 + (i % 3) * 0.1), -0.18 - (i % 4) * 0.13,
+          Math.sin(angle) * (0.65 + (i % 3) * 0.1));
+        dummy.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+        const size = 0.06 + (i % 3) * 0.018;
+        dummy.scale.set(size, size * 0.7, size * 1.2);
+        dummy.updateMatrix();
+        rocks.setMatrixAt(i, dummy.matrix);
+      }
+      rocks.instanceMatrix.needsUpdate = true;
+      power.add(rocks);
+      power.visible = character.painEffects;
+      character.group.add(power);
+      Object.assign(character, { painPower: power, painRing: ring, painRocks: rocks, gazeEnabled: true, gazeOffset: 0 });
+    }
+
+    function handleModelPanelKey(event) {
+      const codes = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown',
+        'Comma', 'Period', 'Slash', 'Minus', 'Equal', 'Digit1', 'Digit2', 'Digit3',
+        'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
+      if (!codes.includes(event.code)) return false;
+      event.preventDefault();
+      if (event.repeat) return true;
+      const c = selectedCharacter();
+      if (!c) return true;
+      const previous = { x: c.x, z: c.z, offset: c.offset, rotation: c.rotation, scale: c.scale };
+      switch (event.code) {
+        case 'ArrowLeft': c.x -= 0.2; break;
+        case 'ArrowRight': c.x += 0.2; break;
+        case 'ArrowUp': c.z -= 0.2; break;
+        case 'ArrowDown': c.z += 0.2; break;
+        case 'PageUp': c.offset += event.shiftKey ? 1 : 0.1; break;
+        case 'PageDown': c.offset -= event.shiftKey ? 1 : 0.1; break;
+        case 'Comma': c.rotation -= Math.PI / 36; break;
+        case 'Period': c.rotation += Math.PI / 36; break;
+        case 'Slash': c.rotation = Math.round(c.rotation / (Math.PI / 2)) * Math.PI / 2; break;
+        case 'Minus': c.scale *= 0.95; break;
+        case 'Equal': c.scale *= 1.05; break;
+        case 'Digit1': c.brightness = Math.max(0.2, c.brightness - 0.1); break;
+        case 'Digit2': c.brightness = Math.min(2, c.brightness + 0.1); break;
+        case 'Digit3': c.tint = Math.max(-1, c.tint - 0.1); break;
+        case 'Digit4': c.tint = Math.min(1, c.tint + 0.1); break;
+        case 'Digit5': c.outline = !c.outline; break;
+        case 'Digit6': c.aura = !c.aura; break;
+        case 'Digit7': c.auraColor = (c.auraColor + 1) % auraColors.length; break;
+        case 'Digit8': c.auraStrength = Math.max(0, c.auraStrength - 0.1); break;
+        case 'Digit9': c.auraStrength = Math.min(1, c.auraStrength + 0.1); break;
+      }
+      if (!applyModelPlacement(c, c.y + 0.6)) { Object.assign(c, previous); return true; }
+      updateModelAppearance(c);
+      saveModelPlacements();
+      return true;
+    }
+
+    function createPainButton() {
+      const model = new THREE.Group();
+      const stone = new THREE.MeshStandardMaterial({ color: 0x292a30, roughness: 0.9 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.14, 24), stone);
+      base.position.y = 0.07;
+      model.add(base);
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 0.65, 24), stone);
+      pedestal.position.y = 0.46;
+      model.add(pedestal);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.12, 32),
+        new THREE.MeshStandardMaterial({ color: 0xa60810, emissive: 0xff1010, emissiveIntensity: 1.1, roughness: 0.35 }));
+      pad.name = 'Pain button pad';
+      pad.position.y = 0.83;
+      pad.userData.restY = pad.position.y;
+      model.add(pad);
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = glowCanvas.height = 128;
+      const glowContext = glowCanvas.getContext('2d');
+      if (!glowContext) throw new Error('Could not create Pain button glow canvas.');
+      const gradient = glowContext.createRadialGradient(64, 64, 30, 64, 64, 64);
+      gradient.addColorStop(0, 'rgba(255,30,30,0.5)');
+      gradient.addColorStop(1, 'rgba(255,0,0,0)');
+      glowContext.fillStyle = gradient;
+      glowContext.fillRect(0, 0, 128, 128);
+      const glowTexture = new THREE.CanvasTexture(glowCanvas);
+      glowTexture.colorSpace = THREE.SRGBColorSpace;
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7),
+        new THREE.MeshBasicMaterial({ map: glowTexture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.name = 'Pain button glow';
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.y = 0.065;
+      pad.add(glow);
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 128;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create Pain button symbol canvas.');
+      context.lineWidth = 9;
+      context.strokeStyle = '#eeeeee';
+      context.fillStyle = '#bd1821';
+      context.beginPath();
+      context.moveTo(40, 84);
+      context.bezierCurveTo(22, 65, 48, 44, 71, 51);
+      context.bezierCurveTo(76, 24, 114, 22, 130, 41);
+      context.bezierCurveTo(149, 23, 179, 32, 181, 52);
+      context.bezierCurveTo(213, 44, 228, 70, 212, 85);
+      context.bezierCurveTo(194, 99, 177, 87, 161, 91);
+      context.bezierCurveTo(138, 108, 116, 92, 100, 91);
+      context.bezierCurveTo(78, 105, 53, 98, 40, 84);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      const symbol = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35),
+        new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
+      symbol.position.set(0, 0.47, 0.58);
+      model.add(symbol);
+      return model;
+    }
+
+    async function loadModels() {
+      characters = readModelPlacements();
+      try {
+        const selectedFile = localStorage.getItem(MODEL_SELECTION_KEY);
+        const savedIndex = characters.findIndex((character) => character.file === selectedFile);
+        if (savedIndex >= 0) selectedModelIndex = savedIndex;
+      } catch (error) {
+        console.error('[Models] Could not read selected model.', error);
+      }
+      let failed = false;
+      for (const character of characters) {
+        try {
+          const gltf = character.proceduralButton
+            ? { scene: createPainButton(), animations: [] }
+            : await loader.loadAsync(`./${character.file}`);
+          const model = gltf.scene;
+          const meshNames = [];
+          const meshes = [];
+          const materialNames = new Set();
+          let triangles = 0;
+          model.traverse((object) => {
+            if (!object.isMesh) return;
+            meshes.push(object);
+            meshNames.push(object.name);
+            const geometry = object.geometry;
+            triangles += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+              materialNames.add(material.name || '(unnamed)');
+              for (const [slot, texture] of Object.entries(material)) {
+                if (!texture?.isTexture) continue;
+                if (slot === 'map' || slot === 'emissiveMap') texture.colorSpace = THREE.SRGBColorSpace;
+                texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                texture.needsUpdate = true;
+              }
+            }
+          });
+          console.log(`[Models] ${character.name}:`, 'meshes:', meshNames, 'triangles:', triangles, 'materials:', [...materialNames]);
+          const bounds = new THREE.Box3().setFromObject(model);
+          const sourceHeight = bounds.max.y - bounds.min.y;
+          if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) throw new Error('Model has no measurable height.');
+          if (character.atRamen && !character.hasSavedPlacement) {
+            const reference = characters.find((entry) => entry.sourceHeight);
+            if (reference) character.scale = reference.sourceHeight * reference.scale / sourceHeight;
+          }
+          if (character.aboveHokage && !character.hasSavedPlacement) {
+            if (Number.isFinite(character.previousFeetHeight)) {
+              const support = modelGroundHeight(character.x, character.z, 90, true);
+              if (support === null) throw new Error('Could not find support height under relocated Pain.');
+              character.y = support;
+              character.offset = character.previousFeetHeight - support;
+            } else {
+              placePainAboveHokage(character);
+            }
+          }
+          if (character.atRamen && !character.hasSavedPlacement) {
+            const ramenForModels = await ramenForModelsReady;
+            if (!ramenForModels) throw new Error('Ichiraku could not be loaded for placement.');
+            const counter = ramenForModels.getObjectByName('polySurface734_lambert43_0');
+            if (!counter) throw new Error('Ichiraku counter geometry was not found.');
+            const shopBounds = new THREE.Box3().setFromObject(ramenForModels);
+            const counterCenter = new THREE.Box3().setFromObject(counter).getCenter(new THREE.Vector3());
+            const localCounter = ramenForModels.worldToLocal(counterCenter.clone());
+            // The pavement starts beyond the raised shop platform.
+            const spot = ramenForModels.localToWorld(new THREE.Vector3(localCounter.x + 1.5, 0, localCounter.z + 3.5));
+            const facing = counterCenter.clone().sub(spot);
+            character.x = spot.x;
+            character.z = spot.z;
+            character.rotation = Math.atan2(facing.x, facing.z) + Math.PI;
+            console.log('[Models] Ichiraku bounds:', shopBounds.min.toArray(), shopBounds.max.toArray(),
+              'counter:', counterCenter.toArray(), 'placement:', spot.toArray());
+          }
+          const group = new THREE.Group();
+          group.name = character.name;
+          group.add(model);
+          let collider = null;
+          if (!character.hover) {
+            const geometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+            geometry.translate(0, 0.5, 0);
+            geometry.computeBoundsTree();
+            collider = new THREE.Mesh(geometry, colliderMaterial);
+            collider.matrixAutoUpdate = false;
+            collider.userData.characterCollider = true;
+          }
+          Object.assign(character, { group, model, bounds, sourceHeight, center: bounds.getCenter(new THREE.Vector3()), collider, time: 0 });
+          setupModelAppearance(character, meshes);
+          if (character.proceduralButton) {
+            character.buttonPad = model.getObjectByName('Pain button pad');
+            character.buttonPadOutline = character.outlines.find((outline) => outline.name === 'Pain button pad outline');
+            character.buttonGlow = model.getObjectByName('Pain button glow');
+          }
+          if (character.hover) setupHoverEffect(character);
+          if (character.aboveHokage) setupPainPower(character);
+          const rayTop = Number.isFinite(character.y) ? character.y + 0.6 : 20;
+          if (!applyModelPlacement(character, rayTop, !Number.isFinite(character.y))) {
+            if (collider) collider.geometry.dispose();
+            character.group = null;
+            failed = true;
+            continue;
+          }
+          scene.add(group);
+          if (collider) solidMeshes.push(collider);
+          if (character.file === 'naruto.glb') setupNarutoAnimation(character, gltf, meshes, triangles);
+        } catch (error) {
+          failed = true;
+          console.error(`[Models] Could not load ${character.file}.`, error);
+          updateModelSelection(`Could not load ${character.name}; see console.`);
+        }
+      }
+      saveModelPlacements();
+      if (!characters[selectedModelIndex]?.group) cycleSelectedModel();
+      else updateModelSelection();
+      if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
+    }
+
+    function updateModels(delta) {
+      for (const character of characters) {
+        if (!character.group) continue;
+        const dx = character.group.position.x - player.feet.x;
+        const dy = character.group.position.y - player.feet.y;
+        const dz = character.group.position.z - player.feet.z;
+        const distanceSquared = dx * dx + dz * dz;
+        if (character.animation && distanceSquared + dy * dy <= 80 * 80) {
+          const state = character.animation;
+          if (!state.paused && state.random && state.calmIndices.length) {
+            if (state.randomRemaining > 0) {
+              state.randomRemaining -= delta * animationSpeeds[state.speedIndex];
+              if (state.randomRemaining <= 0) {
+                switchNarutoClip(state, state.idleIndex);
+                state.nextRandom = 10 + Math.random() * 10;
+              }
+            } else if (state.index === state.idleIndex) {
+              state.nextRandom -= delta;
+              if (state.nextRandom <= 0) {
+                const next = state.calmIndices[Math.floor(Math.random() * state.calmIndices.length)];
+                switchNarutoClip(state, next);
+                state.randomRemaining = state.clips[next].duration;
+              }
+            }
+          }
+          state.mixer.update(delta);
+        }
+        if (character.aboveHokage) {
+          let target = 0;
+          if (character.gazeEnabled && distanceSquared + dy * dy <= 250 * 250 && distanceSquared > 0.0001) {
+            const angle = Math.atan2(-dx, -dz) - character.rotation;
+            const relative = Math.atan2(Math.sin(angle), Math.cos(angle));
+            target = THREE.MathUtils.clamp(relative, -THREE.MathUtils.degToRad(35), THREE.MathUtils.degToRad(35));
+          }
+          character.gazeOffset = THREE.MathUtils.lerp(character.gazeOffset, target, 1 - Math.exp(-0.6 * delta));
+          character.group.rotation.y = character.rotation + character.gazeOffset;
+        }
+        if (character.hover && distanceSquared + dy * dy <= 250 * 250) {
+          character.time += delta;
+          const bob = 0.25 * (1 + Math.sin(character.time * Math.PI * 2 / 5));
+          character.model.position.y = -character.bounds.min.y * character.scale + bob;
+          character.model.rotation.x = THREE.MathUtils.degToRad(4);
+          character.model.rotation.z = Math.sin(character.time * 0.4) * THREE.MathUtils.degToRad(1.5);
+          character.auraGroup.position.y = bob;
+          character.hoverEffect.position.y = bob;
+          if (character.painPower) {
+            character.painPower.position.y = bob;
+            character.painRing.rotation.z = character.time * 0.12;
+            character.painRocks.rotation.y = character.time * 0.18;
+          }
+          if (character.hoverGlow) {
+            const positions = character.hoverPoints.geometry.attributes.position;
+            for (let i = 0; i < positions.count; i++) positions.setY(i, ((i / positions.count) * 0.8 + character.time * 0.12) % 0.8 - 0.1);
+            positions.needsUpdate = true;
+          }
+        }
+        if (distanceSquared > 60 * 60) continue;
+        if (!character.hover) character.time += delta;
+        if (!character.hover && !character.proceduralButton && character.file !== 'naruto.glb') {
+          character.model.position.y = -character.bounds.min.y * character.scale + 0.005 * (1 + Math.sin(character.time * 1.1));
+          character.model.rotation.z = Math.sin(character.time * 0.7) * 0.004;
+        }
+        if (character.aura) {
+          const positions = character.auraPoints.geometry.attributes.position;
+          for (let i = 0; i < positions.count; i++) positions.setY(i, ((i / positions.count) * 2 + character.time * 0.35) % 2);
+          positions.needsUpdate = true;
+        }
       }
     }
 
@@ -2046,14 +3160,15 @@
     function animate() {
       requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), maximumFrameDelta);
-      updatePlayer(delta);
+      if (!painArcActive) updatePlayer(delta);
       updatePetals(performance.now(), delta);
       updateSakuraWind(performance.now());
       updateCanalWater(delta);
       sky.position.copy(camera.position);
       updateSun(delta, performance.now());
       updateBirds(delta, performance.now() * 0.001);
-      updateGuards(delta);
+      updateModels(delta);
+      updatePainButton(performance.now());
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
@@ -3522,6 +4637,7 @@ function updateDebugOverlay(delta) {
     `Z: ${player.feet.z.toFixed(2)}\n` +
     `Facing: ${cardinal} (${yaw.toFixed(1)} deg)\n` +
     `FPS: ${Math.round(displayedFps)}\n` +
+    `Sky mode: ${skyMode ? 'ON' : 'OFF'}\n` +
     `Custom trees: ${customSakuraTrees.length}\n` +
     `Time of day: ${SUN_PRESETS[sunPresetIndex].name}\n` +
     `Birds: ${birdsEnabled ? 'on' : 'off'}\n` +
