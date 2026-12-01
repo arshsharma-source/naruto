@@ -38,11 +38,12 @@
       font: 16px system-ui, sans-serif; pointer-events: none; }
     #pain-message[hidden] { display: none; }
     .pain-screen { position: fixed; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; }
-    .pain-eyes { position: absolute; left: 50%; top: 50%; width: 40vw; display: flex; gap: 5%;
-      transform: translate(-50%, -50%); opacity: 0; }
+    .pain-eyes { position: absolute; left: 50%; top: 50%; width: min(76vw, 980px); display: flex; gap: 5%;
+      transform: translate(-50%, -50%); opacity: 0; filter: drop-shadow(0 0 34px rgba(131, 56, 184, .38)); }
     .pain-eye { position: relative; width: 47.5%; overflow: hidden; }
     .pain-eye canvas { width: 100%; height: auto; }
-    .pain-lid { position: absolute; left: 0; width: 100%; height: 50%; background: #000; transform: scaleY(0); }
+    .pain-lid { position: absolute; left: 0; width: 100%; height: 50%; background: linear-gradient(#050309 25%, #12071a 72%, transparent);
+      transform: scaleY(0); box-shadow: 0 0 18px 8px #000; }
     .pain-lid.top { top: 0; transform-origin: top; }
     .pain-lid.bottom { bottom: 0; transform-origin: bottom; }
     .pain-vignette { position: fixed; inset: 0; z-index: 9; pointer-events: none;
@@ -88,8 +89,14 @@
     const PAIN_SCALE = 20.5;
     const PAIN_BUTTON = { name: 'Pain button', file: 'pain-button', x: 4, z: 18, rotation: Math.PI, scale: 1, proceduralButton: true };
     const PAIN_FADE_IN_SECONDS = 1.5;
-    const PAIN_EYES_SECONDS = 3;
-    const PAIN_BLINK_SECONDS = 1;
+    const PAIN_EYE_BLINK_SECONDS = 0.3;
+    const PAIN_EYE_BLINK_COUNT = 3;
+    const PAIN_EYE_PAUSE_SECONDS = 0.52;
+    const PAIN_EYE_GLOW_STRENGTH = 0.8;
+    const PAIN_EYE_STARE_SECONDS = 0.9;
+    const PAIN_EYE_SEQUENCE_SECONDS = PAIN_EYE_BLINK_COUNT *
+      (PAIN_EYE_BLINK_SECONDS + PAIN_EYE_PAUSE_SECONDS) + PAIN_EYE_STARE_SECONDS;
+    const PAIN_EYES_SECONDS = PAIN_EYE_SEQUENCE_SECONDS;
     const PAIN_DESTRUCTION_SECONDS = 7;
     const PAIN_DESTRUCTION_RISE_SECONDS = 1;
     const PAIN_DESTRUCTION_RECOVERY_SECONDS = 2;
@@ -99,6 +106,11 @@
     const PAIN_ASH_COUNT = 400;
     const PAIN_DEBRIS_COUNT = 240;
     const PAIN_SHAKE_STRENGTH = 0.18;
+    const PAIN_FIRE_COUNT = 14;
+    const PAIN_DURATION_SECONDS = PAIN_DESTRUCTION_SECONDS;
+    const PAIN_DUST_WALL_COUNT = 420;
+    const PAIN_SMOKE_COUNT = 180;
+    const PAIN_CRACK_COUNT = 18;
     const PAIN_FADE_OUT_SECONDS = 1.5;
     const PAIN_MUSIC_LEVEL = 0.15;
     const PAIN_AUDIO_VOLUME = 0.35;
@@ -151,6 +163,7 @@
     controls.maxPolarAngle = Math.PI - Math.PI / 180;
     const overlay = document.querySelector('#instructions');
     const debugOverlay = document.querySelector('#debug-overlay');
+    const treeToolHelp = document.querySelector('#tree-tool-help');
     let debugOverlayVisible = true;
     debugOverlay.classList.remove('hidden');
     const listener = new THREE.AudioListener();
@@ -1841,43 +1854,111 @@
       const eyes = document.createElement('div');
       eyes.className = 'pain-eyes';
       const lids = [];
+      const canvases = [];
+      const drawEye = (ctx, severity, glow) => {
+        const width = 640;
+        const height = 360;
+        const centerX = width / 2;
+        const centerY = height / 2;
+        const irisRadius = 108;
+        const pupilRadius = 17 - severity * 10;
+        ctx.clearRect(0, 0, width, height);
+        const shadow = ctx.createRadialGradient(centerX, centerY, 95, centerX, centerY, 330);
+        shadow.addColorStop(0, `rgba(99, 32, 132, ${0.14 + glow * 0.18})`);
+        shadow.addColorStop(0.55, 'rgba(14, 5, 20, .75)');
+        shadow.addColorStop(1, 'rgba(0, 0, 0, .98)');
+        ctx.fillStyle = shadow;
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(24, centerY);
+        ctx.quadraticCurveTo(centerX, 26 - severity * 28, width - 24, centerY);
+        ctx.quadraticCurveTo(centerX, height - 26 + severity * 28, 24, centerY);
+        ctx.closePath();
+        ctx.clip();
+        const white = ctx.createRadialGradient(centerX - 30, centerY - 38, 12, centerX, centerY, 270);
+        white.addColorStop(0, '#f2e9fa');
+        white.addColorStop(.52, '#d6c6df');
+        white.addColorStop(1, '#5e426b');
+        ctx.fillStyle = white;
+        ctx.fillRect(0, 0, width, height);
+        const irisGlow = ctx.createRadialGradient(centerX, centerY, 12, centerX, centerY, irisRadius * 1.8);
+        irisGlow.addColorStop(0, `rgba(236, 208, 255, ${0.9 + glow * 0.1})`);
+        irisGlow.addColorStop(.45, `rgba(174, 99, 224, ${0.72 + glow * 0.2})`);
+        irisGlow.addColorStop(1, `rgba(79, 32, 113, ${0.35 + glow * 0.3})`);
+        ctx.fillStyle = irisGlow;
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, irisRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        for (let i = 0; i < 72; i++) {
+          const angle = i * 0.87;
+          const inner = 25 + (i % 5) * 4;
+          const outer = 91 + (i % 7) * 3;
+          ctx.strokeStyle = `rgba(${55 + (i % 3) * 22}, ${20 + (i % 4) * 9}, ${78 + (i % 5) * 18}, .62)`;
+          ctx.lineWidth = i % 9 === 0 ? 3 : 1.15;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+          ctx.quadraticCurveTo(Math.cos(angle + .08) * 62, Math.sin(angle + .08) * 62,
+            Math.cos(angle) * outer, Math.sin(angle) * outer);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = `rgba(40, 15, 54, ${0.68 + severity * .2})`;
+        ctx.lineWidth = 3;
+        for (let radius = 30; radius < 106; radius += 18) {
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#09050e';
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, pupilRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.beginPath();
+        ctx.ellipse(centerX - 38, centerY - 44, 18, 11, -.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.42)';
+        ctx.beginPath();
+        ctx.arc(centerX + 35, centerY + 35, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = `rgba(92, 40, 111, ${0.24 + severity * .34})`;
+        ctx.lineWidth = 1.2;
+        for (let i = 0; i < 7; i++) {
+          const side = i % 2 ? 1 : -1;
+          ctx.beginPath();
+          ctx.moveTo(centerX + side * (120 + i * 7), centerY + (i - 3) * 9);
+          ctx.bezierCurveTo(centerX + side * 180, centerY + (i - 3) * 13,
+            centerX + side * 235, centerY + (i - 2) * 17, centerX + side * 280, centerY + (i - 2) * 20);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = '#180b22';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(22, centerY);
+        ctx.quadraticCurveTo(centerX, 22 - severity * 30, width - 22, centerY);
+        ctx.stroke();
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(30, centerY);
+        ctx.quadraticCurveTo(centerX, height - 24 + severity * 26, width - 30, centerY);
+        ctx.stroke();
+      };
       for (let i = 0; i < 2; i++) {
         const eye = document.createElement('div');
         eye.className = 'pain-eye';
         const canvas = document.createElement('canvas');
-        canvas.width = 400;
-        canvas.height = 220;
+        canvas.width = 640;
+        canvas.height = 360;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Could not create Rinnegan canvas.');
-        ctx.shadowColor = '#b365ff';
-        ctx.shadowBlur = 28;
-        ctx.fillStyle = '#b78cdb';
-        ctx.beginPath();
-        ctx.moveTo(20, 110);
-        ctx.quadraticCurveTo(200, -25, 380, 110);
-        ctx.quadraticCurveTo(200, 245, 20, 110);
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.save();
-        ctx.clip();
-        const iris = ctx.createRadialGradient(200, 110, 8, 200, 110, 140);
-        iris.addColorStop(0, '#d6c6e8');
-        iris.addColorStop(1, '#a476c7');
-        ctx.fillStyle = iris;
-        ctx.fillRect(0, 0, 400, 220);
-        ctx.strokeStyle = '#685078';
-        ctx.lineWidth = 3;
-        for (let radius = 20; radius <= 120; radius += 20) {
-          ctx.beginPath();
-          ctx.arc(200, 110, radius, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.fillStyle = '#201525';
-        ctx.beginPath();
-        ctx.arc(200, 110, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
         eye.appendChild(canvas);
+        canvases.push(canvas);
         for (const side of ['top', 'bottom']) {
           const lid = document.createElement('div');
           lid.className = `pain-lid ${side}`;
@@ -1888,7 +1969,7 @@
       }
       screen.appendChild(eyes);
       document.body.appendChild(screen);
-      return { screen, eyes, lids };
+      return { screen, eyes, lids, canvases, drawEye };
     }
 
     async function loadPainAudio(arc) {
@@ -2035,94 +2116,166 @@
       const bounds = new THREE.Box3();
       for (const mesh of villageSolidMeshes) bounds.expandByObject(mesh);
       bounds.expandByScalar(40);
+      const savedHud = {
+        debug: debugOverlay.classList.contains('hidden'),
+        help: treeToolHelp.hidden,
+        selection: modelSelection.hidden
+      };
+      debugOverlay.classList.add('hidden');
+      treeToolHelp.hidden = true;
+      modelSelection.hidden = true;
       const screen = document.createElement('div');
       screen.className = 'pain-vignette';
       document.body.appendChild(screen);
       const group = new THREE.Group();
       scene.add(group);
-      const geometry = new THREE.IcosahedronGeometry(1, 1);
-      const vertices = geometry.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
-        const noise = Math.sin(x * 13.7 + y * 41.3 + z * 23.9) * 43758.5453;
-        const distortion = 0.85 + (noise - Math.floor(noise)) * 0.3;
-        vertices.setXYZ(i, x * distortion, y * distortion, z * distortion);
+      const groundRay = new THREE.Raycaster();
+      groundRay.firstHitOnly = true;
+      const groundAt = (x, z) => {
+        groundRay.set(new THREE.Vector3(x, bounds.max.y + 100, z), down);
+        groundRay.far = bounds.max.y - bounds.min.y + 200;
+        return groundRay.intersectObjects(villageSolidMeshes, false)[0]?.point.y ?? player.feet.y;
+      };
+      const particleCanvas = document.createElement('canvas');
+      particleCanvas.width = particleCanvas.height = 64;
+      const particleContext = particleCanvas.getContext('2d');
+      if (!particleContext) throw new Error('Could not create destruction particle texture.');
+      const particleGradient = particleContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+      particleGradient.addColorStop(0, 'rgba(255,255,255,0.8)');
+      particleGradient.addColorStop(0.35, 'rgba(220,180,145,0.35)');
+      particleGradient.addColorStop(1, 'rgba(255,255,255,0)');
+      particleContext.fillStyle = particleGradient;
+      particleContext.fillRect(0, 0, 64, 64);
+      const particleTexture = new THREE.CanvasTexture(particleCanvas);
+      const stoneCanvas = document.createElement('canvas');
+      stoneCanvas.width = stoneCanvas.height = 96;
+      const stoneContext = stoneCanvas.getContext('2d');
+      if (!stoneContext) throw new Error('Could not create rough stone texture.');
+      stoneContext.fillStyle = '#75645e';
+      stoneContext.fillRect(0, 0, 96, 96);
+      for (let i = 0; i < 900; i++) {
+        const shade = 55 + Math.random() * 100;
+        stoneContext.fillStyle = `rgba(${shade},${shade * 0.9},${shade * 0.86},${0.12 + Math.random() * 0.35})`;
+        stoneContext.fillRect(Math.random() * 96, Math.random() * 96, 1 + Math.random() * 4, 1 + Math.random() * 4);
       }
-      geometry.computeVertexNormals();
-      const stoneMaterial = new THREE.MeshStandardMaterial({ color: 0x4b3935, emissive: 0x57130b, emissiveIntensity: 0.45, roughness: 1 });
-      const stones = new THREE.InstancedMesh(geometry, stoneMaterial, PAIN_STONE_COUNT);
+      const stoneTexture = new THREE.CanvasTexture(stoneCanvas);
+      stoneTexture.wrapS = stoneTexture.wrapT = THREE.RepeatWrapping;
+      stoneTexture.repeat.set(2, 2);
+      const rockGeometry = new THREE.DodecahedronGeometry(1, 1);
+      const rockVertices = rockGeometry.attributes.position;
+      for (let i = 0; i < rockVertices.count; i++) {
+        const x = rockVertices.getX(i), y = rockVertices.getY(i), z = rockVertices.getZ(i);
+        const n = Math.sin(x * 19.7 + y * 31.1 + z * 47.3) * 43758.5453;
+        const jagged = 0.68 + (n - Math.floor(n)) * 0.58;
+        rockVertices.setXYZ(i, x * jagged, y * (0.72 + jagged * 0.36), z * jagged);
+      }
+      rockGeometry.computeVertexNormals();
+      const stoneMaterial = new THREE.MeshStandardMaterial({
+        color: 0x9b8980, map: stoneTexture, emissive: 0x1d0f0b, emissiveIntensity: 0.18,
+        roughness: 0.92, metalness: 0.02
+      });
+      const stones = new THREE.InstancedMesh(rockGeometry, stoneMaterial, PAIN_STONE_COUNT);
       stones.frustumCulled = false;
       group.add(stones);
       const rockData = [];
-      const ray = new THREE.Raycaster();
-      ray.firstHitOnly = true;
-      const groundOrigin = new THREE.Vector3();
+      const cameraSide = new THREE.Vector2(camera.position.x - center.x, camera.position.z - center.z).normalize();
       for (let i = 0; i < PAIN_STONE_COUNT; i++) {
         let x, z;
         do {
-          if (i < 25) {
-            x = center.x + (Math.random() - 0.5) * 90;
-            z = center.z + (Math.random() - 0.5) * 90;
+          const angle = Math.random() * Math.PI * 2;
+          const radius = i < 22 ? 12 + Math.random() * 34 : 8 + Math.random() * 75;
+          x = center.x + Math.cos(angle) * radius;
+          z = center.z + Math.sin(angle) * radius;
+          if (i < 22 && (x - center.x) * cameraSide.x + (z - center.z) * cameraSide.y > -2) {
+            x = center.x - Math.cos(angle) * radius;
+            z = center.z - Math.sin(angle) * radius;
           } else {
-            x = THREE.MathUtils.lerp(bounds.min.x, bounds.max.x, Math.random());
-            z = THREE.MathUtils.lerp(bounds.min.z, bounds.max.z, Math.random());
+            x = THREE.MathUtils.clamp(x, bounds.min.x, bounds.max.x);
+            z = THREE.MathUtils.clamp(z, bounds.min.z, bounds.max.z);
           }
-        } while (Math.hypot(x - player.feet.x, z - player.feet.z) < 10);
-        groundOrigin.set(x, bounds.max.y + 100, z);
-        ray.set(groundOrigin, down);
-        ray.far = bounds.max.y - bounds.min.y + 200;
-        const hit = ray.intersectObjects(villageSolidMeshes, false)[0];
-        const size = i < 10 ? 10 + Math.random() * 8 : 2 + Math.random() * 4;
-        rockData.push({ x, z, y: hit ? hit.point.y : player.feet.y, size, height: 15 + Math.random() * 75,
-          delay: Math.min(2.5, Math.hypot(x - center.x, z - center.z) / PAIN_SHOCKWAVE_SPEED),
-          speed: i < 10 ? 0.42 : 0.6 + Math.random() * 0.45, rotation: Math.random() * Math.PI });
+          const candidate = new THREE.Vector3(x, player.feet.y, z).project(camera);
+          const inCameraCone = candidate.z > -1 && candidate.z < 1 && Math.abs(candidate.x) < 0.78 && Math.abs(candidate.y) < 0.78;
+          if (i < 22 && inCameraCone) x = bounds.max.x + 100;
+        } while (Math.hypot(x - player.feet.x, z - player.feet.z) < 10 ||
+          (i < 22 && x > bounds.max.x));
+        const big = i < 22;
+        rockData.push({ x, z, y: groundAt(x, z), size: big ? 3.2 + Math.random() * 5.2 : 0.8 + Math.random() * 2.8,
+          height: big ? 8 + Math.random() * 24 : 3 + Math.random() * 13,
+          delay: Math.min(2.7, Math.hypot(x - center.x, z - center.z) / PAIN_SHOCKWAVE_SPEED),
+          speed: big ? 0.42 + Math.random() * 0.2 : 0.58 + Math.random() * 0.45,
+          rotation: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+          phase: Math.random() * 6 });
       }
+      const centerGround = groundAt(center.x, center.z);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96),
-        new THREE.MeshBasicMaterial({ color: 0xff291c, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending, depthWrite: false }));
+        new THREE.MeshBasicMaterial({ color: 0xff5b28, transparent: true, opacity: 0.8, side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(center.x, player.feet.y + 1.5, center.z);
+      ring.position.set(center.x, centerGround + 0.16, center.z);
       group.add(ring);
-      const skyRing = new THREE.Mesh(ring.geometry.clone(), ring.material.clone());
-      skyRing.rotation.x = -Math.PI / 2;
-      skyRing.position.copy(center);
-      group.add(skyRing);
-      const particleCanvas = document.createElement('canvas');
-      particleCanvas.width = particleCanvas.height = 64;
-      const context = particleCanvas.getContext('2d');
-      if (!context) throw new Error('Could not create destruction particle texture.');
-      const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gradient.addColorStop(0, 'rgba(255,255,255,0.65)');
-      gradient.addColorStop(1, 'rgba(255,255,255,0)');
-      context.fillStyle = gradient;
-      context.fillRect(0, 0, 64, 64);
-      const texture = new THREE.CanvasTexture(particleCanvas);
+      const crater = new THREE.Mesh(new THREE.RingGeometry(4, 17, 64),
+        new THREE.MeshStandardMaterial({ color: 0x271817, emissive: 0x4b120c, emissiveIntensity: 0.8,
+          roughness: 1, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+      crater.rotation.x = -Math.PI / 2;
+      crater.position.set(center.x, centerGround + 0.2, center.z);
+      group.add(crater);
+      const crackMaterial = new THREE.LineBasicMaterial({ color: 0xff4a21, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false });
+      const cracks = new THREE.Group();
+      for (let i = 0; i < PAIN_CRACK_COUNT; i++) {
+        const angle = i / PAIN_CRACK_COUNT * Math.PI * 2 + Math.random() * 0.25;
+        const length = 6 + Math.random() * 12;
+        const points = [new THREE.Vector3(center.x + Math.cos(angle) * 2, centerGround + 0.24, center.z + Math.sin(angle) * 2)];
+        for (let j = 1; j < 4; j++) {
+          const distance = length * j / 3;
+          points.push(new THREE.Vector3(center.x + Math.cos(angle) * distance + (Math.random() - 0.5) * 2,
+            centerGround + 0.25, center.z + Math.sin(angle) * distance + (Math.random() - 0.5) * 2));
+        }
+        cracks.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), crackMaterial));
+      }
+      group.add(cracks);
       const makeParticles = (count, size, color, opacity, blending) => {
         const particleGeometry = new THREE.BufferGeometry();
         const positions = new Float32Array(count * 3);
         particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        const material = new THREE.PointsMaterial({ size, color, map: texture, transparent: true, opacity, blending, depthWrite: false });
+        const material = new THREE.PointsMaterial({ size, color, map: particleTexture, transparent: true, opacity,
+          blending, depthWrite: false, fog: true });
         const points = new THREE.Points(particleGeometry, material);
         points.frustumCulled = false;
         group.add(points);
         return points;
       };
-      const dust = makeParticles(PAIN_DUST_COUNT, 14, 0x63302a, 0.65, THREE.NormalBlending);
-      const ash = makeParticles(PAIN_ASH_COUNT, 1.5, 0xff5524, 0.75, THREE.AdditiveBlending);
-      const particleData = Array.from({ length: Math.max(PAIN_DUST_COUNT, PAIN_ASH_COUNT) }, () => ({
-        x: (Math.random() - 0.5) * 180 + player.feet.x,
-        z: (Math.random() - 0.5) * 180 + player.feet.z,
-        y: Math.random() * 80, speed: 3 + Math.random() * 10, phase: Math.random() * 10
+      const dustWall = makeParticles(PAIN_DUST_WALL_COUNT, 7, 0x8c6654, 0.42, THREE.NormalBlending);
+      const smoke = makeParticles(PAIN_SMOKE_COUNT, 12, 0x766765, 0.3, THREE.NormalBlending);
+      const ash = makeParticles(PAIN_ASH_COUNT, 1.7, 0xff7138, 0.85, THREE.AdditiveBlending);
+      const particleData = Array.from({ length: Math.max(PAIN_DUST_WALL_COUNT, PAIN_SMOKE_COUNT, PAIN_ASH_COUNT) }, () => ({
+        angle: Math.random() * Math.PI * 2, radius: Math.random() * 75, y: Math.random() * 24,
+        speed: 2 + Math.random() * 9, phase: Math.random() * 10, size: 0.4 + Math.random() * 1.2
       }));
-      const debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0x50342b, roughness: 1 }), PAIN_DEBRIS_COUNT);
-      debris.frustumCulled = false;
-      group.add(debris);
+      const makeDebris = (geometry, material, count) => {
+        const mesh = new THREE.InstancedMesh(geometry, material, count);
+        mesh.frustumCulled = false;
+        group.add(mesh);
+        return mesh;
+      };
+      const beamMaterial = new THREE.MeshStandardMaterial({ color: 0x523126, roughness: 0.95 });
+      const tileMaterial = new THREE.MeshStandardMaterial({ color: 0x4f4541, roughness: 0.88 });
+      const chunkMaterial = new THREE.MeshStandardMaterial({ color: 0x75645b, map: stoneTexture, roughness: 0.95 });
+      const beams = makeDebris(new THREE.BoxGeometry(1, 1, 1), beamMaterial, Math.floor(PAIN_DEBRIS_COUNT * 0.32));
+      const tiles = makeDebris(new THREE.BoxGeometry(1, 0.18, 1.5), tileMaterial, Math.floor(PAIN_DEBRIS_COUNT * 0.3));
+      const chunks = makeDebris(rockGeometry, chunkMaterial, Math.ceil(PAIN_DEBRIS_COUNT * 0.38));
       const debrisData = Array.from({ length: PAIN_DEBRIS_COUNT }, () => {
         const angle = Math.random() * Math.PI * 2;
         return { angle, radius: 5 + Math.random() * 60, speed: 5 + Math.random() * 20,
-          height: 4 + Math.random() * 45, size: 0.2 + Math.random() * 1.2 };
+          height: 4 + Math.random() * 45, size: 0.2 + Math.random() * 1.2, y: centerGround,
+          spin: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6) };
       });
+      const fireMesh = makeDebris(new THREE.ConeGeometry(0.65, 2.2, 8), new THREE.MeshBasicMaterial({
+        color: 0xff7629, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false,
+        toneMapped: false }), PAIN_FIRE_COUNT);
+      const fireData = Array.from({ length: PAIN_FIRE_COUNT }, () => ({
+        angle: Math.random() * Math.PI * 2, radius: 12 + Math.random() * 58, phase: Math.random() * 8
+      }));
       const original = {
         position: camera.position.clone(), rotation: camera.rotation.clone(),
         background: scene.background.clone(), fog: scene.fog.color.clone(), fogDensity: scene.fog.density,
@@ -2130,15 +2283,17 @@
         hemiColor: hemiLight.color.clone(), hemiGround: hemiLight.groundColor.clone(), hemiIntensity: hemiLight.intensity,
         horizon: skyMaterial.uniforms.horizonColor.value.clone(), middle: skyMaterial.uniforms.middleColor.value.clone(),
         zenith: skyMaterial.uniforms.zenithColor.value.clone(),
-        sunVisibility: [sunCore, sunHalo, sunOuterGlow, sunLensGlow, sunDisc, ...sunGhosts, godRays].map((object) => [object, object.visible])
+        sunVisibility: [sunCore, sunHalo, sunOuterGlow, sunLensGlow, sunDisc, ...sunGhosts, godRays].map((object) => [object, object.visible]),
+        hud: savedHud
       };
       const target = new THREE.PerspectiveCamera();
       target.position.copy(camera.position);
       target.lookAt(center.x, center.y + 5, center.z);
       const targetEuler = new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ');
-      const state = { group, screen, stones, ring, skyRing, dust, ash, debris, texture, rockData, debrisData, particleData,
+      const state = { group, screen, stones, ring, crater, cracks, dustWall, smoke, ash, beams, tiles, chunks, fireMesh,
+        fireData, particleTexture, stoneTexture, rockData, debrisData, particleData, groundAt,
         original, targetEuler, center, done, started: performance.now(), dummy: new THREE.Object3D(),
-        red: new THREE.Color(0x7d140e), darkRed: new THREE.Color(0x310707), orange: new THREE.Color(0x9b2c13) };
+        centerGround, red: new THREE.Color(0x7d302d), darkRed: new THREE.Color(0x291e2e), orange: new THREE.Color(0xd66a4d) };
       arc.destruction = state;
       playDestructionAudio(arc);
       return state;
@@ -2161,40 +2316,45 @@
       skyMaterial.uniforms.middleColor.value.copy(saved.middle);
       skyMaterial.uniforms.zenithColor.value.copy(saved.zenith);
       for (const [object, visible] of saved.sunVisibility) object.visible = visible;
+      debugOverlay.classList.toggle('hidden', saved.hud.debug);
+      treeToolHelp.hidden = saved.hud.help;
+      modelSelection.hidden = saved.hud.selection;
       state.group.removeFromParent();
       state.group.traverse((object) => {
         if (object.geometry) object.geometry.dispose();
         if (object.material) object.material.dispose();
         if (object.isInstancedMesh) object.dispose();
       });
-      state.texture.dispose();
+      state.particleTexture.dispose();
+      state.stoneTexture.dispose();
       state.screen.remove();
     }
 
     function updateDestruction(state, time) {
       const t = (time - state.started) / 1000;
       const clamp = THREE.MathUtils.clamp;
-      const recoveryAt = PAIN_DESTRUCTION_SECONDS - PAIN_DESTRUCTION_RECOVERY_SECONDS;
+      const recoveryAt = PAIN_DURATION_SECONDS - PAIN_DESTRUCTION_RECOVERY_SECONDS;
       const intensity = Math.min(clamp(t / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1),
-        clamp((PAIN_DESTRUCTION_SECONDS - t) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1));
+        clamp((PAIN_DURATION_SECONDS - t) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1));
       const saved = state.original;
       scene.background.copy(saved.background).lerp(state.darkRed, intensity);
       scene.fog.color.copy(saved.fog).lerp(state.red, intensity);
-      scene.fog.density = THREE.MathUtils.lerp(saved.fogDensity, 0.006, intensity);
+      scene.fog.density = THREE.MathUtils.lerp(saved.fogDensity, 0.0048, intensity);
       sunLight.color.copy(saved.sunColor).lerp(state.red, intensity);
-      sunLight.intensity = saved.sunIntensity * (1 - 0.55 * intensity);
+      sunLight.intensity = saved.sunIntensity * (1 - 0.2 * intensity);
       hemiLight.color.copy(saved.hemiColor).lerp(state.orange, intensity);
       hemiLight.groundColor.copy(saved.hemiGround).lerp(state.darkRed, intensity);
-      hemiLight.intensity = saved.hemiIntensity * (1 - 0.5 * intensity);
-      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(state.orange, intensity);
-      skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(state.red, intensity);
-      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(state.darkRed, intensity);
-      for (const [object, visible] of saved.sunVisibility) object.visible = visible && intensity < 0.3;
-      state.screen.style.opacity = String(intensity * (0.6 + 0.08 * Math.sin(t * Math.PI)));
+      hemiLight.intensity = saved.hemiIntensity * (1 - 0.16 * intensity);
+      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(new THREE.Color(0xd66a4d), intensity);
+      skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(new THREE.Color(0x743c4c), intensity);
+      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(new THREE.Color(0x29233f), intensity);
+      for (const [object, visible] of saved.sunVisibility) object.visible = visible;
+      state.screen.style.opacity = String(intensity * (0.36 + 0.06 * Math.sin(t * Math.PI)));
 
-      const turn = Math.min(clamp(t / 1.2, 0, 1), clamp((PAIN_DESTRUCTION_SECONDS - t) / 2, 0, 1));
+      const turn = Math.min(clamp(t / 1.2, 0, 1), clamp((PAIN_DURATION_SECONDS - t) / 2, 0, 1));
       const yawDelta = Math.atan2(Math.sin(state.targetEuler.y - saved.rotation.y), Math.cos(state.targetEuler.y - saved.rotation.y));
-      const shake = PAIN_SHAKE_STRENGTH * intensity;
+      const blast = clamp(1 - Math.abs(t - 1.7) / 1.25, 0, 1);
+      const shake = PAIN_SHAKE_STRENGTH * (0.35 * intensity + 1.8 * blast + 0.25 * clamp((t - 1.7) / 3, 0, 1) * (1 - clamp((t - 4.7) / 2, 0, 1)));
       camera.position.copy(saved.position).add(new THREE.Vector3(
         Math.sin(t * 19) * shake, Math.sin(t * 23.7) * shake * 0.6, Math.sin(t * 16.3) * shake * 0.5));
       camera.rotation.set(
@@ -2203,47 +2363,84 @@
 
       const ringRadius = Math.max(0.1, t * PAIN_SHOCKWAVE_SPEED);
       state.ring.scale.setScalar(ringRadius);
-      state.ring.material.opacity = 0.9 * clamp(1 - t / 2.5, 0, 1);
-      state.skyRing.scale.setScalar(ringRadius);
-      state.skyRing.material.opacity = state.ring.material.opacity;
+      state.ring.material.opacity = 0.8 * clamp(1 - t / 3.2, 0, 1);
+      state.crater.material.opacity = 0.9 * intensity;
+      state.cracks.children.forEach((crack) => { crack.material.opacity = (0.45 + blast * 0.5) * intensity; });
       const sink = clamp((t - recoveryAt) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1);
       const dummy = state.dummy;
       state.rockData.forEach((rock, index) => {
-        const rise = clamp((t - rock.delay) * rock.speed / 3, 0, 1);
+        const rise = clamp((t - rock.delay) * rock.speed / 2.8, 0, 1);
         const eased = rise * rise * (3 - 2 * rise);
         const visibleScale = Math.min(1, Math.max(0, (t - rock.delay) * 2)) * (1 - sink);
-        dummy.position.set(rock.x, rock.y + rock.height * eased * (1 - sink), rock.z);
-        dummy.rotation.set(rock.rotation + t * 0.22, rock.rotation + t * 0.13, t * 0.16);
-        dummy.scale.setScalar(rock.size * 0.5 * visibleScale);
+        dummy.position.set(rock.x, rock.y + rock.height * eased * (1 - sink) + Math.sin(t * 1.3 + rock.phase) * 0.3, rock.z);
+        dummy.rotation.copy(rock.rotation);
+        dummy.rotateX(t * 0.7 + rock.phase);
+        dummy.rotateY(t * 0.48);
+        dummy.rotateZ(t * 0.35);
+        dummy.scale.set(rock.size * visibleScale, rock.size * visibleScale * 0.8, rock.size * visibleScale * 0.9);
         dummy.updateMatrix();
         state.stones.setMatrixAt(index, dummy.matrix);
       });
       state.stones.instanceMatrix.needsUpdate = true;
-      const updateParticles = (points, falling) => {
+      const updateParticles = (points, mode) => {
         const attribute = points.geometry.attributes.position;
         for (let i = 0; i < attribute.count; i++) {
           const p = state.particleData[i];
-          attribute.setXYZ(i, p.x + Math.sin(t * 0.3 + p.phase) * 5,
-            player.feet.y + ((p.y + (falling ? -1 : 1) * t * p.speed + 800) % 80),
-            p.z + Math.cos(t * 0.3 + p.phase) * 5);
+          if (mode === 'dust') {
+            const radius = Math.max(2, t * 52) + p.radius * 0.16;
+            attribute.setXYZ(i, state.center.x + Math.cos(p.angle) * radius,
+              state.centerGround + p.y * 0.08 + Math.sin(t * 2 + p.phase) * 0.45,
+              state.center.z + Math.sin(p.angle) * radius);
+          } else if (mode === 'smoke') {
+            const radius = 4 + p.radius * 0.18 + Math.sin(t * 0.7 + p.phase) * 2;
+            attribute.setXYZ(i, state.center.x + Math.cos(p.angle) * radius,
+              state.centerGround + 4 + p.y + Math.max(0, t - 2.2) * p.speed * 0.55,
+              state.center.z + Math.sin(p.angle) * radius);
+          } else {
+            const radius = p.radius + t * p.speed * 0.2;
+            attribute.setXYZ(i, state.center.x + Math.cos(p.angle) * radius,
+              state.centerGround + 1 + ((p.y + t * p.speed * 1.5) % 42),
+              state.center.z + Math.sin(p.angle) * radius);
+          }
         }
         attribute.needsUpdate = true;
-        points.material.opacity = (falling ? 0.75 : 0.65) * intensity;
+        points.material.opacity = (mode === 'dust' ? 0.52 * clamp((t - 0.7) * 2, 0, 1) :
+          mode === 'smoke' ? 0.32 * clamp((t - 2) / 2, 0, 1) : 0.8 * intensity);
       };
-      updateParticles(state.dust, false);
-      updateParticles(state.ash, true);
+      updateParticles(state.dustWall, 'dust');
+      updateParticles(state.smoke, 'smoke');
+      updateParticles(state.ash, 'ash');
+      const debrisMeshes = [state.beams, state.tiles, state.chunks];
       state.debrisData.forEach((piece, index) => {
         const radius = piece.radius + piece.speed * t;
         dummy.position.set(state.center.x + Math.cos(piece.angle) * radius,
-          player.feet.y + piece.height * Math.sin(Math.min(t / PAIN_DESTRUCTION_SECONDS, 1) * Math.PI),
+          piece.y + piece.height * Math.sin(Math.min(t / PAIN_DURATION_SECONDS, 1) * Math.PI),
           state.center.z + Math.sin(piece.angle) * radius);
-        dummy.rotation.set(t * 0.8 + piece.angle, t * 0.5, t * 0.7);
-        dummy.scale.set(piece.size * 2 * intensity, piece.size * 0.3 * intensity, piece.size * 0.5 * intensity);
+        dummy.rotation.copy(piece.spin);
+        dummy.rotateX(t * 0.8 + piece.angle);
+        dummy.rotateY(t * 0.5);
+        dummy.rotateZ(t * 0.7);
+        dummy.scale.set(piece.size * (index % 3 === 0 ? 3 : 1.5) * intensity,
+          piece.size * (index % 3 === 0 ? 0.45 : 1) * intensity, piece.size * (index % 3 === 1 ? 2 : 1) * intensity);
         dummy.updateMatrix();
-        state.debris.setMatrixAt(index, dummy.matrix);
+        const mesh = debrisMeshes[index % debrisMeshes.length];
+        const meshIndex = Math.floor(index / debrisMeshes.length);
+        if (meshIndex < mesh.count) mesh.setMatrixAt(meshIndex, dummy.matrix);
       });
-      state.debris.instanceMatrix.needsUpdate = true;
-      if (t >= PAIN_DESTRUCTION_SECONDS) {
+      debrisMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
+      state.fireData.forEach((fire, index) => {
+        const fireY = state.groundAt(state.center.x + Math.cos(fire.angle) * fire.radius,
+          state.center.z + Math.sin(fire.angle) * fire.radius);
+        dummy.position.set(state.center.x + Math.cos(fire.angle) * fire.radius, fireY + 1.1,
+          state.center.z + Math.sin(fire.angle) * fire.radius);
+        const flame = clamp((t - 2.5) / 1.4, 0, 1) * clamp((PAIN_DURATION_SECONDS - t) / 2.2, 0, 1);
+        dummy.scale.setScalar(flame * (0.7 + Math.sin(t * 7 + fire.phase) * 0.16));
+        dummy.rotation.set(0, fire.angle, 0);
+        dummy.updateMatrix();
+        state.fireMesh.setMatrixAt(index, dummy.matrix);
+      });
+      state.fireMesh.instanceMatrix.needsUpdate = true;
+      if (t >= PAIN_DURATION_SECONDS) {
         cleanupDestruction(state);
         if (painArc) painArc.destruction = null;
         state.done();
@@ -2324,8 +2521,8 @@
       const arc = painArc;
       if (!arc) return;
       const elapsed = (time - arc.started) / 1000;
-      const blinkAt = PAIN_FADE_IN_SECONDS + PAIN_EYES_SECONDS;
-      const destructionAt = blinkAt + PAIN_BLINK_SECONDS;
+      const eyesStartedAt = PAIN_FADE_IN_SECONDS;
+      const destructionAt = eyesStartedAt + PAIN_EYE_SEQUENCE_SECONDS;
       const clamp = THREE.MathUtils.clamp;
       if (arc.fadeStarted !== null) {
         const fade = clamp((time - arc.fadeStarted) / (PAIN_FADE_OUT_SECONDS * 1000), 0, 1);
@@ -2343,10 +2540,6 @@
         playPainOpeningFiles(arc);
         if (!arc.rinneganPlayed) arc.openingSynth = playPainRipple(arc);
       }
-      if (elapsed >= blinkAt && !arc.blinkStarted) {
-        arc.blinkStarted = true;
-        playPainRipple(arc, true);
-      }
       if (elapsed >= destructionAt && !arc.destructionStarted) {
         arc.destructionStarted = true;
         runDestruction(() => {
@@ -2358,12 +2551,30 @@
         arc.screen.style.opacity = String(1 - clamp(destructionTime / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1));
         updateDestruction(arc.destruction, time);
       }
-      const eyeFade = clamp((elapsed - PAIN_FADE_IN_SECONDS) / 0.8, 0, 1);
-      const pulse = 0.9 + 0.1 * Math.sin(elapsed * Math.PI / 2);
+      const eyeElapsed = elapsed - eyesStartedAt;
+      const eyeFade = clamp(eyeElapsed / 0.45, 0, 1);
+      const pulse = 0.96 + 0.04 * Math.sin(elapsed * Math.PI * 1.4);
+      const cycleDuration = PAIN_EYE_BLINK_SECONDS + PAIN_EYE_PAUSE_SECONDS;
+      const cycle = clamp(Math.floor(Math.max(0, eyeElapsed) / cycleDuration), 0, PAIN_EYE_BLINK_COUNT - 1);
+      const cycleTime = Math.max(0, eyeElapsed - cycle * cycleDuration);
+      const closeTime = PAIN_EYE_BLINK_SECONDS * 0.42;
+      let closed = 0;
+      if (cycleTime < closeTime) closed = cycleTime / closeTime;
+      else if (cycleTime < PAIN_EYE_BLINK_SECONDS) {
+        closed = 1 - (cycleTime - closeTime) / (PAIN_EYE_BLINK_SECONDS - closeTime);
+      }
+      const stareProgress = clamp((eyeElapsed - PAIN_EYE_BLINK_COUNT * cycleDuration) / PAIN_EYE_STARE_SECONDS, 0, 1);
+      const severity = clamp((cycle + (cycleTime >= PAIN_EYE_BLINK_SECONDS ? 1 : 0)) / PAIN_EYE_BLINK_COUNT, 0, 1);
+      const finalSeverity = clamp(severity * 0.86 + stareProgress * 0.14, 0, 1);
+      const glow = PAIN_EYE_GLOW_STRENGTH * finalSeverity;
+      const glareGap = 0.04 + finalSeverity * 0.16;
       arc.eyes.style.opacity = String(elapsed < destructionAt ? eyeFade * pulse : 0);
-      const blink = clamp((elapsed - blinkAt) / PAIN_BLINK_SECONDS, 0, 1);
-      const closed = 1 - Math.abs(2 * blink - 1);
-      for (const lid of arc.lids) lid.style.transform = `scaleY(${closed})`;
+      arc.eyes.style.transform = `translate(-50%, -50%) scale(${1 + finalSeverity * 0.07 + stareProgress * 0.025})`;
+      arc.canvases.forEach((canvas) => {
+        const context = canvas.getContext('2d');
+        if (context) arc.drawEye(context, finalSeverity, glow);
+      });
+      for (const lid of arc.lids) lid.style.transform = `scaleY(${Math.max(closed, glareGap * (1 - closed))})`;
     }
 
     function updatePainButton(time) {
