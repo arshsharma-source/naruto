@@ -2217,10 +2217,11 @@
       return pain.group.position.clone();
     }
 
-    function createCameraTurn(target) {
+    function createCameraTurn(target, previewOnly) {
       const offset = target.clone().sub(camera.position);
       const targetYaw = Math.atan2(-offset.x, -offset.z);
-      const targetPitch = THREE.MathUtils.clamp(Math.atan2(offset.y, Math.hypot(offset.x, offset.z)), -1.5, 1.5);
+      const pitch = Math.atan2(offset.y, Math.hypot(offset.x, offset.z));
+      const targetPitch = previewOnly ? THREE.MathUtils.clamp(pitch, -1.5, 1.5) : pitch;
       const twoPi = Math.PI * 2;
       const yawDelta = THREE.MathUtils.euclideanModulo(targetYaw - camera.rotation.y + Math.PI, twoPi) - Math.PI;
       return { yaw: camera.rotation.y, pitch: camera.rotation.x, yawDelta,
@@ -2237,7 +2238,7 @@
       if (t >= 1) turn.done = true;
     }
 
-    function beginPainFlight() {
+    function beginPainFlight(previewOnly = false) {
       const pain = characters.find((character) => character.aboveHokage && character.group);
       if (!pain) {
         console.error('[Pain arc] Pain has not loaded.');
@@ -2260,7 +2261,9 @@
         modelRotationX: pain.model.rotation.x,
         trail: preparedFlight.trail, aura: preparedFlight.aura
       };
-      painFlight.cameraTurn = createCameraTurn(startPosition);
+      painFlight.cameraTurn = createCameraTurn(painFlight.startPosition, previewOnly);
+      painFlight.previewOnly = previewOnly;
+      if (!previewOnly && CAMERA_TURN_SECONDS <= 0) updateCameraTurn(painFlight.cameraTurn, 0);
       scene.add(painFlight.trail, painFlight.aura.aura);
       startPainStorm(painFlight);
       pain.group.visible = false;
@@ -2298,6 +2301,7 @@
     function updatePainFlight(time, delta) {
       if (!painFlight) return false;
       const flight = painFlight;
+      const turningCamera = !flight.cameraTurn.done;
       updateCameraTurn(flight.cameraTurn, delta);
       const progress = THREE.MathUtils.clamp((time - flight.started) / (RISE_DURATION * 1000), 0, 1);
       const riseEase = painRiseEase(progress);
@@ -2352,10 +2356,12 @@
       flight.trail.geometry.attributes.position.needsUpdate = true;
       flight.trail.visible = true;
       flight.trail.material.opacity = PAIN_FLIGHT_GLOW_STRENGTH * (0.15 + progress * 0.85);
-      const distance = Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
-      const targetPitch = Math.atan2(position.y + 5 - camera.position.y, distance);
-      camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, Math.max(camera.rotation.x, targetPitch),
-        1 - Math.exp(-5 * delta));
+      if (!turningCamera || flight.previewOnly) {
+        const distance = Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
+        const targetPitch = Math.atan2(position.y + 5 - camera.position.y, distance);
+        camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, Math.max(camera.rotation.x, targetPitch),
+          1 - Math.exp(-5 * delta));
+      }
       if (progress >= 1) {
         painStorm.strength = 1;
         finishPainFlight(true);
@@ -3141,7 +3147,7 @@
         });
         stopFadingPainAudio();
       }
-      if (!beginPainFlight()) return;
+      if (!beginPainFlight(previewOnly)) return;
       if (previewOnly) {
         painArc = { started: null, previewOnly: true };
         painArcActive = true;
