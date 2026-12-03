@@ -37,6 +37,10 @@
       z-index: 3; color: white; background: #210c0cdd; padding: 10px 16px;
       font: 16px system-ui, sans-serif; pointer-events: none; }
     #pain-message[hidden] { display: none; }
+    #pain-audio-time { position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 11; color: white; background: #101820e6; padding: 8px 12px;
+      font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; pointer-events: none; }
+    #pain-audio-time[hidden] { display: none; }
     .pain-screen { position: fixed; inset: 0; z-index: 10; background: #000; opacity: 0; pointer-events: none; }
     .pain-eyes { position: absolute; left: 50%; top: 50%; width: min(76vw, 980px); display: flex; gap: 5%;
       transform: translate(-50%, -50%); opacity: 0; filter: drop-shadow(0 0 34px rgba(131, 56, 184, .38)); }
@@ -55,10 +59,11 @@
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
-    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute</div>
+    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
   <div id="pain-message" hidden aria-live="polite"></div>
+  <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a></div>
   <script type="importmap">
     {
@@ -96,24 +101,43 @@
     const PAIN_EYE_STARE_SECONDS = 0.9;
     const PAIN_EYE_SEQUENCE_SECONDS = PAIN_EYE_BLINK_COUNT *
       (PAIN_EYE_BLINK_SECONDS + PAIN_EYE_PAUSE_SECONDS) + PAIN_EYE_STARE_SECONDS;
-    const PAIN_EYES_SECONDS = PAIN_EYE_SEQUENCE_SECONDS;
+    const DESTRUCTION_SPEECH_TIME = 27;
+    const DESTRUCTION_LEAD = 0.3;
+    const EYES_APPEAR_TIME = 18;
+    const EYES_BLINK_TIME = 24.5;
     const PAIN_DESTRUCTION_SECONDS = 7;
     const PAIN_DESTRUCTION_RISE_SECONDS = 1;
     const PAIN_DESTRUCTION_RECOVERY_SECONDS = 2;
     const PAIN_SHOCKWAVE_SPEED = 120;
-    const PAIN_STONE_COUNT = 120;
+    const PAIN_STONE_COUNT = 64;
     const PAIN_DUST_COUNT = 600;
-    const PAIN_ASH_COUNT = 400;
-    const PAIN_DEBRIS_COUNT = 240;
+    const PAIN_ASH_COUNT = 180;
+    const PAIN_DEBRIS_COUNT = 120;
     const PAIN_SHAKE_STRENGTH = 0.18;
     const PAIN_FIRE_COUNT = 14;
     const PAIN_DURATION_SECONDS = PAIN_DESTRUCTION_SECONDS;
-    const PAIN_DUST_WALL_COUNT = 420;
-    const PAIN_SMOKE_COUNT = 180;
+    const PAIN_DUST_WALL_COUNT = 180;
+    const PAIN_SMOKE_COUNT = 80;
     const PAIN_CRACK_COUNT = 18;
-    const PAIN_FADE_OUT_SECONDS = 1.5;
-    const PAIN_MUSIC_LEVEL = 0.15;
     const PAIN_AUDIO_VOLUME = 0.35;
+    const PAIN_MUSIC_VOLUME = 0.22;
+    const PAIN_DUCKED_VOLUME = 0.12;
+    const PAIN_SPEECH_VOLUME = 0.8;
+    const PAIN_VILLAGE_FADE_SECONDS = 0.4;
+    const PAIN_MUSIC_FADE_SECONDS = 0.4;
+    const PAIN_MUSIC_SEEK_FADE_SECONDS = 0.12;
+    const DESTRUCTION_MUSIC_TIME = 0;
+    const DESTRUCTION_MUSIC_TIME_KEY = 'genjutsu.painDestructionMusicTime.v1';
+    const PAIN_START_POINT_STORAGE_KEY = 'genjutsu.painStartPoint.v1';
+    const RISE_DURATION = 8;
+    const START_HEIGHT_BELOW = 100;
+    const PAIN_RISE_EASE_STRENGTH = 0.65;
+    const PAIN_AURA_SIZE = 3.2;
+    const PAIN_AURA_RING_COUNT = 3;
+    const PAIN_AURA_PARTICLE_COUNT = 36;
+    const PAIN_FLIGHT_TILT_STRENGTH = THREE.MathUtils.degToRad(2);
+    const PAIN_FLIGHT_TRAIL_LENGTH = 24;
+    const PAIN_FLIGHT_GLOW_STRENGTH = 0.72;
 
     const HOKAGE_OFFICE_FILE = 'hokage_office.glb';
     const HOKAGE_OFFICE_ROOM_SPOT = Object.freeze({ x: 2.14, y: 5.82, z: -37.58 });
@@ -199,7 +223,7 @@
     function startMusic() {
       musicRequested = true;
       listener.context.resume().then(() => {
-        if (musicReady && !music.isPlaying) {
+        if (musicReady && !music.isPlaying && !painArcActive) {
           music.setLoop(true);
           music.play();
         }
@@ -1577,13 +1601,16 @@
       if (event.code === 'F4' && !event.repeat) {
         event.preventDefault();
         painAudioMuted = !painAudioMuted;
-        if (painArc) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
+        if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
+        if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
         return;
       }
       if (painArcActive) {
         event.preventDefault();
         if (event.code === 'Backspace' && !event.repeat) stopPainArc();
+        if (event.code === 'F10' && !event.repeat) showPainAudioTime(false);
+        if (event.code === 'F11' && !event.repeat) showPainAudioTime(true);
         return;
       }
       if ((event.code === 'Enter' || event.code === 'F9') && !event.repeat) {
@@ -1592,6 +1619,16 @@
           startPainArc();
           return;
         }
+      }
+      if (event.code === 'KeyX' && !event.repeat) {
+        event.preventDefault();
+        savePainStartPoint();
+        return;
+      }
+      if (event.code === 'F5' && !event.repeat) {
+        event.preventDefault();
+        startPainArc(true);
+        return;
       }
       if (event.code === 'Backspace') {
         event.preventDefault();
@@ -1889,10 +1926,274 @@
     const painMessage = document.querySelector('#pain-message');
     let painArcActive = false;
     let painArc = null;
+    let painFlight = null;
     let painAudioMuted = false;
+    let preparedDestruction = null;
+    let preparedEyes = null;
+    let preparedFlight = null;
+    const painAudioBuffers = { music: null, speech: null, failed: false };
+    const painAudioTime = document.querySelector('#pain-audio-time');
+    let painAudioTimeTimer = null;
+    let villagePauseTimer = null;
+    let fadingPainAudio = null;
+    let villageRestoringVolume = null;
+    const painReverbImpulse = listener.context.createBuffer(2, Math.floor(listener.context.sampleRate * 1.8), listener.context.sampleRate);
+    for (let channel = 0; channel < painReverbImpulse.numberOfChannels; channel++) {
+      const samples = painReverbImpulse.getChannelData(channel);
+      for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples.length, 3) * 0.25;
+    }
+    const painNoise = listener.context.createBuffer(1, listener.context.sampleRate * 2, listener.context.sampleRate);
+    const painNoiseSamples = painNoise.getChannelData(0);
+    for (let i = 0; i < painNoiseSamples.length; i++) painNoiseSamples[i] = Math.random() * 2 - 1;
+    const painAudioLoader = new THREE.AudioLoader();
+    for (const [kind, file] of [
+      ['music', '[No Copyright Music] Naruto OST - Girei (Lucas Fader Remix).mp3'],
+      ['speech', 'pain_speech.mp3']
+    ]) {
+      painAudioLoader.load(`./${file}`, (buffer) => {
+        painAudioBuffers[kind] = buffer;
+      }, undefined, (error) => {
+        painAudioBuffers.failed = true;
+        console.error(`[Pain arc] Could not load ${file}.`, error);
+        updateModelSelection(`Could not load ${file}; see console.`);
+      });
+    }
+    const optionalPainAudio = {};
+    for (const [kind, file] of [
+      ['feelPain', 'pain_feel_pain.mp3'],
+      ['rinnegan', 'rinnegan_sound.mp3'],
+      ['destructionAudio', 'destruction_sound.mp3']
+    ]) {
+      fetch(`./${file}`).then((response) => {
+        if (response.status === 404) {
+          console.info(`[Pain arc] Optional audio not found: ${file}; using synthesized sound where needed.`);
+          return null;
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      }).then((data) => data && listener.context.decodeAudioData(data))
+        .then((buffer) => { if (buffer) optionalPainAudio[kind] = buffer; })
+        .catch((error) => console.error(`[Pain arc] Could not load ${file}.`, error));
+    }
     let narutoAnimation = null;
     let selectedModelIndex = 0;
     let characters = [];
+
+    function getPainStartPoint(finalPosition) {
+      return finalPosition.clone().add(new THREE.Vector3(0, -START_HEIGHT_BELOW, 0));
+    }
+
+    function savePainStartPoint() {
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!pain) {
+        console.error('[Pain] Cannot save the start point before Pain has loaded.');
+        return;
+      }
+      const finalPosition = painFlight ? painFlight.finalPosition : readPainFinalPosition(pain);
+      const point = getPainStartPoint(finalPosition);
+      try {
+        localStorage.setItem(PAIN_START_POINT_STORAGE_KEY, JSON.stringify(point));
+        console.log(`[Pain] Saved fly-in start point: x=${point.x.toFixed(2)}, y=${point.y.toFixed(2)}, z=${point.z.toFixed(2)}`);
+      } catch (error) {
+        console.error('[Pain] Could not save the start point.', error);
+      }
+    }
+
+    function createPainFlightTrail() {
+      const positions = new Float32Array(PAIN_FLIGHT_TRAIL_LENGTH * 3);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({
+        color: 0x9b59d0, size: 0.32, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const trail = new THREE.Points(geometry, material);
+      trail.frustumCulled = false;
+      trail.visible = false;
+      scene.add(trail);
+      return trail;
+    }
+
+    function createPainFlightAura() {
+      const aura = new THREE.Group();
+      const column = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.7, 1.8, 1, 24, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0x7d36b8, transparent: true, opacity: 0,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        })
+      );
+      column.position.y = -0.5;
+      aura.add(column);
+      const rings = [];
+      for (let i = 0; i < PAIN_AURA_RING_COUNT; i++) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(1, 0.045, 8, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0x9b59d0, transparent: true, opacity: 0,
+            blending: THREE.AdditiveBlending, depthWrite: false
+          })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = -0.35 + i * 0.35;
+        aura.add(ring);
+        rings.push(ring);
+      }
+      const particleMesh = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.06, 0),
+        new THREE.MeshBasicMaterial({
+          color: 0xb77be2, transparent: true, opacity: 0,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        }),
+        PAIN_AURA_PARTICLE_COUNT
+      );
+      particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      aura.add(particleMesh);
+      const dustGeometry = new THREE.BufferGeometry();
+      dustGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
+      const dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({
+        color: 0xc29adb, size: 0.14, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      aura.add(dust);
+      const dummy = new THREE.Object3D();
+      aura.visible = false;
+      scene.add(aura);
+      return { aura, column, rings, particleMesh, dust, dummy };
+    }
+
+    function readPainFinalPosition(pain) {
+      return pain.group.position.clone();
+    }
+
+    function beginPainFlight() {
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!pain) {
+        console.error('[Pain arc] Pain has not loaded.');
+        return false;
+      }
+      if (!preparedFlight) {
+        console.warn('[Pain arc] Flight effects are still preparing; try again.');
+        updateModelSelection('Pain flight effects are still preparing; try again.');
+        return false;
+      }
+      const finalPosition = readPainFinalPosition(pain);
+      const startPosition = getPainStartPoint(finalPosition);
+      savePainStartPoint();
+      const startedVisible = pain.group.visible;
+      const startedGlow = pain.hoverEffect?.visible ?? false;
+      const startedPower = pain.painPower?.visible ?? false;
+      painFlight = {
+        pain, startPosition, finalPosition, started: performance.now(),
+        startedVisible, startedGlow, startedPower, cameraRotation: camera.rotation.clone(),
+        modelRotationX: pain.model.rotation.x,
+        trail: preparedFlight.trail, aura: preparedFlight.aura
+      };
+      scene.add(painFlight.trail, painFlight.aura.aura);
+      pain.group.visible = false;
+      if (pain.hoverEffect) pain.hoverEffect.visible = false;
+      if (pain.painPower) pain.painPower.visible = false;
+      pain.group.position.copy(startPosition);
+      pain.model.rotation.x = THREE.MathUtils.degToRad(4);
+      return true;
+    }
+
+    function finishPainFlight(showPain) {
+      if (!painFlight) return;
+      const flight = painFlight;
+      const { pain } = flight;
+      pain.group.position.copy(flight.finalPosition);
+      pain.group.visible = showPain ? true : flight.startedVisible;
+      if (pain.hoverEffect) pain.hoverEffect.visible = showPain ? pain.hoverGlow : flight.startedGlow;
+      if (pain.painPower) pain.painPower.visible = showPain ? pain.painEffects : flight.startedPower;
+      pain.model.rotation.x = showPain ? THREE.MathUtils.degToRad(4) : flight.modelRotationX;
+      if (!showPain) camera.rotation.copy(flight.cameraRotation);
+      flight.trail.visible = false;
+      flight.aura.aura.visible = false;
+      scene.remove(flight.trail, flight.aura.aura);
+      painFlight = null;
+    }
+
+    function painRiseEase(progress) {
+      return THREE.MathUtils.lerp(
+        THREE.MathUtils.smoothstep(progress, 0, 1),
+        THREE.MathUtils.smootherstep(progress, 0, 1),
+        PAIN_RISE_EASE_STRENGTH
+      );
+    }
+
+    function updatePainFlight(time, delta) {
+      if (!painFlight) return false;
+      const flight = painFlight;
+      const progress = THREE.MathUtils.clamp((time - flight.started) / (RISE_DURATION * 1000), 0, 1);
+      const riseEase = painRiseEase(progress);
+      const position = flight.pain.group.position;
+      position.set(flight.finalPosition.x,
+        THREE.MathUtils.lerp(flight.startPosition.y, flight.finalPosition.y, riseEase),
+        flight.finalPosition.z);
+      flight.pain.group.visible = true;
+      flight.pain.model.rotation.x = THREE.MathUtils.degToRad(4) -
+        PAIN_FLIGHT_TILT_STRENGTH * (1 - riseEase);
+      const glowStrength = PAIN_FLIGHT_GLOW_STRENGTH * THREE.MathUtils.smoothstep(progress, 0, 1);
+      const { aura, column, rings, particleMesh, dust, dummy } = flight.aura;
+      aura.visible = true;
+      aura.position.copy(position);
+      column.scale.set(PAIN_AURA_SIZE * (0.35 + glowStrength), Math.max(0.1, position.y - flight.startPosition.y + 0.8), PAIN_AURA_SIZE * (0.35 + glowStrength));
+      column.material.opacity = glowStrength * 0.16;
+      rings.forEach((ring, index) => {
+        const pulse = 0.86 + 0.14 * Math.sin(time * 0.002 + index * 1.7);
+        ring.scale.setScalar((0.55 + glowStrength * 0.9) * pulse);
+        ring.material.opacity = glowStrength * 0.24;
+        ring.rotation.z = time * (0.12 + index * 0.03);
+      });
+      for (let i = 0; i < PAIN_AURA_PARTICLE_COUNT; i++) {
+        const angle = time * 0.0012 + i * 2.39996;
+        const height = ((i / PAIN_AURA_PARTICLE_COUNT) + time * 0.00016) % 1;
+        const radius = PAIN_AURA_SIZE * (0.18 + (i % 5) * 0.045) * (0.7 + glowStrength * 0.3);
+        dummy.position.set(Math.cos(angle) * radius, height * 5 - 2.2, Math.sin(angle) * radius);
+        dummy.scale.setScalar(0.7 + (i % 3) * 0.25);
+        dummy.updateMatrix();
+        particleMesh.setMatrixAt(i, dummy.matrix);
+      }
+      particleMesh.instanceMatrix.needsUpdate = true;
+      particleMesh.material.opacity = glowStrength * 0.5;
+      const dustPositions = dust.geometry.attributes.position.array;
+      for (let i = 0; i < 24; i++) {
+        const angle = i * 2.39996 + time * 0.001;
+        const radius = 0.4 + (i % 6) * 0.22;
+        dustPositions[i * 3] = flight.startPosition.x - position.x + Math.cos(angle) * radius * (1 + progress);
+        dustPositions[i * 3 + 1] = flight.startPosition.y - position.y - 0.8 + (i % 4) * 0.12 + progress * 2;
+        dustPositions[i * 3 + 2] = flight.startPosition.z - position.z + Math.sin(angle) * radius * (1 + progress);
+      }
+      dust.geometry.attributes.position.needsUpdate = true;
+      dust.material.opacity = glowStrength * 0.25 * (1 - progress * 0.35);
+      const trailPositions = flight.trail.geometry.attributes.position.array;
+      for (let i = 0; i < PAIN_FLIGHT_TRAIL_LENGTH; i++) {
+        const trailProgress = Math.max(0, progress - (i + 1) * 0.012);
+        trailPositions[i * 3] = flight.finalPosition.x;
+        trailPositions[i * 3 + 1] = THREE.MathUtils.lerp(flight.startPosition.y, flight.finalPosition.y, painRiseEase(trailProgress));
+        trailPositions[i * 3 + 2] = flight.finalPosition.z;
+      }
+      flight.trail.geometry.attributes.position.needsUpdate = true;
+      flight.trail.visible = true;
+      flight.trail.material.opacity = PAIN_FLIGHT_GLOW_STRENGTH * (0.15 + progress * 0.85);
+      const distance = Math.hypot(position.x - camera.position.x, position.z - camera.position.z);
+      const targetPitch = Math.atan2(position.y + 5 - camera.position.y, distance);
+      camera.rotation.x = THREE.MathUtils.lerp(camera.rotation.x, Math.max(camera.rotation.x, targetPitch),
+        1 - Math.exp(-5 * delta));
+      if (progress >= 1) {
+        finishPainFlight(true);
+        if (painArc?.previewOnly) {
+          painArc = null;
+          painArcActive = false;
+          keys.clear();
+        } else if (painArc) {
+          startPainSpeech(painArc);
+        }
+        return false;
+      }
+      return true;
+    }
 
     function isNearPainButton() {
       const button = characters.find((character) => character.proceduralButton && character.group);
@@ -2023,31 +2324,6 @@
       return { screen, eyes, lids, canvases, drawEye };
     }
 
-    async function loadPainAudio(arc) {
-      const files = ['pain_feel_pain.mp3', 'rinnegan_sound.mp3', 'destruction_sound.mp3'];
-      const missing = [];
-      await Promise.all(files.map(async (file, index) => {
-        try {
-          const response = await fetch(`./${file}`, { signal: arc.fetchController.signal });
-          if (response.status === 404) {
-            missing.push(file);
-            return;
-          }
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const buffer = await listener.context.decodeAudioData(await response.arrayBuffer());
-          if (painArc !== arc) return;
-          if (index === 0) arc.feelPain = buffer;
-          else if (index === 1) arc.rinnegan = buffer;
-          else arc.destructionAudio = buffer;
-          if (arc.eyesStarted && !arc.destructionStarted) playPainOpeningFiles(arc);
-          if (index === 2 && arc.destruction) playDestructionAudio(arc);
-        } catch (error) {
-          if (error.name !== 'AbortError') console.warn(`[Pain arc] Could not load ${file}:`, error);
-        }
-      }));
-      if (missing.length) console.info(`[Pain arc] Optional audio not found: ${missing.join(', ')}; using synthesized sound where needed.`);
-    }
-
     function playPainBuffer(arc, buffer) {
       const source = listener.context.createBufferSource();
       source.buffer = buffer;
@@ -2134,10 +2410,7 @@
       rumbleGain.gain.linearRampToValueAtTime(0, now + PAIN_DESTRUCTION_SECONDS);
       connect(rumble, rumbleGain);
       const noise = context.createBufferSource();
-      const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-      const samples = buffer.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-      noise.buffer = buffer;
+      noise.buffer = painNoise;
       noise.loop = true;
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
@@ -2155,31 +2428,14 @@
       noise.stop(now + PAIN_DESTRUCTION_SECONDS);
     }
 
-    function runDestruction(done) {
-      const arc = painArc;
-      const pain = characters.find((character) => character.aboveHokage && character.group);
-      if (!pain || !villageSolidMeshes.length) {
-        console.error('[Pain arc] Cannot start destruction: Pain or village geometry is unavailable.');
-        done();
-        return null;
-      }
+    function preparePainDestruction(pain) {
       const center = pain.group.position.clone();
       const bounds = new THREE.Box3();
       for (const mesh of villageSolidMeshes) bounds.expandByObject(mesh);
       bounds.expandByScalar(40);
-      const savedHud = {
-        debug: debugOverlay.classList.contains('hidden'),
-        help: treeToolHelp.hidden,
-        selection: modelSelection.hidden
-      };
-      debugOverlay.classList.add('hidden');
-      treeToolHelp.hidden = true;
-      modelSelection.hidden = true;
       const screen = document.createElement('div');
       screen.className = 'pain-vignette';
-      document.body.appendChild(screen);
       const group = new THREE.Group();
-      scene.add(group);
       const groundRay = new THREE.Raycaster();
       groundRay.firstHitOnly = true;
       const groundAt = (x, z) => {
@@ -2232,6 +2488,7 @@
       const cameraSide = new THREE.Vector2(camera.position.x - center.x, camera.position.z - center.z).normalize();
       for (let i = 0; i < PAIN_STONE_COUNT; i++) {
         let x, z;
+        let attempts = 0;
         do {
           const angle = Math.random() * Math.PI * 2;
           const radius = i < 22 ? 12 + Math.random() * 34 : 8 + Math.random() * 75;
@@ -2247,8 +2504,12 @@
           const candidate = new THREE.Vector3(x, player.feet.y, z).project(camera);
           const inCameraCone = candidate.z > -1 && candidate.z < 1 && Math.abs(candidate.x) < 0.78 && Math.abs(candidate.y) < 0.78;
           if (i < 22 && inCameraCone) x = bounds.max.x + 100;
-        } while (Math.hypot(x - player.feet.x, z - player.feet.z) < 10 ||
-          (i < 22 && x > bounds.max.x));
+        } while (++attempts < 30 && (Math.hypot(x - player.feet.x, z - player.feet.z) < 10 ||
+          (i < 22 && x > bounds.max.x)));
+        if (x > bounds.max.x) {
+          x = THREE.MathUtils.clamp(center.x - cameraSide.x * 35, bounds.min.x, bounds.max.x);
+          z = THREE.MathUtils.clamp(center.z - cameraSide.y * 35, bounds.min.z, bounds.max.z);
+        }
         const big = i < 22;
         rockData.push({ x, z, y: groundAt(x, z), size: big ? 3.2 + Math.random() * 5.2 : 0.8 + Math.random() * 2.8,
           height: big ? 8 + Math.random() * 24 : 3 + Math.random() * 13,
@@ -2324,9 +2585,37 @@
       const fireMesh = makeDebris(new THREE.ConeGeometry(0.65, 2.2, 8), new THREE.MeshBasicMaterial({
         color: 0xff7629, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false,
         toneMapped: false }), PAIN_FIRE_COUNT);
-      const fireData = Array.from({ length: PAIN_FIRE_COUNT }, () => ({
-        angle: Math.random() * Math.PI * 2, radius: 12 + Math.random() * 58, phase: Math.random() * 8
-      }));
+      const fireData = Array.from({ length: PAIN_FIRE_COUNT }, () => {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 12 + Math.random() * 58;
+        return { angle, radius, phase: Math.random() * 8,
+          y: groundAt(center.x + Math.cos(angle) * radius, center.z + Math.sin(angle) * radius) };
+      });
+      return { group, screen, stones, ring, crater, cracks, dustWall, smoke, ash, beams, tiles, chunks, fireMesh,
+        fireData, particleTexture, stoneTexture, rockData, debrisData, particleData,
+        center, dummy: new THREE.Object3D(), centerGround,
+        red: new THREE.Color(0x7d302d), darkRed: new THREE.Color(0x291e2e), orange: new THREE.Color(0xd66a4d),
+        middleColor: new THREE.Color(0x743c4c), zenithColor: new THREE.Color(0x29233f) };
+    }
+
+    function runDestruction(done) {
+      const arc = painArc;
+      const state = preparedDestruction;
+      if (!state) {
+        console.error('[Pain arc] Destruction effects are not ready.');
+        stopPainArc();
+        return null;
+      }
+      const savedHud = {
+        debug: debugOverlay.classList.contains('hidden'),
+        help: treeToolHelp.hidden,
+        selection: modelSelection.hidden
+      };
+      debugOverlay.classList.add('hidden');
+      treeToolHelp.hidden = true;
+      modelSelection.hidden = true;
+      document.body.appendChild(state.screen);
+      scene.add(state.group);
       const original = {
         position: camera.position.clone(), rotation: camera.rotation.clone(),
         background: scene.background.clone(), fog: scene.fog.color.clone(), fogDensity: scene.fog.density,
@@ -2339,12 +2628,9 @@
       };
       const target = new THREE.PerspectiveCamera();
       target.position.copy(camera.position);
-      target.lookAt(center.x, center.y + 5, center.z);
+      target.lookAt(state.center.x, state.center.y + 5, state.center.z);
       const targetEuler = new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ');
-      const state = { group, screen, stones, ring, crater, cracks, dustWall, smoke, ash, beams, tiles, chunks, fireMesh,
-        fireData, particleTexture, stoneTexture, rockData, debrisData, particleData, groundAt,
-        original, targetEuler, center, done, started: performance.now(), dummy: new THREE.Object3D(),
-        centerGround, red: new THREE.Color(0x7d302d), darkRed: new THREE.Color(0x291e2e), orange: new THREE.Color(0xd66a4d) };
+      Object.assign(state, { original, targetEuler, done, started: performance.now() });
       arc.destruction = state;
       playDestructionAudio(arc);
       return state;
@@ -2371,13 +2657,6 @@
       treeToolHelp.hidden = saved.hud.help;
       modelSelection.hidden = saved.hud.selection;
       state.group.removeFromParent();
-      state.group.traverse((object) => {
-        if (object.geometry) object.geometry.dispose();
-        if (object.material) object.material.dispose();
-        if (object.isInstancedMesh) object.dispose();
-      });
-      state.particleTexture.dispose();
-      state.stoneTexture.dispose();
       state.screen.remove();
     }
 
@@ -2396,9 +2675,9 @@
       hemiLight.color.copy(saved.hemiColor).lerp(state.orange, intensity);
       hemiLight.groundColor.copy(saved.hemiGround).lerp(state.darkRed, intensity);
       hemiLight.intensity = saved.hemiIntensity * (1 - 0.16 * intensity);
-      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(new THREE.Color(0xd66a4d), intensity);
-      skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(new THREE.Color(0x743c4c), intensity);
-      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(new THREE.Color(0x29233f), intensity);
+      skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(state.orange, intensity);
+      skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(state.middleColor, intensity);
+      skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(state.zenithColor, intensity);
       for (const [object, visible] of saved.sunVisibility) object.visible = visible;
       state.screen.style.opacity = String(intensity * (0.36 + 0.06 * Math.sin(t * Math.PI)));
 
@@ -2406,8 +2685,8 @@
       const yawDelta = Math.atan2(Math.sin(state.targetEuler.y - saved.rotation.y), Math.cos(state.targetEuler.y - saved.rotation.y));
       const blast = clamp(1 - Math.abs(t - 1.7) / 1.25, 0, 1);
       const shake = PAIN_SHAKE_STRENGTH * (0.35 * intensity + 1.8 * blast + 0.25 * clamp((t - 1.7) / 3, 0, 1) * (1 - clamp((t - 4.7) / 2, 0, 1)));
-      camera.position.copy(saved.position).add(new THREE.Vector3(
-        Math.sin(t * 19) * shake, Math.sin(t * 23.7) * shake * 0.6, Math.sin(t * 16.3) * shake * 0.5));
+      camera.position.set(saved.position.x + Math.sin(t * 19) * shake,
+        saved.position.y + Math.sin(t * 23.7) * shake * 0.6, saved.position.z + Math.sin(t * 16.3) * shake * 0.5);
       camera.rotation.set(
         THREE.MathUtils.clamp(THREE.MathUtils.lerp(saved.rotation.x, state.targetEuler.x, turn) + Math.sin(t * 17) * shake * 0.06, -Math.PI / 2 + 0.02, Math.PI / 2 - 0.02),
         saved.rotation.y + yawDelta * turn + Math.sin(t * 21) * shake * 0.06, 0, 'YXZ');
@@ -2480,9 +2759,7 @@
       });
       debrisMeshes.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; });
       state.fireData.forEach((fire, index) => {
-        const fireY = state.groundAt(state.center.x + Math.cos(fire.angle) * fire.radius,
-          state.center.z + Math.sin(fire.angle) * fire.radius);
-        dummy.position.set(state.center.x + Math.cos(fire.angle) * fire.radius, fireY + 1.1,
+        dummy.position.set(state.center.x + Math.cos(fire.angle) * fire.radius, fire.y + 1.1,
           state.center.z + Math.sin(fire.angle) * fire.radius);
         const flame = clamp((t - 2.5) / 1.4, 0, 1) * clamp((PAIN_DURATION_SECONDS - t) / 2.2, 0, 1);
         dummy.scale.setScalar(flame * (0.7 + Math.sin(t * 7 + fire.phase) * 0.16));
@@ -2498,120 +2775,371 @@
       }
     }
 
-    function setPainMusicVolume(volume) {
-      music.gain.gain.cancelScheduledValues(listener.context.currentTime);
-      music.gain.gain.value = volume;
+    function fadeAudioGain(gain, value, duration) {
+      const now = listener.context.currentTime;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(gain.value, now);
+      gain.linearRampToValueAtTime(value, now + duration);
     }
 
-    function startPainArc() {
+    function stopFadingPainAudio() {
+      if (!fadingPainAudio) return;
+      clearTimeout(fadingPainAudio.timer);
+      fadingPainAudio.stop();
+      fadingPainAudio = null;
+    }
+
+    function startPainMusicSource(arc, when, offset, volume) {
+      const context = listener.context;
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = painAudioBuffers.music;
+      source.loop = true;
+      gain.gain.value = volume / PAIN_AUDIO_VOLUME;
+      source.connect(gain);
+      gain.connect(arc.master);
+      arc.musicSources.add(source);
+      source.onended = () => {
+        arc.musicSources.delete(source);
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start(when, offset);
+      arc.musicSource = source;
+      arc.musicGain = gain.gain;
+      arc.musicStartedAt = when;
+      arc.musicOffset = offset;
+    }
+
+    function painMusicTime(arc) {
+      if (!arc.musicSource) return 0;
+      return (arc.musicOffset + Math.max(0, listener.context.currentTime - arc.musicStartedAt)) %
+        painAudioBuffers.music.duration;
+    }
+
+    function showPainAudioTime(save) {
+      const arc = painArc;
+      if (!arc?.musicSource) return;
+      const musicTime = painMusicTime(arc);
+      const speechTime = arc.speechStartedAt === null ? 0 :
+        Math.min(painAudioBuffers.speech.duration, listener.context.currentTime - arc.speechStartedAt);
+      const text = `Pain music: ${musicTime.toFixed(2)}s | speech: ${speechTime.toFixed(2)}s`;
+      if (save) {
+        try {
+          localStorage.setItem(DESTRUCTION_MUSIC_TIME_KEY, JSON.stringify(musicTime));
+          arc.destructionMusicTime = musicTime;
+          console.log(`[Pain arc] Saved destruction music time: ${musicTime.toFixed(2)}s. ${text}`);
+          painAudioTime.textContent = `Saved destruction time: ${musicTime.toFixed(2)}s | ${text}`;
+        } catch (error) {
+          console.error('[Pain arc] Could not save destruction music time.', error);
+          painAudioTime.textContent = 'Could not save destruction time; see console.';
+        }
+      } else {
+        console.log(`[Pain arc] ${text}`);
+        painAudioTime.textContent = text;
+      }
+      painAudioTime.hidden = false;
+      clearTimeout(painAudioTimeTimer);
+      painAudioTimeTimer = setTimeout(() => { painAudioTime.hidden = true; }, 4000);
+    }
+
+    function readDestructionMusicTime() {
+      try {
+        const stored = localStorage.getItem(DESTRUCTION_MUSIC_TIME_KEY);
+        if (stored === null) return DESTRUCTION_MUSIC_TIME;
+        const value = JSON.parse(stored);
+        if (Number.isFinite(value) && value >= 0 && value < painAudioBuffers.music.duration) return value;
+        console.error('[Pain arc] Invalid saved destruction music time; using the default.');
+      } catch (error) {
+        console.error('[Pain arc] Could not read destruction music time.', error);
+      }
+      return DESTRUCTION_MUSIC_TIME;
+    }
+
+    function startPainSpeech(arc) {
+      const context = listener.context;
+      fadeAudioGain(arc.musicGain, PAIN_DUCKED_VOLUME / PAIN_AUDIO_VOLUME, PAIN_MUSIC_FADE_SECONDS);
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = painAudioBuffers.speech;
+      gain.gain.value = PAIN_SPEECH_VOLUME / PAIN_AUDIO_VOLUME;
+      source.connect(gain);
+      gain.connect(arc.master);
+      arc.speechSource = source;
+      arc.speechGain = gain;
+      arc.speechStartedAt = context.currentTime;
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        arc.speechSource = null;
+        if (painArc === arc) {
+          arc.speechEnded = true;
+          console.log(`[Pain arc] Speech ended at ${painAudioBuffers.speech.duration.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
+          fadeAudioGain(arc.musicGain, PAIN_MUSIC_VOLUME / PAIN_AUDIO_VOLUME, PAIN_MUSIC_FADE_SECONDS);
+        }
+      };
+      source.start();
+      console.log(`[Pain arc] Speech started at 0.00s; FPS ${Math.round(displayedFps)}.`);
+    }
+
+    function alignPainMusic(arc) {
+      const context = listener.context;
+      const now = context.currentTime;
+      fadeAudioGain(arc.musicGain, 0, PAIN_MUSIC_SEEK_FADE_SECONDS);
+      arc.musicSource.stop(now + PAIN_MUSIC_SEEK_FADE_SECONDS);
+      startPainMusicSource(arc, now, arc.destructionMusicTime, 0);
+      arc.musicGain.setValueAtTime(0, now);
+      arc.musicGain.linearRampToValueAtTime(PAIN_MUSIC_VOLUME / PAIN_AUDIO_VOLUME,
+        now + PAIN_MUSIC_SEEK_FADE_SECONDS);
+    }
+
+    function startPainArc(previewOnly = false) {
       if (painArcActive) return;
       const button = characters.find((character) => character.proceduralButton && character.group);
-      if (!button) {
+      if (!previewOnly && !button) {
         console.error('[Pain arc] The button has not loaded.');
         return;
       }
-      let visual;
-      try {
-        visual = createPainEyes();
-      } catch (error) {
-        console.error('[Pain arc] Could not create cinematic overlay.', error);
+      if (!previewOnly && (!painAudioBuffers.music || !painAudioBuffers.speech)) {
+        const message = painAudioBuffers.failed ? 'Pain audio failed to load; see console.' : 'Pain audio is still loading; try again.';
+        console.error(`[Pain arc] ${message}`);
+        updateModelSelection(message);
         return;
       }
+      if (!previewOnly && (!preparedDestruction || !preparedEyes)) {
+        console.warn('[Pain arc] Effects are still preparing; try again.');
+        updateModelSelection('Pain effects are still preparing; try again.');
+        return;
+      }
+      if (!previewOnly && painAudioBuffers.speech.duration <= DESTRUCTION_SPEECH_TIME - DESTRUCTION_LEAD) {
+        console.error('[Pain arc] Speech is shorter than the destruction cue.');
+        updateModelSelection('Pain speech is shorter than the destruction cue; see console.');
+        return;
+      }
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!previewOnly && pain && !preparedDestruction.center.equals(pain.group.position)) {
+        console.warn('[Pain arc] Pain was moved; rebuilding destruction effects.');
+        disposePreparedDestruction();
+        queuePainEffects();
+        updateModelSelection('Rebuilding Pain effects; try again shortly.');
+        return;
+      }
+      let startedArc = null;
+      if (!previewOnly) {
+        listener.context.resume().catch((error) => {
+          console.error('[Pain arc] Could not start cinematic audio.', error);
+          updateModelSelection('Could not start Pain audio; see console.');
+          if (startedArc && painArc === startedArc) stopPainArc();
+        });
+        stopFadingPainAudio();
+      }
+      if (!beginPainFlight()) return;
+      if (previewOnly) {
+        painArc = { started: null, previewOnly: true };
+        painArcActive = true;
+        keys.clear();
+        horizontalVelocity.set(0, 0);
+        targetVelocity.set(0, 0);
+        return;
+      }
+      const visual = preparedEyes;
+      visual.screen.style.opacity = '0';
+      visual.eyes.style.opacity = '0';
+      document.body.appendChild(visual.screen);
       const context = listener.context;
       const master = context.createGain();
       master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
       master.connect(context.destination);
       const reverb = context.createConvolver();
-      const impulse = context.createBuffer(2, Math.floor(context.sampleRate * 1.8), context.sampleRate);
-      for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
-        const samples = impulse.getChannelData(channel);
-        for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples.length, 3) * 0.25;
-      }
-      reverb.buffer = impulse;
+      reverb.buffer = painReverbImpulse;
       reverb.connect(master);
-      const arc = { ...visual, master, reverb, sources: new Set(), fetchController: new AbortController(),
-        started: performance.now(), musicVolume: music.getVolume(), eyesStarted: false,
-        blinkStarted: false, destructionStarted: false, fadeStarted: null, destruction: null };
+      const arc = { ...visual, ...optionalPainAudio, master, reverb, flightSnapshot: painFlight, sources: new Set(), musicSources: new Set(),
+        speechSource: null, speechStartedAt: null,
+        started: null, musicVolume: villageRestoringVolume ?? music.getVolume(),
+        villageWasPlaying: music.isPlaying || villageRestoringVolume !== null,
+        destructionMusicTime: readDestructionMusicTime(), eyesStarted: false, previewOnly,
+        blinkStarted: false, destructionStarted: false, destructionFinished: false, destruction: null, lastEyeDraw: -Infinity };
+      startedArc = arc;
       painArc = arc;
       painArcActive = true;
       keys.clear();
       horizontalVelocity.set(0, 0);
       targetVelocity.set(0, 0);
       painMessage.hidden = true;
-      context.resume().catch((error) => console.error('[Pain arc] Could not start cinematic audio.', error));
-      loadPainAudio(arc);
+      clearTimeout(villagePauseTimer);
+      villageRestoringVolume = null;
+      fadeAudioGain(music.gain.gain, 0, PAIN_VILLAGE_FADE_SECONDS);
+      villagePauseTimer = setTimeout(() => {
+        if (painArc === arc && music.isPlaying) music.pause();
+      }, PAIN_VILLAGE_FADE_SECONDS * 1000);
+      startPainMusicSource(arc, context.currentTime, 0, PAIN_MUSIC_VOLUME);
+      console.log(`[Pain arc] Before flight: FPS ${Math.round(displayedFps)}.`);
     }
 
-    function stopPainArc() {
+    function stopPainArc(fadeMusic = false) {
       if (!painArcActive) return;
       const arc = painArc;
       painArcActive = false;
       painArc = null;
+      if (painFlight) finishPainFlight(false);
       cleanupDestruction(arc.destruction);
-      arc.fetchController.abort();
-      for (const source of arc.sources) {
+      if (!fadeMusic && arc.flightSnapshot) {
+        const flight = arc.flightSnapshot;
+        flight.pain.group.position.copy(flight.finalPosition);
+        flight.pain.group.visible = flight.startedVisible;
+        if (flight.pain.hoverEffect) flight.pain.hoverEffect.visible = flight.startedGlow;
+        if (flight.pain.painPower) flight.pain.painPower.visible = flight.startedPower;
+        flight.pain.model.rotation.x = flight.modelRotationX;
+        camera.rotation.copy(flight.cameraRotation);
+      }
+      clearTimeout(villagePauseTimer);
+      if (arc.speechSource) {
+        arc.speechSource.onended = null;
+        arc.speechSource.stop();
+        arc.speechSource.disconnect();
+        arc.speechGain.disconnect();
+      }
+      for (const source of arc.sources || []) {
         source.onended = null;
         source.stop();
         source.disconnect();
       }
-      arc.sources.clear();
-      arc.reverb.disconnect();
-      arc.master.disconnect();
-      setPainMusicVolume(arc.musicVolume);
-      arc.screen.remove();
+      arc.sources?.clear();
+      arc.reverb?.disconnect();
+      if (arc.master) {
+        const stopMusic = () => {
+          for (const source of arc.musicSources) {
+            source.stop();
+          }
+          arc.master.disconnect();
+        };
+        if (fadeMusic && arc.musicSources.size) {
+          fadeAudioGain(arc.master.gain, 0, PAIN_MUSIC_FADE_SECONDS);
+          fadingPainAudio = { stop: stopMusic, timer: setTimeout(() => {
+            stopMusic();
+            fadingPainAudio = null;
+          }, PAIN_MUSIC_FADE_SECONDS * 1000) };
+        } else {
+          stopMusic();
+        }
+      }
+      if (Number.isFinite(arc.musicVolume)) {
+        villageRestoringVolume = arc.musicVolume;
+        if (!music.isPlaying && musicReady && (arc.villageWasPlaying || musicRequested)) music.play();
+        fadeAudioGain(music.gain.gain, arc.musicVolume, PAIN_VILLAGE_FADE_SECONDS);
+        villagePauseTimer = setTimeout(() => { villageRestoringVolume = null; }, PAIN_VILLAGE_FADE_SECONDS * 1000);
+      }
+      arc.screen?.remove();
       keys.clear();
+      clearTimeout(painAudioTimeTimer);
+      painAudioTime.hidden = true;
       const button = characters.find((character) => character.proceduralButton && character.group);
       if (button) {
         button.buttonPad.position.y = button.buttonPad.userData.restY;
         button.buttonPadOutline.position.y = button.buttonPad.userData.restY;
       }
       painMessage.hidden = true;
+      if (!arc.previewOnly) {
+        console.log(`[Pain arc] ${fadeMusic ? 'Finished' : 'Aborted'}; FPS ${Math.round(displayedFps)}.`);
+        setTimeout(() => console.log(`[Pain arc] After: FPS ${Math.round(displayedFps)}.`), 1000);
+      }
+    }
+
+    function disposePreparedDestruction() {
+      if (!preparedDestruction) return;
+      preparedDestruction.group.traverse((object) => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) object.material.dispose();
+        if (object.isInstancedMesh) object.dispose();
+      });
+      preparedDestruction.particleTexture.dispose();
+      preparedDestruction.stoneTexture.dispose();
+      preparedDestruction = null;
+    }
+
+    function queuePainEffects() {
+      setTimeout(() => {
+        const pain = characters.find((character) => character.aboveHokage && character.group);
+        if (!pain || !villageSolidMeshes.length) {
+          console.error('[Pain arc] Cannot prepare effects: Pain or village geometry is unavailable.');
+          return;
+        }
+        try {
+          if (!preparedEyes) {
+            preparedEyes = createPainEyes();
+            preparedEyes.screen.remove();
+          }
+          if (!preparedFlight) {
+            preparedFlight = { trail: createPainFlightTrail(), aura: createPainFlightAura() };
+            scene.remove(preparedFlight.trail, preparedFlight.aura.aura);
+          }
+          preparedDestruction = preparePainDestruction(pain);
+          scene.add(preparedDestruction.group);
+          renderer.compile(scene, camera);
+          preparedDestruction.group.removeFromParent();
+          console.info('[Pain arc] Cinematic effects prepared.');
+        } catch (error) {
+          preparedDestruction?.group.removeFromParent();
+          disposePreparedDestruction();
+          console.error('[Pain arc] Could not prepare cinematic effects.', error);
+          updateModelSelection('Could not prepare Pain effects; see console.');
+        }
+      }, 0);
     }
 
     function updatePainArc(time) {
       const arc = painArc;
       if (!arc) return;
-      const elapsed = (time - arc.started) / 1000;
-      const eyesStartedAt = PAIN_FADE_IN_SECONDS;
-      const destructionAt = eyesStartedAt + PAIN_EYE_SEQUENCE_SECONDS;
+      if (arc.speechStartedAt === null || arc.previewOnly) return;
+      const speechTime = Math.min(painAudioBuffers.speech.duration,
+        Math.max(0, listener.context.currentTime - arc.speechStartedAt));
+      const destructionAt = DESTRUCTION_SPEECH_TIME - DESTRUCTION_LEAD;
       const clamp = THREE.MathUtils.clamp;
-      if (arc.fadeStarted !== null) {
-        const fade = clamp((time - arc.fadeStarted) / (PAIN_FADE_OUT_SECONDS * 1000), 0, 1);
+      if (arc.destructionFinished) {
         arc.screen.style.opacity = '0';
         arc.eyes.style.opacity = '0';
-        setPainMusicVolume(arc.musicVolume * (PAIN_MUSIC_LEVEL + (1 - PAIN_MUSIC_LEVEL) * fade));
-        if (fade >= 1) stopPainArc();
+        if (arc.speechEnded) stopPainArc(true);
         return;
       }
-      const fadeIn = clamp(elapsed / PAIN_FADE_IN_SECONDS, 0, 1);
-      arc.screen.style.opacity = String(fadeIn);
-      setPainMusicVolume(arc.musicVolume * (1 - (1 - PAIN_MUSIC_LEVEL) * fadeIn));
-      if (elapsed >= PAIN_FADE_IN_SECONDS && !arc.eyesStarted) {
+      if (speechTime >= EYES_APPEAR_TIME && !arc.eyesStarted) {
         arc.eyesStarted = true;
+        console.log(`[Pain arc] Eyes appeared at speech ${speechTime.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
         playPainOpeningFiles(arc);
         if (!arc.rinneganPlayed) arc.openingSynth = playPainRipple(arc);
       }
-      if (elapsed >= destructionAt && !arc.destructionStarted) {
+      if (speechTime >= EYES_BLINK_TIME && !arc.blinkStarted) {
+        arc.blinkStarted = true;
+        console.log(`[Pain arc] Eyes blink at speech ${speechTime.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
+      }
+      if (speechTime >= destructionAt && !arc.destructionStarted) {
         arc.destructionStarted = true;
+        console.log(`[Pain arc] Destruction at speech ${speechTime.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
+        if (arc.destructionMusicTime > 0) alignPainMusic(arc);
         runDestruction(() => {
-          if (painArc === arc) arc.fadeStarted = performance.now();
+          if (painArc === arc) arc.destructionFinished = true;
         });
       }
       if (arc.destruction) {
         const destructionTime = (time - arc.destruction.started) / 1000;
         arc.screen.style.opacity = String(1 - clamp(destructionTime / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1));
         updateDestruction(arc.destruction, time);
+      } else {
+        arc.screen.style.opacity = String(clamp((speechTime - EYES_APPEAR_TIME) / PAIN_FADE_IN_SECONDS, 0, 1));
       }
-      const eyeElapsed = elapsed - eyesStartedAt;
-      const eyeFade = clamp(eyeElapsed / 0.45, 0, 1);
-      const pulse = 0.96 + 0.04 * Math.sin(elapsed * Math.PI * 1.4);
+      if (!arc.eyesStarted || arc.destructionStarted) {
+        arc.eyes.style.opacity = '0';
+        return;
+      }
+      const eyeElapsed = Math.max(0, speechTime - EYES_BLINK_TIME);
+      const eyeFade = clamp((speechTime - EYES_APPEAR_TIME) / 0.45, 0, 1);
+      const pulse = 0.96 + 0.04 * Math.sin(speechTime * Math.PI * 1.4);
       const cycleDuration = PAIN_EYE_BLINK_SECONDS + PAIN_EYE_PAUSE_SECONDS;
       const cycle = clamp(Math.floor(Math.max(0, eyeElapsed) / cycleDuration), 0, PAIN_EYE_BLINK_COUNT - 1);
       const cycleTime = Math.max(0, eyeElapsed - cycle * cycleDuration);
       const closeTime = PAIN_EYE_BLINK_SECONDS * 0.42;
       let closed = 0;
-      if (cycleTime < closeTime) closed = cycleTime / closeTime;
-      else if (cycleTime < PAIN_EYE_BLINK_SECONDS) {
+      if (arc.blinkStarted && cycleTime < closeTime) closed = cycleTime / closeTime;
+      else if (arc.blinkStarted && cycleTime < PAIN_EYE_BLINK_SECONDS) {
         closed = 1 - (cycleTime - closeTime) / (PAIN_EYE_BLINK_SECONDS - closeTime);
       }
       const stareProgress = clamp((eyeElapsed - PAIN_EYE_BLINK_COUNT * cycleDuration) / PAIN_EYE_STARE_SECONDS, 0, 1);
@@ -2619,16 +3147,23 @@
       const finalSeverity = clamp(severity * 0.86 + stareProgress * 0.14, 0, 1);
       const glow = PAIN_EYE_GLOW_STRENGTH * finalSeverity;
       const glareGap = 0.04 + finalSeverity * 0.16;
-      arc.eyes.style.opacity = String(elapsed < destructionAt ? eyeFade * pulse : 0);
+      arc.eyes.style.opacity = String(eyeFade * pulse);
       arc.eyes.style.transform = `translate(-50%, -50%) scale(${1 + finalSeverity * 0.07 + stareProgress * 0.025})`;
-      arc.canvases.forEach((canvas) => {
-        const context = canvas.getContext('2d');
-        if (context) arc.drawEye(context, finalSeverity, glow);
-      });
+      if (time - arc.lastEyeDraw >= 100) {
+        const context = arc.canvases[0].getContext('2d');
+        const second = arc.canvases[1].getContext('2d');
+        if (context && second) {
+          arc.drawEye(context, finalSeverity, glow);
+          second.clearRect(0, 0, 640, 360);
+          second.drawImage(arc.canvases[0], 0, 0);
+        }
+        arc.lastEyeDraw = time;
+      }
       for (const lid of arc.lids) lid.style.transform = `scaleY(${Math.max(closed, glareGap * (1 - closed))})`;
     }
 
-    function updatePainButton(time) {
+    function updatePainButton(time, delta) {
+      updatePainFlight(time, delta);
       updatePainArc(time);
       const button = characters.find((character) => character.proceduralButton && character.group);
       if (!button) return;
@@ -2674,9 +3209,11 @@
           entry.painDefaultFacing === PAIN_FACING_Y && Number.isFinite(entry.y) && Number.isFinite(entry.offset);
         if (entry && !valid) console.error(`[Models] Invalid saved placement for ${defaults.name}; using defaults.`);
         return { ...defaults, ...(valid ? {
-          ...(validPlacement ? { x: entry.x, z: entry.z, rotation: entry.rotation, scale: entry.scale,
+          ...(validPlacement ? (defaults.aboveHokage
+            ? { x: defaults.x, z: defaults.z, rotation: defaults.rotation, scale: defaults.scale, offset: 0 }
+            : { x: entry.x, z: entry.z, rotation: entry.rotation, scale: entry.scale,
             y: Number.isFinite(entry.y) ? entry.y : undefined,
-            offset: Number.isFinite(entry.offset) ? entry.offset : 0 } : relocatePain
+            offset: Number.isFinite(entry.offset) ? entry.offset : 0 }) : relocatePain
               ? { ...(entry.placementVersion === 5 ? { x: entry.x, z: entry.z } : {}),
                 rotation: entry.rotation, scale: entry.scale, previousFeetHeight: entry.y + entry.offset + 25, offset: 0 }
               : { offset: 0 }),
@@ -2688,7 +3225,7 @@
           hoverGlow: entry.hoverGlow !== false,
           painEffects: entry.painEffects !== false
         } : { offset: 0, brightness: 1, tint: 0, outline: false, aura: false, auraColor: 0, auraStrength: 0.5, hoverGlow: true, painEffects: true }),
-          hasSavedPlacement: !!validPlacement, group: null, collider: null };
+          hasSavedPlacement: defaults.aboveHokage ? false : !!validPlacement, group: null, collider: null };
       });
     }
 
@@ -3634,6 +4171,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             continue;
           }
           scene.add(group);
+          if (character.aboveHokage) {
+            group.visible = false;
+            character.hoverEffect.visible = false;
+            character.painPower.visible = false;
+          }
           if (collider) solidMeshes.push(collider);
           if (character.file === 'naruto.glb') setupNarutoAnimation(character, gltf, meshes, triangles);
         } catch (error) {
@@ -3646,6 +4188,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (!characters[selectedModelIndex]?.group) cycleSelectedModel();
       else updateModelSelection();
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
+      queuePainEffects();
     }
 
     function updateModels(delta) {
@@ -3730,7 +4273,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updateSun(delta, performance.now());
       updateBirds(delta, performance.now() * 0.001);
       updateModels(delta);
-      updatePainButton(performance.now());
+      updatePainButton(performance.now(), delta);
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
