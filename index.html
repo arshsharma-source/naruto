@@ -116,6 +116,7 @@
     const DESTRUCTION_MUSIC_TIME = 0;
     const DESTRUCTION_MUSIC_TIME_KEY = 'genjutsu.painDestructionMusicTime.v1';
     const PAIN_START_POINT_STORAGE_KEY = 'genjutsu.painStartPoint.v1';
+    const CAMERA_TURN_SECONDS = 0.8;
     const RISE_DURATION = 8;
     const START_HEIGHT_BELOW = 100;
     const PAIN_RISE_EASE_STRENGTH = 0.65;
@@ -2216,6 +2217,26 @@
       return pain.group.position.clone();
     }
 
+    function createCameraTurn(target) {
+      const offset = target.clone().sub(camera.position);
+      const targetYaw = Math.atan2(-offset.x, -offset.z);
+      const targetPitch = THREE.MathUtils.clamp(Math.atan2(offset.y, Math.hypot(offset.x, offset.z)), -1.5, 1.5);
+      const twoPi = Math.PI * 2;
+      const yawDelta = THREE.MathUtils.euclideanModulo(targetYaw - camera.rotation.y + Math.PI, twoPi) - Math.PI;
+      return { yaw: camera.rotation.y, pitch: camera.rotation.x, yawDelta,
+        pitchDelta: targetPitch - camera.rotation.x, elapsed: 0 };
+    }
+
+    function updateCameraTurn(turn, delta) {
+      if (!turn || turn.done) return;
+      turn.elapsed += delta;
+      const t = CAMERA_TURN_SECONDS > 0 ? Math.min(turn.elapsed / CAMERA_TURN_SECONDS, 1) : 1;
+      const eased = THREE.MathUtils.smootherstep(t, 0, 1);
+      camera.rotation.y = turn.yaw + turn.yawDelta * eased;
+      camera.rotation.x = turn.pitch + turn.pitchDelta * eased;
+      if (t >= 1) turn.done = true;
+    }
+
     function beginPainFlight() {
       const pain = characters.find((character) => character.aboveHokage && character.group);
       if (!pain) {
@@ -2239,6 +2260,7 @@
         modelRotationX: pain.model.rotation.x,
         trail: preparedFlight.trail, aura: preparedFlight.aura
       };
+      painFlight.cameraTurn = createCameraTurn(startPosition);
       scene.add(painFlight.trail, painFlight.aura.aura);
       startPainStorm(painFlight);
       pain.group.visible = false;
@@ -2276,6 +2298,7 @@
     function updatePainFlight(time, delta) {
       if (!painFlight) return false;
       const flight = painFlight;
+      updateCameraTurn(flight.cameraTurn, delta);
       const progress = THREE.MathUtils.clamp((time - flight.started) / (RISE_DURATION * 1000), 0, 1);
       const riseEase = painRiseEase(progress);
       const position = flight.pain.group.position;
