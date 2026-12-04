@@ -83,6 +83,12 @@
     const PAIN_HEIGHT_ABOVE_ROOF = 55;
     const PAIN_FACING_Y = 0;
     const PAIN_SCALE = 20.5;
+    const PAIN_FADE_DURATION = 4;
+    const PAIN_GLOW_PULSE_STRENGTH = 0.15;
+    const PAIN_DISSOLVE_PARTICLE_COUNT = 600;
+    const PAIN_PARTICLE_RISE_SPEED = 3;
+    const PAIN_DISSOLVE_PARTICLE_SIZE = 0.35;
+    const PAIN_DISSOLVE_GLOW_COLOR = 0xb77be2;
     const PAIN_BUTTON = { name: 'Pain button', file: 'pain-button', x: 4, z: 18, rotation: Math.PI, scale: 1, proceduralButton: true };
     const PAIN_EYE_SIZE = 125;
     const PAIN_EYE_DISTANCE_BEHIND = 100;
@@ -1627,6 +1633,7 @@
       }
       if (event.code === 'Backspace') {
         event.preventDefault();
+        if (!event.repeat) hidePain();
         return;
       }
       if (event.code === 'KeyZ' && !event.repeat) {
@@ -1922,6 +1929,7 @@
     let painArcActive = false;
     let painArc = null;
     let painFlight = null;
+    let painExit = null;
     let painAudioMuted = false;
     let preparedDestruction = null;
     let preparedEyes = null;
@@ -2249,6 +2257,10 @@
         updateModelSelection('Pain flight effects are still preparing; try again.');
         return false;
       }
+      cancelPainExit();
+      pain.model.scale.setScalar(pain.scale);
+      pain.hoverEffect.visible = pain.hoverGlow;
+      pain.painPower.visible = pain.painEffects;
       const finalPosition = readPainFinalPosition(pain);
       const startPosition = getPainStartPoint(finalPosition);
       savePainStartPoint();
@@ -3211,6 +3223,7 @@
         flight.pain.model.rotation.x = flight.modelRotationX;
         camera.rotation.copy(flight.cameraRotation);
       }
+      if (!fadeMusic) hidePain();
       clearTimeout(villagePauseTimer);
       if (arc.speechSource) {
         arc.speechSource.onended = null;
@@ -3341,7 +3354,10 @@
         console.log(`[Pain arc] Destruction at speech ${speechTime.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
         if (arc.destructionMusicTime > 0) alignPainMusic(arc);
         runDestruction(() => {
-          if (painArc === arc) arc.destructionFinished = true;
+          if (painArc === arc) {
+            arc.destructionFinished = true;
+            painExit = { pain: arc.flightSnapshot.pain, started: performance.now(), particles: null, materials: null };
+          }
         });
       }
       if (arc.destruction) {
@@ -3375,9 +3391,119 @@
       }
     }
 
+    function cancelPainExit() {
+      if (!painExit) return;
+      if (painExit.materials) {
+        for (const saved of painExit.materials) {
+          const { material } = saved;
+          material.opacity = saved.opacity;
+          material.transparent = saved.transparent;
+          material.depthWrite = saved.depthWrite;
+          if (saved.exitOpacity !== undefined) material.uniforms.exitOpacity.value = saved.exitOpacity;
+          if (saved.strength !== undefined) material.uniforms.strength.value = saved.strength;
+          material.needsUpdate = true;
+        }
+      }
+      if (painExit.particles) {
+        painExit.particles.removeFromParent();
+        painExit.particles.geometry.dispose();
+        painExit.particles.material.dispose();
+      }
+      painExit = null;
+    }
+
+    function hidePain() {
+      cancelPainExit();
+      const pain = characters.find((character) => character.aboveHokage && character.group);
+      if (!pain) return;
+      pain.group.visible = false;
+      pain.hoverEffect.visible = false;
+      pain.painPower.visible = false;
+    }
+
+    function startPainDissolve(exit) {
+      const { pain } = exit;
+      const materials = new Set();
+      pain.group.traverse((object) => {
+        if (!object.material) return;
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+      });
+      exit.materials = Array.from(materials, (material) => {
+        const saved = {
+          material, opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite,
+          exitOpacity: material.uniforms?.exitOpacity?.value, strength: material.uniforms?.strength?.value
+        };
+        if (!material.isShaderMaterial) {
+          material.transparent = true;
+          material.depthWrite = false;
+          material.needsUpdate = true;
+        }
+        return saved;
+      });
+
+      const meshes = [];
+      pain.model.traverse((object) => {
+        if (object.isMesh && !pain.outlines.includes(object) && object.geometry.attributes.position) meshes.push(object);
+      });
+      const vertexCount = meshes.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+      const positions = new Float32Array(PAIN_DISSOLVE_PARTICLE_COUNT * 3);
+      const vertex = new THREE.Vector3();
+      pain.group.updateWorldMatrix(true, true);
+      for (let i = 0; i < PAIN_DISSOLVE_PARTICLE_COUNT; i++) {
+        let index = Math.floor(Math.random() * vertexCount);
+        for (const mesh of meshes) {
+          const count = mesh.geometry.attributes.position.count;
+          if (index >= count) {
+            index -= count;
+            continue;
+          }
+          mesh.getVertexPosition(index, vertex);
+          mesh.localToWorld(vertex);
+          vertex.toArray(positions, i * 3);
+          break;
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      const material = new THREE.PointsMaterial({
+        color: PAIN_DISSOLVE_GLOW_COLOR, size: PAIN_DISSOLVE_PARTICLE_SIZE, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      exit.origins = positions.slice();
+      exit.particles = new THREE.Points(geometry, material);
+      exit.particles.frustumCulled = false;
+      scene.add(exit.particles);
+    }
+
+    function updatePainExit(time) {
+      const exit = painExit;
+      if (!exit) return;
+      const elapsed = Math.max(0, (time - exit.started) / 1000);
+      if (!exit.particles) startPainDissolve(exit);
+      const progress = THREE.MathUtils.clamp(elapsed / PAIN_FADE_DURATION, 0, 1);
+      const remaining = 1 - THREE.MathUtils.smoothstep(progress, 0, 1);
+      const pulse = 1 + PAIN_GLOW_PULSE_STRENGTH * Math.sin(progress * Math.PI * 2);
+      for (const saved of exit.materials) {
+        saved.material.opacity = saved.opacity * remaining;
+        if (saved.exitOpacity !== undefined) saved.material.uniforms.exitOpacity.value = saved.exitOpacity * remaining * pulse;
+        if (saved.strength !== undefined) saved.material.uniforms.strength.value = saved.strength * remaining;
+      }
+      const positions = exit.particles.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        const offset = i * 3;
+        positions.array[offset] = exit.origins[offset] + Math.sin(i * 2.4) * progress * 0.6;
+        positions.array[offset + 1] = exit.origins[offset + 1] + elapsed * PAIN_PARTICLE_RISE_SPEED * (0.7 + (i % 7) * 0.1);
+        positions.array[offset + 2] = exit.origins[offset + 2] + Math.cos(i * 2.4) * progress * 0.6;
+      }
+      positions.needsUpdate = true;
+      exit.particles.material.opacity = Math.sin(progress * Math.PI) * 0.8;
+      if (progress >= 1) hidePain();
+    }
+
     function updatePainButton(time, delta) {
       updatePainFlight(time, delta);
       updatePainArc(time);
+      updatePainExit(time);
       const button = characters.find((character) => character.proceduralButton && character.group);
       if (!button) return;
       button.buttonPad.position.y = button.buttonPad.userData.restY - (painArcActive ? 0.08 : 0);
@@ -4121,8 +4247,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function setupHoverEffect(character) {
       const effect = new THREE.Group();
       const disc = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), new THREE.ShaderMaterial({
+        uniforms: { exitOpacity: { value: 1 } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: 'varying vec2 vUv; void main(){ float glow=pow(max(0.0,1.0-length(vUv-0.5)*2.0),2.0); gl_FragColor=vec4(0.38,0.12,0.65,glow*0.26); }',
+        fragmentShader: 'uniform float exitOpacity; varying vec2 vUv; void main(){ float glow=pow(max(0.0,1.0-length(vUv-0.5)*2.0),2.0); gl_FragColor=vec4(0.38,0.12,0.65,glow*0.26*exitOpacity); }',
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
       }));
       disc.rotation.x = -Math.PI / 2;
@@ -4152,8 +4279,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function setupPainPower(character) {
       const power = new THREE.Group();
       const ringMaterial = new THREE.ShaderMaterial({
+        uniforms: { exitOpacity: { value: 1 } },
         vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-        fragmentShader: 'varying vec2 vUv; void main(){vec2 p=vUv-0.5; float r=length(p)*2.0; float a=smoothstep(0.69,0.74,r)*(1.0-smoothstep(0.78,0.83,r)); float detail=0.8+0.2*cos(6.0*atan(p.y,p.x)); gl_FragColor=vec4(0.35,0.12,0.65,a*detail*0.1);}',
+        fragmentShader: 'uniform float exitOpacity; varying vec2 vUv; void main(){vec2 p=vUv-0.5; float r=length(p)*2.0; float a=smoothstep(0.69,0.74,r)*(1.0-smoothstep(0.78,0.83,r)); float detail=0.8+0.2*cos(6.0*atan(p.y,p.x)); gl_FragColor=vec4(0.35,0.12,0.65,a*detail*0.1*exitOpacity);}',
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
       });
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), ringMaterial);
@@ -4407,6 +4535,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function updateModels(delta) {
       for (const character of characters) {
         if (!character.group) continue;
+        if (character.aboveHokage && !character.group.visible) continue;
         const dx = character.group.position.x - player.feet.x;
         const dy = character.group.position.y - player.feet.y;
         const dz = character.group.position.z - player.feet.z;
