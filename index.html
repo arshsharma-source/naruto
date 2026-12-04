@@ -55,7 +55,7 @@
   <div id="model-panel" hidden></div>
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
-  <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a></div>
+  <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
   <script type="importmap">
     {
       "imports": {
@@ -167,6 +167,13 @@
     const HOKAGE_OFFICE_BOOKSHELF_X = Object.freeze([-3.8, 3.8]);
     const HOKAGE_OFFICE_HIDDEN_MESHES = new Set(['Object_2', 'Object_6', 'Object_7', 'Object_9', 'Object_10', 'Object_12']);
 
+    const KUNAI_START_POSITION = Object.freeze({ x: -65.86, y: -1.23, z: 14.53, facing: THREE.MathUtils.degToRad(215.8), distance: 3 });
+    const KUNAI_START_ROTATION = 0;
+    const KUNAI_START_SCALE = 1.4;
+    const ITACHI_START_OFFSET = 4;
+    const ITACHI_START_ROTATION = 0;
+    const ITACHI_START_SCALE = 1.8;
+
     // Scale uses each GLB's original units; placements can be edited in-game.
     const MODEL_PLACEMENTS = [
       { name: 'Sasuke (Hebi)', file: 'sasuke_uchiha_hebi.glb', x: -5, z: 18, rotation: Math.PI, scale: 1.057649 },
@@ -174,6 +181,13 @@
       { name: 'Pain', file: 'pain_free_fire_original_rig.glb', x: -1.46, z: -32.75, rotation: PAIN_FACING_Y, scale: PAIN_SCALE, aboveHokage: true, hover: true, placementVersion: 6 },
       { name: 'Hokage Office', file: HOKAGE_OFFICE_FILE, x: HOKAGE_OFFICE_INITIAL_X, z: HOKAGE_OFFICE_INITIAL_Z,
         rotation: HOKAGE_OFFICE_INITIAL_ROTATION, scale: HOKAGE_OFFICE_SCALE, placementVersion: 3, office: true },
+      { name: 'Minato Kunai', file: 'minato_kunai.glb',
+        x: KUNAI_START_POSITION.x + Math.sin(KUNAI_START_POSITION.facing) * KUNAI_START_POSITION.distance,
+        y: KUNAI_START_POSITION.y,
+        z: KUNAI_START_POSITION.z - Math.cos(KUNAI_START_POSITION.facing) * KUNAI_START_POSITION.distance,
+        rotation: KUNAI_START_ROTATION, scale: KUNAI_START_SCALE, placementVersion: 'kunai-ground-v1', kunai: true },
+      { name: 'Itachi', file: 'itachi_standing.glb', x: 0, z: 0,
+        rotation: ITACHI_START_ROTATION, scale: ITACHI_START_SCALE, placementVersion: 'itachi-spawn-v1', itachi: true },
       PAIN_BUTTON
     ];
 
@@ -202,6 +216,7 @@
     camera.up.set(0, 1, 0);
     const eyeHeight = 1.7;
     camera.position.set(0, eyeHeight, 18);
+    const spawnDirection = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(innerWidth, innerHeight);
@@ -3594,7 +3609,7 @@
       }
       return MODEL_PLACEMENTS.map((defaults) => {
         const stored = saved?.[defaults.file];
-        const entry = stored;
+        const entry = (defaults.kunai || defaults.itachi) && stored?.placementVersion !== defaults.placementVersion ? null : stored;
         const valid = entry && ['x', 'z', 'rotation', 'scale'].every((key) => Number.isFinite(entry[key])) && entry.scale > 0;
         const validPlacement = valid && (!defaults.placementVersion || entry.placementVersion === defaults.placementVersion) &&
           (!defaults.aboveHokage || (entry.painRoofHeight === PAIN_HEIGHT_ABOVE_ROOF &&
@@ -3627,7 +3642,8 @@
     function saveModelPlacements() {
       try {
         const saved = {};
-        for (const { file, x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength, hoverGlow, placementVersion, aboveHokage, painEffects } of characters) {
+        for (const { file, x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength, hoverGlow, placementVersion, aboveHokage, painEffects, itachi, group, hasSavedPlacement } of characters) {
+          if (itachi && !group && !hasSavedPlacement) continue;
           saved[file] = { x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength,
             ...(placementVersion ? { placementVersion, hoverGlow } : {}),
             ...(aboveHokage ? { painRoofHeight: PAIN_HEIGHT_ABOVE_ROOF, painDefaultScale: PAIN_SCALE, painDefaultFacing: PAIN_FACING_Y, painEffects } : {}) };
@@ -3724,6 +3740,10 @@
       }
       if (character.hoverEffect) character.hoverEffect.scale.setScalar(height / 2);
       if (character.painPower) character.painPower.scale.setScalar(height / 2);
+      if (character.contactShadow) {
+        character.contactShadow.position.y = -character.offset + 0.015;
+        character.contactShadow.scale.setScalar(height);
+      }
       console.log(`[Models] ${character.name}: (${character.x.toFixed(2)}, ${y.toFixed(2)}, ${character.z.toFixed(2)}), rotation ${(character.rotation * 180 / Math.PI).toFixed(1)} degrees, height ${height.toFixed(2)}, scale ${character.scale.toFixed(6)}.`);
       updateModelPanel();
       return true;
@@ -4464,6 +4484,32 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       return model;
     }
 
+    function setupKunai(character) {
+      for (const { material } of character.materials) {
+        if (material.isMeshStandardMaterial) material.roughness = Math.min(material.roughness, 0.8);
+      }
+      setupContactShadow(character);
+    }
+
+    function setupContactShadow(character) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error(`Could not create ${character.name} shadow texture.`);
+      const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, 'rgba(0,0,0,0.28)');
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 64, 64);
+      const texture = new THREE.CanvasTexture(canvas);
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7),
+        new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.raycast = () => {};
+      character.group.add(shadow);
+      character.contactShadow = shadow;
+    }
+
     async function loadModels() {
       characters = readModelPlacements();
       try {
@@ -4504,6 +4550,23 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const bounds = new THREE.Box3().setFromObject(model);
           const sourceHeight = bounds.max.y - bounds.min.y;
           if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) throw new Error('Model has no measurable height.');
+          if (character.kunai) {
+            const size = bounds.getSize(new THREE.Vector3());
+            console.log('[Models] Minato Kunai source size:', size.toArray(), 'mesh names:', meshNames, 'triangles:', triangles);
+          }
+          if (character.itachi) {
+            const size = bounds.getSize(new THREE.Vector3());
+            const skeletons = meshes.filter((mesh) => mesh.isSkinnedMesh).length;
+            console.log('[Models] Itachi source size:', size.toArray(), 'mesh names:', meshNames, 'triangles:', triangles,
+              'skinned meshes:', skeletons, 'animations:', gltf.animations.map((clip) => clip.name));
+            if (!character.hasSavedPlacement) {
+              character.x = safeSpawn.x + spawnDirection.x * ITACHI_START_OFFSET;
+              character.z = safeSpawn.z + spawnDirection.z * ITACHI_START_OFFSET;
+              character.y = safeSpawn.y;
+              character.rotation = Math.atan2(-spawnDirection.x, -spawnDirection.z) + ITACHI_START_ROTATION;
+              character.scale = ITACHI_START_SCALE / sourceHeight;
+            }
+          }
           if (character.atRamen && !character.hasSavedPlacement) {
             const reference = characters.find((entry) => entry.sourceHeight);
             if (reference) character.scale = reference.sourceHeight * reference.scale / sourceHeight;
@@ -4542,7 +4605,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           group.name = character.name;
           group.add(model);
           let collider = null;
-          if (!character.hover && !character.office) {
+          if (!character.hover && !character.office && !character.kunai && !character.itachi) {
             const geometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
             geometry.translate(0, 0.5, 0);
             geometry.computeBoundsTree();
@@ -4553,6 +4616,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           Object.assign(character, { group, model, bounds, sourceHeight, center: bounds.getCenter(new THREE.Vector3()), collider, time: 0 });
           if (character.office) setupHokageOffice(character, meshes);
           setupModelAppearance(character, meshes);
+          if (character.kunai) setupKunai(character);
+          if (character.itachi) setupContactShadow(character);
           if (character.proceduralButton) {
             character.buttonPad = model.getObjectByName('Pain button pad');
             character.buttonPadOutline = character.outlines.find((outline) => outline.name === 'Pain button pad outline');
@@ -4647,7 +4712,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         if (distanceSquared > 60 * 60) continue;
         if (!character.hover) character.time += delta;
-        if (!character.hover && !character.proceduralButton && character.file !== 'naruto.glb') {
+        if (!character.hover && !character.proceduralButton && !character.kunai && !character.itachi && character.file !== 'naruto.glb') {
           character.model.position.y = -character.bounds.min.y * character.scale + 0.005 * (1 + Math.sin(character.time * 1.1));
           character.model.rotation.z = Math.sin(character.time * 0.7) * 0.004;
         }
