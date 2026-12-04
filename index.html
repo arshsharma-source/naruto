@@ -94,6 +94,13 @@
     const PAIN_EYE_DISTANCE_BEHIND = 100;
     const PAIN_EYE_GLOW_STRENGTH = 0.55;
     const PAIN_EYE_BLINK_DURATION = 0.5;
+    const PAIN_EYE_PUPIL_SIZE = 2.5;
+    const PAIN_EYE_GLOW_COLOR = 0x7d264b;
+    const PAIN_EYE_GLOW_TINT = new THREE.Color(PAIN_EYE_GLOW_COLOR);
+    const PAIN_EYE_PULSE_SPEED = 1.5;
+    const PAIN_EYE_RIPPLE_STRENGTH = 3;
+    const PAIN_EYE_TREMBLE_AMOUNT = 0.28;
+    const PAIN_EYE_ZOOM_AMOUNT = 4;
     const DESTRUCTION_SPEECH_TIME = 27;
     const DESTRUCTION_LEAD = 0.3;
     const EYES_APPEAR_TIME = 18;
@@ -2403,111 +2410,50 @@
       canvas.height = 360;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create Rinnegan canvas.');
-      const drawEye = (ctx, severity, glow, closed = 0) => {
-        const width = 640;
-        const height = 360;
-        const centerX = width / 2;
-        const centerY = height / 2;
-        const irisRadius = 108;
-        const pupilRadius = 17 - severity * 10;
-        ctx.clearRect(0, 0, width, height);
+      const drawEye = (ctx, intensity, closed = 0, phase = 0) => {
+        ctx.clearRect(0, 0, 640, 360);
         ctx.save();
+        ctx.scale(640 / 400, 360 / 220);
+        ctx.shadowColor = '#b365ff';
+        ctx.shadowBlur = 28;
+        ctx.fillStyle = '#b78cdb';
         ctx.beginPath();
-        ctx.moveTo(24, centerY);
-        ctx.quadraticCurveTo(centerX, 26 - severity * 28, width - 24, centerY);
-        ctx.quadraticCurveTo(centerX, height - 26 + severity * 28, 24, centerY);
-        ctx.closePath();
+        ctx.moveTo(20, 110);
+        ctx.quadraticCurveTo(200, -25, 380, 110);
+        ctx.quadraticCurveTo(200, 245, 20, 110);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.save();
         ctx.clip();
-        const white = ctx.createRadialGradient(centerX - 30, centerY - 38, 12, centerX, centerY, 270);
-        white.addColorStop(0, '#f2e9fa');
-        white.addColorStop(.52, '#d6c6df');
-        white.addColorStop(1, '#5e426b');
-        ctx.fillStyle = white;
-        ctx.fillRect(0, 0, width, height);
-        const irisGlow = ctx.createRadialGradient(centerX, centerY, 12, centerX, centerY, irisRadius * 1.8);
-        irisGlow.addColorStop(0, `rgba(236, 208, 255, ${0.9 + glow * 0.1})`);
-        irisGlow.addColorStop(.45, `rgba(174, 99, 224, ${0.72 + glow * 0.2})`);
-        irisGlow.addColorStop(1, `rgba(79, 32, 113, ${0.35 + glow * 0.3})`);
-        ctx.fillStyle = irisGlow;
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, irisRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        for (let i = 0; i < 72; i++) {
-          const angle = i * 0.87;
-          const inner = 25 + (i % 5) * 4;
-          const outer = 91 + (i % 7) * 3;
-          ctx.strokeStyle = `rgba(${55 + (i % 3) * 22}, ${20 + (i % 4) * 9}, ${78 + (i % 5) * 18}, .62)`;
-          ctx.lineWidth = i % 9 === 0 ? 3 : 1.15;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-          ctx.quadraticCurveTo(Math.cos(angle + .08) * 62, Math.sin(angle + .08) * 62,
-            Math.cos(angle) * outer, Math.sin(angle) * outer);
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.strokeStyle = `rgba(40, 15, 54, ${0.68 + severity * .2})`;
+        const iris = ctx.createRadialGradient(200, 110, 8, 200, 110, 140);
+        iris.addColorStop(0, '#d6c6e8');
+        iris.addColorStop(1, '#a476c7');
+        ctx.fillStyle = iris;
+        ctx.fillRect(0, 0, 400, 220);
+        ctx.strokeStyle = '#685078';
         ctx.lineWidth = 3;
-        for (let radius = 22; radius < 106; radius += 10) {
+        for (let radius = 20; radius <= 120; radius += 20) {
           ctx.beginPath();
-          ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+          ctx.arc(200, 110, radius + intensity * PAIN_EYE_RIPPLE_STRENGTH *
+            Math.sin(phase - radius * 0.045), 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.fillStyle = '#09050e';
+        ctx.fillStyle = '#201525';
         ctx.beginPath();
-        ctx.arc(centerX, centerY, pupilRadius, 0, Math.PI * 2);
+        ctx.arc(200, 110, THREE.MathUtils.lerp(8, PAIN_EYE_PUPIL_SIZE, intensity), 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.92)';
-        ctx.beginPath();
-        ctx.ellipse(centerX - 38, centerY - 44, 18, 11, -.45, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.42)';
-        ctx.beginPath();
-        ctx.arc(centerX + 35, centerY + 35, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        ctx.save();
-        ctx.strokeStyle = `rgba(92, 40, 111, ${0.24 + severity * .34})`;
-        ctx.lineWidth = 1.2;
-        for (let i = 0; i < 7; i++) {
-          const side = i % 2 ? 1 : -1;
-          ctx.beginPath();
-          ctx.moveTo(centerX + side * (120 + i * 7), centerY + (i - 3) * 9);
-          ctx.bezierCurveTo(centerX + side * 180, centerY + (i - 3) * 13,
-            centerX + side * 235, centerY + (i - 2) * 17, centerX + side * 280, centerY + (i - 2) * 20);
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.strokeStyle = '#180b22';
-        ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.moveTo(22, centerY);
-        ctx.quadraticCurveTo(centerX, 22 - severity * 30, width - 22, centerY);
-        ctx.stroke();
-        ctx.lineWidth = 7;
-        ctx.beginPath();
-        ctx.moveTo(30, centerY);
-        ctx.quadraticCurveTo(centerX, height - 24 + severity * 26, width - 30, centerY);
-        ctx.stroke();
         if (closed > 0) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(24, centerY);
-          ctx.quadraticCurveTo(centerX, 26 - severity * 28, width - 24, centerY);
-          ctx.quadraticCurveTo(centerX, height - 26 + severity * 28, 24, centerY);
-          ctx.closePath();
-          ctx.clip();
-          const opening = (1 - closed) * 145;
-          const lid = ctx.createLinearGradient(0, centerY - 150, 0, centerY + 150);
+          const opening = (1 - closed) * 145 * 220 / 360;
+          const lid = ctx.createLinearGradient(0, 110 - 150 * 220 / 360, 0, 110 + 150 * 220 / 360);
           lid.addColorStop(0, '#302234');
           lid.addColorStop(0.5, '#211326');
           lid.addColorStop(1, '#3a293b');
           ctx.fillStyle = lid;
-          ctx.fillRect(0, 0, width, centerY - opening);
-          ctx.fillRect(0, centerY + opening, width, height - centerY - opening);
-          ctx.restore();
+          ctx.fillRect(0, 0, 400, 110 - opening);
+          ctx.fillRect(0, 110 + opening, 400, 110 - opening);
         }
+        ctx.restore();
+        ctx.restore();
       };
       drawEye(context, 0, 0);
       const texture = new THREE.CanvasTexture(canvas);
@@ -2533,19 +2479,31 @@
         blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
       });
       const glowGeometry = new THREE.PlaneGeometry(PAIN_EYE_SIZE * 1.5, PAIN_EYE_SIZE * 0.85);
+      const hazeMaterial = new THREE.MeshBasicMaterial({
+        map: glowTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
+        color: 0x3b1935
+      });
       const eyes = [];
+      const wisps = [];
       for (const side of [-1, 1]) {
         const eye = new THREE.Group();
         eye.position.x = side * PAIN_EYE_SIZE * 0.56;
         const glow = new THREE.Mesh(glowGeometry, glowMaterial);
         glow.position.z = -0.1;
+        for (let i = 0; i < 3; i++) {
+          const haze = new THREE.Mesh(glowGeometry, hazeMaterial);
+          haze.position.z = -0.2 - i * 0.01;
+          haze.scale.set(0.6, 0.75, 1);
+          eye.add(haze);
+          wisps.push({ haze, side, index: i });
+        }
         eye.add(glow);
         const surface = new THREE.Mesh(geometry, material);
         eye.add(surface);
         group.add(eye);
         eyes.push(surface);
       }
-      return { group, eyes, material, glowMaterial, canvas, context, texture, drawEye, glareDrawn: false };
+      return { group, eyes, wisps, material, glowMaterial, hazeMaterial, canvas, context, texture, drawEye };
     }
 
     function playPainBuffer(arc, buffer) {
@@ -3172,7 +3130,7 @@
       visual.group.visible = false;
       visual.material.opacity = 0;
       visual.glowMaterial.opacity = 0;
-      visual.glareDrawn = false;
+      visual.hazeMaterial.opacity = 0;
       visual.drawEye(visual.context, 0, 0);
       visual.texture.needsUpdate = true;
       scene.add(visual.group);
@@ -3340,6 +3298,10 @@
         const behind = hover.clone().sub(camera.position).normalize();
         arc.group.position.copy(hover).addScaledVector(behind, PAIN_EYE_DISTANCE_BEHIND);
         arc.group.lookAt(camera.position);
+        arc.eyePosition = arc.group.position.clone();
+        arc.eyeTowardCamera = camera.position.clone().sub(arc.eyePosition).normalize();
+        arc.eyeRight = new THREE.Vector3(1, 0, 0).applyQuaternion(arc.group.quaternion);
+        arc.eyeUp = new THREE.Vector3(0, 1, 0).applyQuaternion(arc.group.quaternion);
         arc.group.visible = true;
         console.log(`[Pain arc] Eyes appeared at speech ${speechTime.toFixed(2)}s; FPS ${Math.round(displayedFps)}.`);
         playPainOpeningFiles(arc);
@@ -3375,19 +3337,36 @@
       else if (arc.blinkStarted && blinkTime < PAIN_EYE_BLINK_DURATION) {
         closed = 1 - (blinkTime - closeTime) / (PAIN_EYE_BLINK_DURATION - closeTime);
       }
-      const glare = arc.blinkStarted ? THREE.MathUtils.smoothstep(blinkTime, closeTime, PAIN_EYE_BLINK_DURATION + 0.45) : 0;
+      const glare = arc.blinkStarted
+        ? THREE.MathUtils.smoothstep(blinkTime, PAIN_EYE_BLINK_DURATION, PAIN_EYE_BLINK_DURATION + 0.25) : 0;
       const fadeIn = THREE.MathUtils.smoothstep(speechTime, EYES_APPEAR_TIME, EYES_APPEAR_TIME + 1.8);
       const fadeOut = arc.destructionStarted
         ? 1 - clamp((time - arc.destruction.started) / (PAIN_DESTRUCTION_RISE_SECONDS * 1000), 0, 1) : 1;
       arc.material.opacity = fadeIn * fadeOut;
-      arc.glowMaterial.opacity = fadeIn * fadeOut * PAIN_EYE_GLOW_STRENGTH * (0.65 + glare * 0.35);
+      const pulsePhase = Math.max(0, blinkTime - PAIN_EYE_BLINK_DURATION) * PAIN_EYE_PULSE_SPEED;
+      const pulse = 1 - glare * 0.16 * (0.5 + 0.5 * Math.cos(pulsePhase));
+      const buildup = THREE.MathUtils.smoothstep(speechTime, EYES_BLINK_TIME + PAIN_EYE_BLINK_DURATION, destructionAt);
+      arc.glowMaterial.color.setHex(0xffffff).lerp(PAIN_EYE_GLOW_TINT, glare);
+      arc.glowMaterial.opacity = fadeIn * fadeOut * PAIN_EYE_GLOW_STRENGTH * (0.65 + glare * 0.35) * pulse * (1 + buildup * 0.55);
+      arc.hazeMaterial.opacity = fadeIn * fadeOut * glare * 0.5 * pulse;
+      for (const { haze, side, index } of arc.wisps) {
+        const phase = pulsePhase * 0.45 + index * Math.PI * 2 / 3;
+        haze.position.x = side * (18 + 14 * Math.cos(phase));
+        haze.position.y = 10 + 12 * Math.sin(phase);
+        haze.rotation.z = side * phase * 0.2;
+      }
       arc.group.visible = fadeOut > 0;
-      const blinking = arc.blinkStarted && blinkTime < PAIN_EYE_BLINK_DURATION + 0.45;
-      if ((blinking && time - arc.lastEyeDraw >= 33) || (!blinking && arc.blinkStarted && !arc.glareDrawn)) {
-        arc.drawEye(arc.context, glare, glare * PAIN_EYE_GLOW_STRENGTH, closed);
+      if (!arc.destructionStarted) {
+        const zoom = THREE.MathUtils.smoothstep(speechTime, EYES_BLINK_TIME + PAIN_EYE_BLINK_DURATION, destructionAt);
+        const tremble = glare * PAIN_EYE_TREMBLE_AMOUNT;
+        arc.group.position.copy(arc.eyePosition).addScaledVector(arc.eyeTowardCamera, zoom * PAIN_EYE_ZOOM_AMOUNT)
+          .addScaledVector(arc.eyeRight, tremble * Math.sin(speechTime * 4.1))
+          .addScaledVector(arc.eyeUp, tremble * 0.5 * Math.sin(speechTime * 3.3));
+      }
+      if (time - arc.lastEyeDraw >= 50) {
+        arc.drawEye(arc.context, glare, closed, pulsePhase);
         arc.texture.needsUpdate = true;
         arc.lastEyeDraw = time;
-        if (!blinking) arc.glareDrawn = true;
       }
     }
 
