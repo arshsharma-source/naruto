@@ -27,6 +27,9 @@
     #debug-overlay.hidden { display: none; }
     #model-hud { position: fixed; bottom: 12px; left: 12px; z-index: 2; max-width: calc(100vw - 24px); pointer-events: none; }
     #tree-tool-help, #model-selection { position: static; width: fit-content; max-width: 100%; padding: 6px 9px; }
+    #dark-world-help { position: fixed; bottom: 12px; left: 12px; z-index: 2; max-width: calc(100vw - 24px);
+      padding: 6px 9px; color: #fff; background: #101820bf; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      pointer-events: none; }
     #credits { top: 12px; right: 12px; padding: 6px 9px; pointer-events: auto; }
     #credits a { color: inherit; }
     #credits[hidden] { display: none; }
@@ -48,6 +51,8 @@
       font: 14px system-ui, sans-serif; pointer-events: none; }
     #itachi-message[hidden] { display: none; }
     #genjutsu-vignette, #genjutsu-black, #genjutsu-smoke { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+    #throw-vignette { position: fixed; inset: 0; z-index: 12; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, transparent 20%, #280008 72%, #090002 100%); }
     #genjutsu-vignette { z-index: 12; background: radial-gradient(ellipse, transparent 22%, #450008 100%); }
     #genjutsu-black { z-index: 14; background: #000; }
     #genjutsu-eye { position: fixed; left: 50%; top: 50%; width: 60vh;
@@ -59,6 +64,9 @@
       animation: genjutsu-smoke 9s linear infinite; animation-play-state: paused; }
     #genjutsu-smoke.active span { animation-play-state: running; }
     #genjutsu-smoke span + span { animation-duration: 13s; animation-direction: reverse; }
+    #itachi-title { position: fixed; z-index: 13; left: 0; right: 0; bottom: 10%; text-align: center;
+      color: #f3d9d8; font: 28px Georgia, serif; letter-spacing: .22em; text-shadow: 0 0 18px #9b1c28;
+      opacity: 0; pointer-events: none; }
     @keyframes genjutsu-smoke { to { transform: rotate(360deg); } }
   </style>
 </head>
@@ -70,11 +78,14 @@
     <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
+  <div id="dark-world-help" hidden>F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return</div>
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
   <div id="genjutsu-vignette"></div>
+  <div id="throw-vignette"></div>
   <canvas id="genjutsu-eye" width="512" height="512" aria-hidden="true"></canvas>
   <div id="genjutsu-smoke" aria-hidden="true"><span></span><span></span></div>
+  <div id="itachi-title" aria-hidden="true"></div>
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
@@ -224,21 +235,66 @@
     const EYE_VOLUME = 0.8;
     const GENJUTSU_FADE_DURATION = 1.2;
     const GENJUTSU_MUSIC_FADE = 0.35;
-    const TSUKUYOMI_PATH_LENGTH = 120;
+    const THEME_FILE = 'Itachi Uchiha Theme -  Extended.mp3';
+    const THEME_VOLUME = 0.6;
+    const THEME_FADE_IN = 8;
+    const THEME_FADE_OUT = 1.5;
+    const THEME_AMBIENT_DUCK = 0.4;
+    const ROAD_START = Object.freeze({ x: 0, z: 0 });
+    const LANDING_POINT = ROAD_START;
+    const STORY_START_POINT = LANDING_POINT;
+    const THROW_START_DELAY = 0.6;
+    const THROW_DURATION = 1.8;
+    const THROW_EASE_STRENGTH = 3.5;
+    const THROW_SPEED_LINE_COUNT = 80;
+    const THROW_SHAKE_STRENGTH = 0.055;
+    const THROW_WIND_VOLUME = 0.16;
+    const THROW_STOP_DURATION = 0.8;
+    console.info('[Tsukuyomi] Story start point:', STORY_START_POINT);
+    const EDO_ITACHI_FILE = 'itachi_edo.glb';
+    const PLATFORM_RADIUS = 14;
+    const ITACHI_FROM_MOON = 28;
+    const ITACHI_SCALE = 3.0;
+    const REVEAL_VIEW_DISTANCE = 22;
+    const ITACHI_RESIZE_STEP = 1.1;
+    const ITACHI_MOVE_STEP = 1;
+    const ITACHI_HOVER_HEIGHT = 0.3;
+    const ITACHI_BOB_AMOUNT = 0.15;
+    const ITACHI_EYE_HEIGHT_RATIO = 0.9;
+    const ITACHI_FEATHER_COUNT = 80;
+    const ITACHI_EMBER_COUNT = 100;
+    const ITACHI_MANDALA_SCALE = 1;
+    const REVEAL_MOON_DURATION = 2;
+    const REVEAL_BEAM_DURATION = 2;
+    const REVEAL_RISE_DURATION = 3;
+    const REVEAL_EYES_DURATION = 2;
+    const REVEAL_TITLE = 'ITACHI UCHIHA';
+    const TSUKUYOMI_MOON_POSITION = Object.freeze({ x: -0.01, y: 42, z: -272.24 });
+    const TSUKUYOMI_PATH_LENGTH = Math.max(120, -TSUKUYOMI_MOON_POSITION.z + PLATFORM_RADIUS * 2);
+    const DARK_ITACHI_STORAGE_KEY = 'genjutsu.darkItachi.v1';
+    const DARK_ITACHI_MAX_DISTANCE = LANDING_POINT.z - TSUKUYOMI_MOON_POSITION.z - REVEAL_VIEW_DISTANCE - PLATFORM_RADIUS;
+    let darkItachiSettings = { scale: ITACHI_SCALE, distance: ITACHI_FROM_MOON };
+    try {
+      const saved = JSON.parse(localStorage.getItem(DARK_ITACHI_STORAGE_KEY) || 'null');
+      if (Number.isFinite(saved?.scale)) darkItachiSettings.scale = THREE.MathUtils.clamp(saved.scale, 0.5, 8);
+      if (Number.isFinite(saved?.distance)) darkItachiSettings.distance = THREE.MathUtils.clamp(saved.distance, 0, DARK_ITACHI_MAX_DISTANCE);
+      localStorage.setItem(DARK_ITACHI_STORAGE_KEY, JSON.stringify({ ...darkItachiSettings, landing: LANDING_POINT }));
+    } catch (error) {
+      console.warn('[Edo Itachi] Could not load or update dark-world settings:', error);
+    }
     const TSUKUYOMI_PATH_WIDTH = 12;
     const TSUKUYOMI_FOG_COLOR = 0x30090d;
     const TSUKUYOMI_FOG_DENSITY = 0.015;
     const TSUKUYOMI_MOON_SIZE = 60;
     const FALL_HEIGHT = 140;
     const FALL_DURATION = 5;
-    const LANDING_POINT = Object.freeze({ x: 0, z: 0 });
     const FALL_MAX_SPEED = 2 * FALL_HEIGHT / FALL_DURATION;
     const FALL_SPEED_LINE_COUNT = 100;
     const FALL_CLOUD_LAYER_COUNT = 6;
     const FALL_SHAKE_STRENGTH = 0.07;
     const FALL_WIND_VOLUME = 0.16;
     const FALL_LOOK_UP_DURATION = 3;
-    const FALL_LOOK_UP_ANGLE = Math.atan2(42 - 1.7, 160);
+    const FALL_LOOK_UP_ANGLE = Math.atan2(TSUKUYOMI_MOON_POSITION.y - 1.7, LANDING_POINT.z - TSUKUYOMI_MOON_POSITION.z);
 
     // Scale uses each GLB's original units; placements can be edited in-game.
     const MODEL_PLACEMENTS = [
@@ -307,6 +363,12 @@
     const music = new THREE.Audio(listener);
     music.setLoop(true);
     music.setVolume(0.22);
+    let itachiThemeBuffer = null;
+    new THREE.AudioLoader().load(`./${encodeURIComponent(THEME_FILE)}`, (buffer) => {
+      itachiThemeBuffer = buffer;
+      console.info(`[Itachi theme] Duration: ${buffer.duration.toFixed(2)}s.`);
+      if (genjutsu?.themeRequested && genjutsu.phase === 'world') startItachiTheme(genjutsu);
+    }, undefined, (error) => console.error(`[Itachi theme] Could not load ${THEME_FILE}:`, error));
 
     let musicReady = false;
     let musicRequested = false;
@@ -1391,6 +1453,67 @@
 
     const keys = new Set();
     const loader = new GLTFLoader();
+    let edoItachiAsset = null;
+    const edoLoadStarted = performance.now();
+    const edoItachiReady = loader.loadAsync(`./${EDO_ITACHI_FILE}`).then((gltf) => {
+      const loadDuration = performance.now() - edoLoadStarted;
+      const bounds = new THREE.Box3().setFromObject(gltf.scene);
+      const size = bounds.getSize(new THREE.Vector3());
+      const names = [];
+      const textures = new Set();
+      let triangles = 0;
+      let skinned = 0;
+      const replacements = new Map();
+      gltf.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        names.push(object.name);
+        triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+        if (object.isSkinnedMesh) skinned++;
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          console.info('[Edo Itachi] material:', material.name || '(unnamed)', 'mesh:', object.name || '(unnamed)',
+            'alpha map:', !!material.alphaMap, 'opacity:', material.opacity, 'transparent:', material.transparent,
+            'alphaTest:', material.alphaTest, 'doubleSided:', material.side === THREE.DoubleSide, 'depthWrite:', material.depthWrite);
+          for (const [slot, value] of Object.entries(material)) {
+            if (!value?.isTexture) continue;
+            const image = value.image;
+            const width = image?.width || 0;
+            const height = image?.height || 0;
+            console.info('[Edo Itachi] texture:', value.name || '(unnamed)', 'size:', `${width}x${height}`,
+              'slot:', slot, 'material:', material.name || '(unnamed)', 'mesh:', object.name || '(unnamed)');
+            let texture = replacements.get(value) || value;
+            if (Math.max(width, height) > 2048 && texture === value) {
+              const canvas = document.createElement('canvas');
+              const ratio = 2048 / Math.max(width, height);
+              canvas.width = Math.max(1, Math.round(width * ratio));
+              canvas.height = Math.max(1, Math.round(height * ratio));
+              const context = canvas.getContext('2d');
+              if (!context) throw new Error('Could not resize Edo Itachi texture');
+              context.drawImage(image, 0, 0, canvas.width, canvas.height);
+              texture = value.clone();
+              texture.image = canvas;
+              texture.generateMipmaps = true;
+              texture.needsUpdate = true;
+              replacements.set(value, texture);
+              console.info('[Edo Itachi] downscaled texture:', value.name || '(unnamed)', `${width}x${height} -> ${canvas.width}x${canvas.height}`);
+            }
+            material[slot] = texture;
+            textures.add(texture);
+          }
+        }
+      });
+      for (const original of replacements.keys()) original.dispose();
+      if (!Number.isFinite(size.y) || size.y <= 0) throw new Error('Model has no measurable height');
+      gltf.scene.visible = false;
+      edoItachiAsset = { gltf, bounds, size, textures };
+      console.info('[Edo Itachi] size:', size.toArray(), 'mesh names:', names, 'triangles:', triangles,
+        'skinned meshes:', skinned, 'animations:', gltf.animations.map((clip) => clip.name));
+      console.info(`[Edo Itachi] Model load: ${loadDuration.toFixed(2)} ms.`);
+      if (triangles > 80000) console.warn('[Edo Itachi] Heavy model:', triangles, 'triangles; FPS is logged in the dark world.');
+      return edoItachiAsset;
+    }).catch((error) => {
+      console.error(`[Edo Itachi] Could not load ${EDO_ITACHI_FILE}:`, error);
+      return null;
+    });
     const walkSpeed = 5.2;
     const runSpeed = 7.6;
     const jumpSpeed = 8.5;
@@ -1699,6 +1822,10 @@
         painAudioMuted = !painAudioMuted;
         eyeAudio.muted = painAudioMuted;
         if (genjutsu?.fallAudio) genjutsu.fallAudio.master.gain.value = painAudioMuted ? 0 : 1;
+        if (genjutsu?.revealAudio) genjutsu.revealAudio.master.gain.value = painAudioMuted ? 0 :
+          (genjutsu.theme ? 1 - THEME_AMBIENT_DUCK : 1);
+        if (genjutsu?.throwEffects) genjutsu.throwEffects.master.gain.value = painAudioMuted ? 0 : 1;
+        if (genjutsu?.theme) genjutsu.theme.mute.gain.value = painAudioMuted ? 0 : 1;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
@@ -1713,6 +1840,13 @@
       }
       if (genjutsu) {
         if (event.code === 'Backspace' && !event.repeat) beginGenjutsuReturn();
+        if (event.code === 'F3' && !event.repeat) {
+          debugOverlayVisible = !debugOverlayVisible;
+          debugOverlay.classList.toggle('hidden', !debugOverlayVisible);
+        }
+        if (genjutsu?.phase === 'world' && !event.repeat && ['KeyQ', 'KeyE', 'Home', 'End'].includes(event.code)) {
+          adjustDarkItachi(event.code);
+        }
         if (genjutsu?.phase === 'world' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
           keys.add(event.code);
         }
@@ -1729,6 +1863,7 @@
       if (event.code === 'Enter' && !event.repeat && controls.isLocked && modelPanel.hidden && isLookingAtItachi()) {
         event.preventDefault();
         if (startGenjutsu()) {
+          listener.context.resume().catch((error) => console.warn('[Itachi theme] Audio unlock failed:', error.message));
           eyeAudio.currentTime = 0;
           eyeAudio.muted = painAudioMuted;
           eyeAudio.play().catch((error) => console.warn('[Itachi eye] Sound unavailable:', error.message));
@@ -4821,6 +4956,24 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     const genjutsuBlack = document.querySelector('#genjutsu-black');
     const genjutsuSmoke = document.querySelector('#genjutsu-smoke');
     document.querySelector('#credits').append(document.createElement('br'), 'Eye sound effect: [SOURCE]');
+    document.querySelector('#credits').append(document.createElement('br'), 'Music: Itachi Uchiha Theme (extended), [SOURCE]');
+    const edoCreatorCredit = document.createElement('a');
+    edoCreatorCredit.href = 'https://sketchfab.com/do.nhan.310592';
+    edoCreatorCredit.textContent = 'Nhan Do';
+    const edoSourceCredit = document.createElement('a');
+    edoSourceCredit.href = 'https://sketchfab.com/3d-models/itachi-edo-d600b9238229426ab93c71de553e7d14';
+    edoSourceCredit.textContent = 'Sketchfab';
+    const edoLicenseCredit = document.createElement('a');
+    edoLicenseCredit.href = 'https://creativecommons.org/licenses/by/4.0/';
+    edoLicenseCredit.textContent = 'CC BY 4.0';
+    for (const link of [edoCreatorCredit, edoSourceCredit, edoLicenseCredit]) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    document.querySelector('#credits').append(document.createElement('br'), 'Edo Itachi model by ', edoCreatorCredit,
+      ' (', edoSourceCredit, '), ', edoLicenseCredit);
+    const itachiTitle = document.querySelector('#itachi-title');
+    itachiTitle.textContent = REVEAL_TITLE;
     const genjutsuLook = new THREE.Vector3();
     const genjutsuTarget = new THREE.Vector3();
     const genjutsuDummy = new THREE.Object3D();
@@ -5229,7 +5382,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       addEventListener('pagehide', (event) => {
         if (event.persisted) return;
         if (genjutsu?.heartbeat) stopMandalaHeartbeat(genjutsu);
-        if (genjutsu?.world) disposeGenjutsuObject(genjutsu.world.world);
+        if (genjutsu?.throwEffects) disposeItachiThrow(genjutsu);
+        if (genjutsu?.world) disposeDarkWorld(genjutsu.world);
         const geometries = new Set();
         const materials = new Set();
         group.traverse((object) => {
@@ -5603,7 +5757,860 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       });
     }
 
-    function createTsukuyomiWorld() {
+    function makeDarkMandalaTextures() {
+      const atlas = makeSharinganAtlas();
+      const textures = MANDALA_RING_RADII.map((radius, ringIndex) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 512;
+        const context = canvas.getContext('2d');
+        const center = 256;
+        const ringRadius = 210;
+        context.strokeStyle = '#c62635';
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(center, center, ringRadius, 0, Math.PI * 2);
+        context.stroke();
+        const count = MANDALA_EYES_PER_RING[ringIndex];
+        const orders = [[0, 0, 0, 0], [2, 3, 5, 6, 7, 12], [4, 8, 9, 10, 11, 4, 8, 9]];
+        const eyeSize = 512 * MANDALA_EYE_SIZES[ringIndex] / (radius * 2.45);
+        for (let index = 0; index < count; index++) {
+          const angle = index * Math.PI * 2 / count - Math.PI / 2;
+          const pattern = orders[ringIndex][index];
+          const x = center + Math.cos(angle) * ringRadius;
+          const y = center + Math.sin(angle) * ringRadius;
+          context.drawImage(atlas.texture.image, pattern % 4 * 512, Math.floor(pattern / 4) * 512, 512, 512,
+            x - eyeSize / 2, y - eyeSize / 2, eyeSize, eyeSize);
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        return texture;
+      });
+      atlas.texture.dispose();
+      return textures;
+    }
+
+    function createDarkItachi(worldState, villageItachi) {
+      const world = worldState.world;
+      const center = new THREE.Vector3(LANDING_POINT.x, worldState.landing.y, worldState.moon.position.z + darkItachiSettings.distance);
+      worldState.itachiCenter = center;
+      const floorRay = new THREE.Raycaster(new THREE.Vector3(center.x, FALL_HEIGHT, center.z), new THREE.Vector3(0, -1, 0));
+      const floorHit = floorRay.intersectObject(worldState.path)[0];
+      const floorY = floorHit ? floorHit.point.y : worldState.landing.y;
+      const top = floorY + 0.04;
+      worldState.platformTop = top;
+      const platform = new THREE.Mesh(new THREE.CylinderGeometry(PLATFORM_RADIUS, PLATFORM_RADIUS, 0.2, 96),
+        new THREE.MeshStandardMaterial({ color: 0x201c1e, roughness: 1 }));
+      platform.position.set(center.x, top - 0.1, center.z);
+      world.add(platform);
+      const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xa91828, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+      const edge = new THREE.Mesh(new THREE.RingGeometry(PLATFORM_RADIUS - 0.09, PLATFORM_RADIUS, 96), ringMaterial);
+      edge.rotation.x = -Math.PI / 2;
+      edge.position.set(center.x, top + 0.012, center.z);
+      world.add(edge);
+      const sweep = new THREE.Mesh(new THREE.RingGeometry(0.98, 1, 96),
+        new THREE.MeshBasicMaterial({ color: 0xc42232, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+      sweep.rotation.x = -Math.PI / 2;
+      sweep.position.set(center.x, top + 0.02, center.z);
+      world.add(sweep);
+      const crackPoints = [];
+      for (let index = 0; index < 18; index++) {
+        const angle = index * Math.PI * 2 / 18 + 0.12;
+        let x = Math.cos(angle) * PLATFORM_RADIUS * 0.25;
+        let z = Math.sin(angle) * PLATFORM_RADIUS * 0.25;
+        for (let step = 1; step <= 4; step++) {
+          const nextAngle = angle + Math.sin(index * 3 + step * 4) * 0.13;
+          const radius = PLATFORM_RADIUS * (0.25 + step * 0.16);
+          const nextX = Math.cos(nextAngle) * radius;
+          const nextZ = Math.sin(nextAngle) * radius;
+          crackPoints.push(center.x + x, top + 0.015, center.z + z, center.x + nextX, top + 0.015, center.z + nextZ);
+          x = nextX; z = nextZ;
+        }
+      }
+      const crackGeometry = new THREE.BufferGeometry();
+      crackGeometry.setAttribute('position', new THREE.Float32BufferAttribute(crackPoints, 3));
+      const cracks = new THREE.LineSegments(crackGeometry, new THREE.LineBasicMaterial({ color: 0x9e1828, transparent: true, opacity: 0.25 }));
+      world.add(cracks);
+      world.add(new THREE.AmbientLight(0xffe6e3, 1.4));
+      const rim = new THREE.DirectionalLight(0xd52a3a, 4);
+      rim.position.set(center.x, top + 8, center.z - 8);
+      rim.target.position.set(center.x, top + 2, center.z);
+      world.add(rim, rim.target);
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        map: itachiAuraTexture, color: 0x050002, transparent: true, opacity: 0.65, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(center.x, top + 0.018, center.z);
+      world.add(shadow);
+      const height = villageItachi.sourceHeight * villageItachi.scale * darkItachiSettings.scale;
+      const textures = makeDarkMandalaTextures();
+      const dials = [];
+      for (const ground of [false, true]) {
+        textures.forEach((texture, index) => {
+          const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0,
+            side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+          const dial = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+          const size = height * MANDALA_RING_RADII[index] * ITACHI_MANDALA_SCALE;
+          dial.scale.setScalar(size);
+          if (ground) {
+            dial.rotation.x = -Math.PI / 2;
+            dial.position.set(center.x, top + 0.025 + index * 0.003, center.z);
+          } else {
+            dial.position.set(center.x, top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 + height * 0.55, center.z - height * 0.38 - index * 0.004);
+          }
+          world.add(dial);
+          dials.push({ mesh: dial, ground, speed: MANDALA_ROTATION_SPEEDS[index] });
+        });
+      }
+      const featherCanvas = document.createElement('canvas');
+      featherCanvas.width = 64; featherCanvas.height = 192;
+      const featherContext = featherCanvas.getContext('2d');
+      featherContext.fillStyle = '#ffffff';
+      featherContext.beginPath();
+      featherContext.moveTo(32, 4);
+      featherContext.bezierCurveTo(57, 34, 57, 112, 33, 180);
+      featherContext.bezierCurveTo(12, 144, 5, 65, 32, 4);
+      featherContext.fill();
+      const featherTexture = new THREE.CanvasTexture(featherCanvas);
+      const feathers = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.48),
+        new THREE.MeshBasicMaterial({ map: featherTexture, color: 0x090507, alphaTest: 0.5, side: THREE.DoubleSide }), ITACHI_FEATHER_COUNT);
+      feathers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      feathers.frustumCulled = false;
+      world.add(feathers);
+      const emberGeometry = new THREE.BufferGeometry();
+      emberGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ITACHI_EMBER_COUNT * 3), 3));
+      const embers = new THREE.Points(emberGeometry, new THREE.PointsMaterial({ map: itachiAuraTexture, color: 0xd83132,
+        size: height * 0.035, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      embers.frustumCulled = false;
+      world.add(embers);
+      const mist = [];
+      for (let index = 0; index < 16; index++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: index % 2 ? 0x8c1220 : 0x160407,
+          transparent: true, opacity: 0, depthWrite: false }));
+        world.add(sprite);
+        mist.push(sprite);
+      }
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 1, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xe63442, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      const beamTop = worldState.moon.position;
+      const beamBottom = new THREE.Vector3(center.x, top, center.z);
+      const beamVector = beamTop.clone().sub(beamBottom);
+      beam.position.copy(beamBottom).addScaledVector(beamVector, 0.5);
+      beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamVector.clone().normalize());
+      beam.scale.y = beamVector.length();
+      world.add(beam);
+      const eyeTexture = new THREE.CanvasTexture(genjutsuEye);
+      eyeTexture.colorSpace = THREE.SRGBColorSpace;
+      const moonEye = new THREE.Mesh(new THREE.CircleGeometry(TSUKUYOMI_MOON_SIZE / 2, 64),
+        new THREE.MeshBasicMaterial({ map: eyeTexture, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false }));
+      moonEye.position.copy(worldState.moon.position);
+      moonEye.position.z += 0.04;
+      world.add(moonEye);
+      worldState.reveal = { center, height, top, platform, edge, sweep, cracks, shadow, rim, textures, eyeTexture, featherTexture, dials,
+        feathers, embers, mist, beam, moonEye, dummy: new THREE.Object3D(), quality: 1, nextQuality: 0,
+        fpsTotal: 0, fpsSamples: 0, model: null, meshes: [], mixer: null, eyeLights: [],
+        revealAmount: { value: 0 }, warmup: null, timing: null };
+      edoItachiReady.then((asset) => {
+        if (!asset || worldState.disposed) return;
+        const effect = worldState.reveal;
+        const height = effect.height;
+        const model = asset.gltf.scene.clone(true);
+        model.visible = true;
+        const pivot = new THREE.Group();
+        const scale = height / asset.size.y;
+        const sourceCenter = asset.bounds.getCenter(new THREE.Vector3());
+        model.scale.setScalar(scale);
+        model.position.set(-sourceCenter.x * scale, -asset.bounds.min.y * scale, -sourceCenter.z * scale);
+        const parts = [];
+        model.traverse((object) => { if (object.isMesh) parts.push(object); });
+        const baseMaterial = parts[0]?.material;
+        const compatible = !asset.gltf.animations.length && parts.length > 1 && parts.every((part) => {
+          const material = part.material;
+          return !part.isSkinnedMesh && !Array.isArray(material) && material.isMeshStandardMaterial && material.map &&
+            !material.transparent && !material.alphaTest && !material.alphaMap && material.side === baseMaterial.side &&
+            material.roughness === baseMaterial.roughness && material.color.equals(baseMaterial.color) &&
+            material.emissive.equals(baseMaterial.emissive) && material.map.channel === baseMaterial.map.channel &&
+            material.map.offset.equals(baseMaterial.map.offset) && material.map.repeat.equals(baseMaterial.map.repeat) &&
+            material.map.rotation === baseMaterial.map.rotation &&
+            Object.entries(material).every(([slot, value]) => !value?.isTexture || slot === 'map');
+        });
+        if (compatible) {
+          model.updateMatrixWorld(true);
+          const inverse = model.matrixWorld.clone().invert();
+          const maps = [...new Set(parts.map((part) => part.material.map))];
+          const geometries = parts.map((part) => {
+            const geometry = part.geometry.clone();
+            geometry.applyMatrix4(inverse.clone().multiply(part.matrixWorld));
+            const count = geometry.attributes.position.count;
+            geometry.setAttribute('edoMapIndex', new THREE.Float32BufferAttribute(new Float32Array(count).fill(maps.indexOf(part.material.map)), 1));
+            geometry.setAttribute('edoMetalness', new THREE.Float32BufferAttribute(new Float32Array(count).fill(part.material.metalness), 1));
+            return geometry;
+          });
+          const geometry = mergeGeometries(geometries);
+          for (const partGeometry of geometries) partGeometry.dispose();
+          if (geometry) {
+            const combined = new THREE.Mesh(geometry, baseMaterial);
+            combined.name = 'Edo Itachi combined';
+            combined.userData.edoMaps = maps;
+            combined.userData.edoParts = parts.map((part) => part.name);
+            for (const part of parts) part.removeFromParent();
+            model.add(combined);
+            console.info(`[Edo Itachi] Combined ${parts.length} meshes into one draw with ${maps.length} original textures.`);
+          } else {
+            console.warn('[Edo Itachi] Could not combine the original meshes; they will render together in the same frame.');
+          }
+        }
+        model.traverse((object) => {
+          if (!object.isMesh) return;
+          if (!object.userData.edoMaps) object.geometry = object.geometry.clone();
+          object.frustumCulled = false;
+          effect.meshes.push(object);
+          const prepare = (original) => {
+            const material = original.clone();
+            material.onBeforeCompile = (shader) => {
+              shader.uniforms.revealAmount = effect.revealAmount;
+              shader.fragmentShader = 'uniform float revealAmount;\n' + shader.fragmentShader;
+              if (object.userData.edoMaps) {
+                const maps = object.userData.edoMaps;
+                for (let index = 1; index < maps.length; index++) shader.uniforms[`edoMap${index}`] = { value: maps[index] };
+                shader.vertexShader = 'attribute float edoMapIndex;\nattribute float edoMetalness;\nvarying float vEdoMapIndex;\nvarying float vEdoMetalness;\n' + shader.vertexShader;
+                shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
+                  '#include <begin_vertex>\nvEdoMapIndex = edoMapIndex;\nvEdoMetalness = edoMetalness;');
+                const declarations = maps.slice(1).map((unused, index) => `uniform sampler2D edoMap${index + 1};`).join('\n');
+                shader.fragmentShader = `${declarations}\nvarying float vEdoMapIndex;\nvarying float vEdoMetalness;\n` + shader.fragmentShader;
+                const samples = maps.slice(1).map((unused, index) =>
+                  `if (vEdoMapIndex > ${index + 0.5}) sampledDiffuseColor = texture2D(edoMap${index + 1}, vMapUv);`).join('\n');
+                shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+                  `#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D(map, vMapUv);\n${samples}\ndiffuseColor *= sampledDiffuseColor;\n#endif`);
+                shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>',
+                  '#include <metalnessmap_fragment>\nmetalnessFactor = vEdoMetalness;');
+              }
+              shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>',
+                '#include <alphatest_fragment>\nfloat revealDither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\nif (revealDither > revealAmount) discard;');
+            };
+            material.customProgramCacheKey = () => `edo-whole-reveal-${object.userData.edoMaps?.length || 0}`;
+            return material;
+          };
+          object.material = Array.isArray(object.material) ? object.material.map(prepare) : prepare(object.material);
+        });
+        pivot.add(model);
+        pivot.position.set(center.x, top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 - height * 0.18, center.z);
+        pivot.visible = false;
+        world.add(pivot);
+        effect.model = pivot;
+        effect.warmup = { frames: 0, durations: [], textureDurations: [], completed: false, compiled: false, compiling: false, textures: [...asset.textures],
+          camera: new THREE.PerspectiveCamera(35, 1, 0.001, 10),
+          materials: effect.meshes.map((mesh) => {
+            const opaque = (material) => {
+              const copy = material.clone();
+              copy.transparent = false;
+              copy.opacity = 1;
+              copy.depthWrite = false;
+              copy.colorWrite = false;
+              copy.onBeforeCompile = material.onBeforeCompile;
+              copy.customProgramCacheKey = material.customProgramCacheKey;
+              return copy;
+            };
+            return Array.isArray(mesh.material) ? mesh.material.map(opaque) : opaque(mesh.material);
+          }) };
+        effect.width = asset.size.x * scale;
+        effect.depth = asset.size.z * scale;
+        effect.collisionRadius = Math.max(0.4, Math.max(effect.width, effect.depth) * 0.45);
+        shadow.scale.set(effect.width * 1.8, effect.depth * 1.8, 1);
+        pivot.updateMatrixWorld(true);
+        const headBounds = new THREE.Box3();
+        const point = new THREE.Vector3();
+        model.traverse((object) => {
+          if (!object.isMesh) return;
+          const positions = object.geometry.attributes.position;
+          for (let index = 0; index < positions.count; index++) {
+            point.fromBufferAttribute(positions, index).applyMatrix4(object.matrixWorld);
+            pivot.worldToLocal(point);
+            if (Math.abs(point.y - height * ITACHI_EYE_HEIGHT_RATIO) < height * 0.035) headBounds.expandByPoint(point);
+          }
+        });
+        const headCenter = headBounds.isEmpty() ? 0 : (headBounds.min.x + headBounds.max.x) / 2;
+        const headWidth = headBounds.isEmpty() ? effect.width * 0.3 : headBounds.max.x - headBounds.min.x;
+        const eyeRay = new THREE.Raycaster();
+        for (const side of [-1, 1]) {
+          const eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: 0xff3030,
+            transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+          const eyeX = headCenter + side * headWidth * 0.13;
+          const eyeY = height * ITACHI_EYE_HEIGHT_RATIO;
+          eyeRay.set(pivot.localToWorld(new THREE.Vector3(eyeX, eyeY, effect.depth * 2)), new THREE.Vector3(0, 0, -1));
+          const hit = eyeRay.intersectObject(model, true)[0];
+          const eyeZ = hit ? pivot.worldToLocal(hit.point.clone()).z + height * 0.006 : effect.depth * 0.5;
+          eye.position.set(eyeX, eyeY, eyeZ);
+          eye.scale.setScalar(height * 0.035);
+          pivot.add(eye);
+          effect.eyeLights.push(eye);
+        }
+        if (asset.gltf.animations.length) {
+          effect.mixer = new THREE.AnimationMixer(model);
+          effect.mixer.clipAction(asset.gltf.animations[0]).setEffectiveTimeScale(0.25).play();
+        }
+        console.info('[Edo Itachi] fitted height:', height.toFixed(2), 'width:', effect.width.toFixed(2), 'collision radius:', effect.collisionRadius.toFixed(2));
+      });
+    }
+
+    function disposeDarkItachiWarmup(effect) {
+      const warmup = effect.warmup;
+      if (!warmup) return;
+      for (const entry of warmup.materials || []) {
+        for (const material of Array.isArray(entry) ? entry : [entry]) material.dispose();
+      }
+      warmup.materials = [];
+    }
+
+    function warmDarkItachi(state) {
+      const effect = state.world.reveal;
+      const warmup = effect.warmup;
+      if (!effect.model || !warmup || warmup.completed) return;
+      if (!warmup.compiling) {
+        warmup.compiling = true;
+        const compileStarted = performance.now();
+        renderer.compileAsync(effect.model.children[0], warmup.camera, state.world.world).then(() => {
+          if (state.world?.disposed) return;
+          warmup.compiled = true;
+          console.info(`[Edo Itachi] Asynchronous shader preparation: ${(performance.now() - compileStarted).toFixed(2)} ms.`);
+        }).catch((error) => {
+          warmup.failed = true;
+          disposeDarkItachiWarmup(effect);
+          console.error('[Edo Itachi] Shader preparation failed:', error);
+        });
+        return;
+      }
+      if (!warmup.compiled) return;
+      const started = performance.now();
+      const textureCount = Math.ceil(warmup.textures.length / 5);
+      for (let index = 0; index < textureCount && warmup.textures.length; index++) {
+        const texture = warmup.textures.shift();
+        const textureStarted = performance.now();
+        renderer.initTexture(texture);
+        warmup.textureDurations.push(performance.now() - textureStarted);
+      }
+      const pivot = effect.model;
+      const position = pivot.position.clone();
+      const scale = pivot.scale.clone();
+      const visible = pivot.visible;
+      const amount = effect.revealAmount.value;
+      const autoClear = renderer.autoClear;
+      const background = state.world.world.background;
+      const otherObjects = state.world.world.children.filter((object) => object !== pivot && !object.isLight)
+        .map((object) => ({ object, visible: object.visible }));
+      const saved = effect.meshes.map((mesh) => ({ material: mesh.material, visible: mesh.visible }));
+      try {
+        pivot.position.set(effect.center.x, effect.top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2, effect.center.z);
+        pivot.scale.setScalar(0.001);
+        pivot.visible = true;
+        effect.revealAmount.value = 1;
+        effect.meshes.forEach((mesh, index) => { mesh.visible = true; mesh.material = warmup.materials[index]; });
+        for (const entry of otherObjects) entry.object.visible = false;
+        state.world.world.background = null;
+        renderer.autoClear = false;
+        warmup.camera.position.set(effect.center.x, pivot.position.y + effect.height * 0.0007, effect.center.z + effect.height * 0.004);
+        warmup.camera.lookAt(effect.center.x, pivot.position.y + effect.height * 0.00055, effect.center.z);
+        renderer.render(state.world.world, warmup.camera);
+      } finally {
+        renderer.autoClear = autoClear;
+        state.world.world.background = background;
+        for (const entry of otherObjects) entry.object.visible = entry.visible;
+        effect.meshes.forEach((mesh, index) => { mesh.material = saved[index].material; mesh.visible = saved[index].visible; });
+        pivot.position.copy(position);
+        pivot.scale.copy(scale);
+        pivot.visible = visible;
+        effect.revealAmount.value = amount;
+        renderer.state.buffers.color.setMask(true);
+        renderer.state.buffers.depth.setMask(true);
+      }
+      warmup.durations.push(performance.now() - started);
+      warmup.frames++;
+      if (warmup.frames === 5) {
+        warmup.completed = true;
+        console.info('[Edo Itachi] GPU warm-up: 5 rendered frames; CPU submission ms:', warmup.durations.map((value) => Number(value.toFixed(2))),
+          'texture initialization ms:', warmup.textureDurations.map((value) => Number(value.toFixed(2))));
+        disposeDarkItachiWarmup(effect);
+      }
+    }
+
+    function adjustDarkItachi(code) {
+      const worldState = genjutsu?.world;
+      if (!worldState) return;
+      const effect = worldState.reveal;
+      const previousScale = darkItachiSettings.scale;
+      const previousDistance = darkItachiSettings.distance;
+      if (code === 'KeyQ' || code === 'KeyE') {
+        darkItachiSettings.scale = THREE.MathUtils.clamp(previousScale * (code === 'KeyE' ? ITACHI_RESIZE_STEP : 1 / ITACHI_RESIZE_STEP), 0.5, 8);
+      } else {
+        darkItachiSettings.distance = THREE.MathUtils.clamp(previousDistance + (code === 'Home' ? -ITACHI_MOVE_STEP : ITACHI_MOVE_STEP), 0, DARK_ITACHI_MAX_DISTANCE);
+      }
+      const ratio = darkItachiSettings.scale / previousScale;
+      const shift = darkItachiSettings.distance - previousDistance;
+      effect.height *= ratio;
+      if (effect.model) {
+        effect.model.scale.multiplyScalar(ratio);
+        effect.width *= ratio;
+        effect.depth *= ratio;
+        effect.collisionRadius = Math.max(0.4, Math.max(effect.width, effect.depth) * 0.45);
+        effect.shadow.scale.set(effect.width * 1.8, effect.depth * 1.8, 1);
+      }
+      effect.embers.material.size = effect.height * 0.035;
+      effect.center.z += shift;
+      for (const object of [effect.platform, effect.edge, effect.sweep, effect.cracks, effect.shadow, effect.rim, effect.rim.target, effect.model]) {
+        if (object) object.position.z += shift;
+      }
+      effect.dials.forEach((dial, index) => {
+        dial.mesh.scale.multiplyScalar(ratio);
+        if (dial.ground) dial.mesh.position.z = effect.center.z;
+        else dial.mesh.position.set(effect.center.x, effect.top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 + effect.height * 0.55,
+          effect.center.z - effect.height * 0.38 - index % MANDALA_RING_RADII.length * 0.004);
+      });
+      const beamBottom = new THREE.Vector3(effect.center.x, effect.top, effect.center.z);
+      const beamVector = worldState.moon.position.clone().sub(beamBottom);
+      effect.beam.position.copy(beamBottom).addScaledVector(beamVector, 0.5);
+      effect.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamVector.clone().normalize());
+      effect.beam.scale.y = beamVector.length();
+      try {
+        localStorage.setItem(DARK_ITACHI_STORAGE_KEY, JSON.stringify({ ...darkItachiSettings, landing: LANDING_POINT }));
+      } catch (error) {
+        console.warn('[Edo Itachi] Could not save dark-world settings:', error);
+      }
+      console.info(`[Edo Itachi] Scale ${darkItachiSettings.scale.toFixed(2)}; distance from moon ${darkItachiSettings.distance.toFixed(1)}.`);
+    }
+
+    function startItachiTheme(state) {
+      state.themeRequested = true;
+      if (!itachiThemeBuffer || state.theme || state.phase !== 'world') return;
+      const context = listener.context;
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      const mute = context.createGain();
+      source.buffer = itachiThemeBuffer;
+      source.loop = true;
+      gain.gain.value = 0;
+      mute.gain.value = painAudioMuted ? 0 : 1;
+      source.connect(gain);
+      gain.connect(mute);
+      mute.connect(context.destination);
+      const curve = new Float32Array(101);
+      for (let index = 0; index < curve.length; index++) {
+        const progress = index / (curve.length - 1);
+        curve[index] = THEME_VOLUME * progress * progress * (3 - 2 * progress);
+      }
+      const now = context.currentTime;
+      gain.gain.setValueCurveAtTime(curve, now, THEME_FADE_IN);
+      source.start(now, 0);
+      state.theme = { source, gain, mute, fading: false };
+      if (state.revealAudio) state.revealAudio.master.gain.value = painAudioMuted ? 0 : 1 - THEME_AMBIENT_DUCK;
+      console.info(`[Itachi theme] Started looping; fade-in ${THEME_FADE_IN}s.`);
+    }
+
+    function fadeOutItachiTheme(state) {
+      state.themeRequested = false;
+      const theme = state.theme;
+      if (!theme || theme.fading) return false;
+      theme.fading = true;
+      const now = listener.context.currentTime;
+      const volume = theme.gain.gain.value;
+      theme.gain.gain.cancelScheduledValues(now);
+      theme.gain.gain.setValueAtTime(volume, now);
+      theme.gain.gain.linearRampToValueAtTime(0, now + THEME_FADE_OUT);
+      theme.source.stop(now + THEME_FADE_OUT);
+      return true;
+    }
+
+    function stopItachiTheme(state) {
+      state.themeRequested = false;
+      const theme = state.theme;
+      if (!theme) return;
+      try { theme.source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+      theme.source.disconnect();
+      theme.gain.disconnect();
+      theme.mute.disconnect();
+      state.theme = null;
+    }
+
+    function startDarkItachiAudio(state) {
+      const context = listener.context;
+      const master = context.createGain();
+      master.gain.value = painAudioMuted ? 0 : 1;
+      master.connect(context.destination);
+      const droneGain = context.createGain();
+      droneGain.gain.value = 0;
+      droneGain.connect(master);
+      const choirGain = context.createGain();
+      choirGain.gain.value = 0;
+      choirGain.connect(master);
+      const heartbeatGain = context.createGain();
+      heartbeatGain.gain.value = 0;
+      heartbeatGain.connect(master);
+      const sources = [];
+      for (const [frequency, gain, type] of [[48, droneGain, 'sine'], [110, choirGain, 'sine'],
+        [165, choirGain, 'sine'], [55, heartbeatGain, 'sine']]) {
+        const oscillator = context.createOscillator();
+        oscillator.type = type;
+        oscillator.frequency.value = frequency;
+        oscillator.connect(gain);
+        oscillator.start();
+        sources.push(oscillator);
+      }
+      state.revealAudio = { master, droneGain, choirGain, heartbeatGain, sources, nextBeat: 0, whoosh: false, extra: [] };
+    }
+
+    function stopDarkItachiAudio(state) {
+      const audio = state.revealAudio;
+      if (!audio) return;
+      for (const source of audio.sources) {
+        try { source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+        source.disconnect();
+      }
+      for (const node of [audio.droneGain, audio.choirGain, audio.heartbeatGain, ...audio.extra, audio.master]) node.disconnect();
+      state.revealAudio = null;
+    }
+
+    function updateDarkItachi(state, time, delta) {
+      const effect = state.world.reveal;
+      const elapsed = Math.max(0, (time - state.revealStarted) / 1000);
+      const riseStart = REVEAL_MOON_DURATION + REVEAL_BEAM_DURATION;
+      const eyesStart = riseStart + REVEAL_RISE_DURATION;
+      const rise = THREE.MathUtils.smoothstep(elapsed, riseStart, eyesStart);
+      const moon = THREE.MathUtils.smoothstep(elapsed, 0, REVEAL_MOON_DURATION);
+      const beam = THREE.MathUtils.smoothstep(elapsed, REVEAL_MOON_DURATION, REVEAL_MOON_DURATION + 0.6) *
+        (1 - THREE.MathUtils.smoothstep(elapsed, eyesStart, eyesStart + 1.5));
+      const eyes = THREE.MathUtils.smoothstep(elapsed, eyesStart, eyesStart + 1);
+      const phase = time * 0.001;
+      effect.moonEye.material.opacity = moon;
+      effect.moonEye.rotation.z = elapsed * 0.045;
+      state.world.world.background.lerpColors(state.world.skyColor, state.world.darkSkyColor, moon);
+      const sweepProgress = THREE.MathUtils.smoothstep(elapsed, REVEAL_MOON_DURATION, riseStart);
+      effect.sweep.scale.setScalar(Math.max(0.001, PLATFORM_RADIUS * sweepProgress));
+      effect.sweep.material.opacity = 0.5 * (1 - sweepProgress) * beam;
+      effect.edge.material.opacity = 0.12 + 0.75 * THREE.MathUtils.smoothstep(sweepProgress, 0.75, 1);
+      effect.cracks.material.opacity = 0.12 + 0.25 * rise;
+      effect.beam.material.opacity = beam * 0.55;
+      if (effect.model) {
+        effect.model.position.y = effect.top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 - effect.height * 0.18 * (1 - rise) +
+          rise * ITACHI_BOB_AMOUNT * darkItachiSettings.scale / 2 * Math.sin(phase * 0.75);
+        effect.model.rotation.z = rise * 0.012 * Math.sin(phase * 0.55);
+        effect.model.visible = elapsed > riseStart;
+        effect.revealAmount.value = effect.model.visible ? 0.25 + 0.75 * rise : 0;
+        effect.mixer?.update(delta);
+        for (const eye of effect.eyeLights) eye.material.opacity = eyes * (0.18 + 0.06 * Math.pow(Math.max(0, Math.sin(phase * 1.4)), 4));
+      }
+      for (const dial of effect.dials) {
+        dial.mesh.material.opacity = rise * 0.65;
+        if (dial.ground) dial.mesh.rotation.z += dial.speed * delta * (0.25 + rise);
+        else dial.mesh.rotation.z += dial.speed * delta * (0.25 + rise);
+      }
+      const dummy = effect.dummy;
+      for (let index = 0; index < effect.feathers.count; index++) {
+        const angle = index * 2.39996 + phase * (0.12 + index % 4 * 0.025);
+        const radius = effect.height * (0.35 + index % 11 * 0.12) * (0.65 + rise * 0.35);
+        dummy.position.set(effect.center.x + Math.cos(angle) * radius,
+          effect.top + 0.2 + ((index * 0.47 + phase * 0.26) % (effect.height * 1.5)),
+          effect.center.z + Math.sin(angle) * radius);
+        dummy.rotation.set(phase * 0.35 + index, angle, Math.sin(phase + index) * 0.5);
+        dummy.scale.setScalar(rise * effect.height * 0.32);
+        dummy.updateMatrix();
+        effect.feathers.setMatrixAt(index, dummy.matrix);
+      }
+      effect.feathers.instanceMatrix.needsUpdate = true;
+      const positions = effect.embers.geometry.attributes.position;
+      for (let index = 0; index < positions.count; index++) {
+        const angle = index * 2.39996 + phase * 0.12;
+        const radius = effect.height * (0.12 + index % 10 * 0.08);
+        positions.setXYZ(index, effect.center.x + Math.cos(angle) * radius,
+          effect.top + ((index * 0.31 + phase * 0.5) % (effect.height * 1.4)),
+          effect.center.z + Math.sin(angle) * radius);
+      }
+      positions.needsUpdate = true;
+      effect.embers.material.opacity = rise * 0.7;
+      effect.mist.forEach((sprite, index) => {
+        const angle = index * Math.PI * 2 / effect.mist.length + phase * 0.1;
+        const shoulder = index < 8;
+        const radius = shoulder ? effect.height * 0.25 : PLATFORM_RADIUS * 0.72;
+        sprite.position.set(effect.center.x + Math.cos(angle) * radius,
+          effect.top + (shoulder ? effect.height * (0.35 + ((phase * 0.08 + index * 0.13) % 0.55)) : 0.3),
+          effect.center.z + Math.sin(angle) * radius);
+        sprite.scale.setScalar(shoulder ? effect.height * 0.8 : 4);
+        sprite.material.opacity = (shoulder ? 0.14 : 0.09) * THREE.MathUtils.smoothstep(elapsed, 2, 5);
+      });
+      if (time > effect.nextQuality && displayedFps > 0) {
+        if (displayedFps < 50) effect.quality = Math.max(0.25, effect.quality * 0.5);
+        effect.feathers.count = Math.max(1, Math.floor(ITACHI_FEATHER_COUNT * effect.quality));
+        effect.embers.geometry.setDrawRange(0, Math.max(1, Math.floor(ITACHI_EMBER_COUNT * effect.quality)));
+        effect.nextQuality = time + 2000;
+      }
+      if (displayedFps > 0) { effect.fpsTotal += displayedFps; effect.fpsSamples++; }
+      const titleOpacity = THREE.MathUtils.smoothstep(elapsed, eyesStart, eyesStart + 0.7) *
+        (1 - THREE.MathUtils.smoothstep(elapsed, eyesStart + 2, eyesStart + 3));
+      itachiTitle.style.opacity = String(titleOpacity);
+      const audio = state.revealAudio;
+      if (audio) {
+        const now = listener.context.currentTime;
+        audio.sources[0].frequency.setTargetAtTime(42 + moon * 14, now, 0.3);
+        audio.droneGain.gain.setTargetAtTime(0.045 * moon, now, 0.3);
+        audio.choirGain.gain.setTargetAtTime(0.018 * rise, now, 0.5);
+        if (!audio.whoosh && elapsed >= REVEAL_MOON_DURATION) {
+          audio.whoosh = true;
+          const buffer = listener.context.createBuffer(1, listener.context.sampleRate, listener.context.sampleRate);
+          const samples = buffer.getChannelData(0);
+          for (let index = 0; index < samples.length; index++) samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length);
+          const source = listener.context.createBufferSource();
+          source.buffer = buffer;
+          const filter = listener.context.createBiquadFilter();
+          filter.type = 'lowpass'; filter.frequency.value = 380;
+          const gain = listener.context.createGain(); gain.gain.value = 0.07;
+          source.connect(filter); filter.connect(gain); gain.connect(audio.master);
+          source.start();
+          audio.sources.push(source); audio.extra.push(filter, gain);
+        }
+        if (eyes > 0 && elapsed >= audio.nextBeat) {
+          audio.heartbeatGain.gain.cancelScheduledValues(now);
+          audio.heartbeatGain.gain.setValueAtTime(0.0001, now);
+          audio.heartbeatGain.gain.linearRampToValueAtTime(0.035, now + 0.04);
+          audio.heartbeatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+          audio.nextBeat = elapsed + 1.8;
+        }
+      }
+    }
+
+    function disposeDarkWorld(worldState) {
+      worldState.disposed = true;
+      const effect = worldState.reveal;
+      if (effect) {
+        disposeDarkItachiWarmup(effect);
+        effect.mixer?.stopAllAction();
+        if (effect.mixer && effect.model) effect.mixer.uncacheRoot(effect.model.children[0]);
+        for (const texture of effect.textures) texture.dispose();
+        effect.eyeTexture.dispose();
+        effect.featherTexture.dispose();
+        console.info(`[Edo Itachi] Dark-world average FPS: ${effect.fpsSamples ? (effect.fpsTotal / effect.fpsSamples).toFixed(1) : 'not sampled'}; quality: ${Math.round(effect.quality * 100)}%.`);
+      }
+      disposeGenjutsuObject(worldState.world);
+      if (edoItachiAsset) for (const texture of edoItachiAsset.textures) texture.dispose();
+    }
+
+    addEventListener('pagehide', (event) => {
+      if (event.persisted) return;
+      if (genjutsu) {
+        stopItachiTheme(genjutsu);
+        stopDarkItachiAudio(genjutsu);
+      }
+      if (!edoItachiAsset) return;
+      const textures = new Set();
+      edoItachiAsset.gltf.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        object.geometry.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+          material.dispose();
+        }
+      });
+      for (const texture of textures) texture.dispose();
+    });
+
+    function startItachiThrow(state, time) {
+      const effect = state.world.reveal;
+      const group = new THREE.Group();
+      const view = new THREE.Group();
+      group.add(view);
+      state.world.world.add(group);
+      const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xb01527, transparent: true, opacity: 0,
+        depthWrite: false, side: THREE.DoubleSide, fog: false });
+      const shockwave = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 96), ringMaterial);
+      shockwave.rotation.x = -Math.PI / 2;
+      shockwave.position.set(effect.center.x, effect.top + 0.04, effect.center.z);
+      group.add(shockwave);
+      const dust = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64), ringMaterial.clone());
+      dust.rotation.x = -Math.PI / 2;
+      dust.position.set(STORY_START_POINT.x, state.world.landing.y + 0.04, STORY_START_POINT.z);
+      group.add(dust);
+      const lines = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.012, 1), new THREE.MeshBasicMaterial({
+        color: 0x9c202a, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false
+      }), THROW_SPEED_LINE_COUNT);
+      lines.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      lines.frustumCulled = false;
+      lines.renderOrder = 20;
+      view.add(lines);
+      const feathers = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.38), new THREE.MeshBasicMaterial({
+        map: effect.featherTexture, color: 0x080305, alphaTest: 0.5, side: THREE.DoubleSide, depthTest: false, fog: false
+      }), 40);
+      feathers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      feathers.frustumCulled = false;
+      feathers.renderOrder = 19;
+      view.add(feathers);
+      const ashGeometry = new THREE.BufferGeometry();
+      ashGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(100 * 3), 3));
+      const ash = new THREE.Points(ashGeometry, new THREE.PointsMaterial({ color: 0xb2242e, size: 0.05,
+        transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+      ash.frustumCulled = false;
+      ash.renderOrder = 19;
+      view.add(ash);
+      const context = listener.context;
+      const master = context.createGain();
+      master.gain.value = painAudioMuted ? 0 : 1;
+      master.connect(context.destination);
+      const windGain = context.createGain();
+      windGain.gain.value = 0;
+      windGain.connect(master);
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 900;
+      filter.connect(windGain);
+      const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1;
+      const wind = context.createBufferSource();
+      wind.buffer = noise;
+      wind.loop = true;
+      wind.connect(filter);
+      wind.start();
+      const boom = context.createOscillator();
+      const boomGain = context.createGain();
+      const now = context.currentTime;
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(82, now);
+      boom.frequency.exponentialRampToValueAtTime(32, now + 0.6);
+      boomGain.gain.setValueAtTime(0.18, now);
+      boomGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+      boom.connect(boomGain);
+      boomGain.connect(master);
+      boom.start(now);
+      boom.stop(now + 0.7);
+      state.throwEffects = { group, view, shockwave, dust, lines, feathers, ash, master, wind, windGain,
+        filter, boom, boomGain, thud: null, thudGain: null, dummy: new THREE.Object3D(),
+        ray: new THREE.Raycaster(), origin: new THREE.Vector3(), start: player.feet.clone(),
+        originalFog: state.world.world.fog.density, fpsTotal: 0, fpsSamples: 0, qualityReduced: false };
+      state.phase = 'throw';
+      state.started = time;
+      keys.clear();
+    }
+
+    function disposeItachiThrow(state, keepFog = false) {
+      const effect = state.throwEffects;
+      if (!effect) return;
+      for (const source of [effect.wind, effect.boom, effect.thud]) {
+        if (!source) continue;
+        try { source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+        source.disconnect();
+      }
+      for (const node of [effect.windGain, effect.filter, effect.boomGain, effect.thudGain, effect.master]) node?.disconnect();
+      if (!keepFog && state.world) state.world.world.fog.density = effect.originalFog;
+      disposeGenjutsuObject(effect.group);
+      document.querySelector('#throw-vignette').style.opacity = '0';
+      console.info(`[Itachi throw] Average FPS: ${effect.fpsSamples ? (effect.fpsTotal / effect.fpsSamples).toFixed(1) : 'not sampled'}.`);
+      state.throwEffects = null;
+    }
+
+    function updateItachiThrow(state, time, delta) {
+      const effect = state.throwEffects;
+      const itachi = state.world.reveal;
+      const elapsed = (time - state.started) / 1000;
+      const flight = THREE.MathUtils.clamp((elapsed - THROW_START_DELAY) / THROW_DURATION, 0, 1);
+      const progress = 1 - Math.pow(1 - flight, THROW_EASE_STRENGTH);
+      const stop = THREE.MathUtils.clamp((elapsed - THROW_START_DELAY - THROW_DURATION) / THROW_STOP_DURATION, 0, 1);
+      const flare = 1 - THREE.MathUtils.smoothstep(elapsed, 0, THROW_START_DELAY);
+      const speed = elapsed >= THROW_START_DELAY && flight < 1 ? Math.pow(1 - flight, THROW_EASE_STRENGTH - 1) : 0;
+      player.feet.x = STORY_START_POINT.x;
+      player.feet.z = THREE.MathUtils.lerp(effect.start.z, STORY_START_POINT.z, progress);
+      effect.origin.set(player.feet.x, FALL_HEIGHT, player.feet.z);
+      effect.ray.set(effect.origin, down);
+      const roadHit = effect.ray.intersectObject(state.world.path)[0];
+      player.feet.y = roadHit ? roadHit.point.y : state.world.landing.y;
+      const shake = THROW_SHAKE_STRENGTH * speed;
+      const normalHeight = THREE.MathUtils.lerp(eyeHeight - 0.25, eyeHeight,
+        THREE.MathUtils.smoothstep(elapsed, 0, THROW_START_DELAY));
+      camera.position.set(player.feet.x + Math.sin(elapsed * 29) * shake,
+        player.feet.y + normalHeight + Math.cos(elapsed * 23) * shake * 0.35,
+        player.feet.z + Math.sin(elapsed * 19) * shake * 0.3);
+      camera.lookAt(itachi.center.x, itachi.top + itachi.height * 0.65, itachi.center.z);
+      camera.rotation.z = 0;
+      const radius = 1 + (elapsed / (THROW_START_DELAY + THROW_DURATION)) *
+        (Math.abs(STORY_START_POINT.z - itachi.center.z) + PLATFORM_RADIUS);
+      effect.shockwave.scale.setScalar(radius);
+      effect.shockwave.material.opacity = 0.8 * (1 - THREE.MathUtils.smoothstep(elapsed, 0.3, THROW_START_DELAY + THROW_DURATION));
+      effect.dust.scale.setScalar(0.4 + stop * 5);
+      effect.dust.material.opacity = stop > 0 ? 0.5 * (1 - stop) : 0;
+      for (const eye of itachi.eyeLights) eye.material.opacity = 0.22 + flare * 0.55;
+      for (const dial of itachi.dials) {
+        dial.mesh.material.opacity = 0.65 + flare * 0.3;
+        dial.mesh.rotation.z += dial.speed * delta * flare * 12;
+      }
+      state.world.world.fog.density = THREE.MathUtils.lerp(effect.originalFog, 0.0035,
+        THREE.MathUtils.smoothstep(elapsed, THROW_START_DELAY, THROW_START_DELAY + THROW_DURATION));
+      effect.view.position.copy(camera.position);
+      effect.view.quaternion.copy(camera.quaternion);
+      const dummy = effect.dummy;
+      for (let index = 0; index < effect.lines.count; index++) {
+        const angle = index * 2.39996;
+        const radius = 0.16 + ((index * 0.618 + elapsed * (1 + speed * 2)) % 1.8);
+        dummy.position.set(Math.cos(angle) * radius * camera.aspect, Math.sin(angle) * radius, -2.4);
+        dummy.rotation.set(0, 0, angle - Math.PI / 2);
+        dummy.scale.set(1, 0.2 + speed * 0.8, 1);
+        dummy.updateMatrix();
+        effect.lines.setMatrixAt(index, dummy.matrix);
+      }
+      effect.lines.instanceMatrix.needsUpdate = true;
+      effect.lines.material.opacity = speed * 0.55;
+      for (let index = 0; index < effect.feathers.count; index++) {
+        const angle = index * 2.39996;
+        const radius = 0.2 + ((index * 0.37 + elapsed * (0.5 + speed)) % 2);
+        dummy.position.set(Math.cos(angle) * radius * camera.aspect, Math.sin(angle) * radius, -2.6);
+        dummy.rotation.set(0, elapsed * 1.2 + index, angle + elapsed);
+        dummy.scale.setScalar(speed * 0.65);
+        dummy.updateMatrix();
+        effect.feathers.setMatrixAt(index, dummy.matrix);
+      }
+      effect.feathers.instanceMatrix.needsUpdate = true;
+      const ash = effect.ash.geometry.attributes.position;
+      for (let index = 0; index < ash.count; index++) {
+        const angle = index * 2.39996;
+        const radius = 0.15 + ((index * 0.27 + elapsed * (0.7 + speed * 1.4)) % 2);
+        ash.setXYZ(index, Math.cos(angle) * radius * camera.aspect, Math.sin(angle) * radius, -2.5);
+      }
+      ash.needsUpdate = true;
+      effect.ash.material.opacity = speed * 0.6;
+      document.querySelector('#throw-vignette').style.opacity = String(Math.max(flare * 0.25, speed * 0.6) * (1 - stop));
+      const now = listener.context.currentTime;
+      effect.windGain.gain.setTargetAtTime(THROW_WIND_VOLUME * speed, now, 0.06);
+      if (elapsed >= THROW_START_DELAY + THROW_DURATION && !effect.thud) {
+        effect.thud = listener.context.createOscillator();
+        effect.thudGain = listener.context.createGain();
+        effect.thud.frequency.setValueAtTime(65, now);
+        effect.thud.frequency.exponentialRampToValueAtTime(35, now + 0.3);
+        effect.thudGain.gain.setValueAtTime(0.08, now);
+        effect.thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+        effect.thud.connect(effect.thudGain);
+        effect.thudGain.connect(effect.master);
+        effect.thud.start(now);
+        effect.thud.stop(now + 0.4);
+      }
+      if (displayedFps > 0) {
+        effect.fpsTotal += displayedFps;
+        effect.fpsSamples++;
+        if (displayedFps < 50 && !effect.qualityReduced) {
+          effect.lines.count = Math.ceil(THROW_SPEED_LINE_COUNT / 2);
+          effect.feathers.count = 20;
+          effect.ash.geometry.setDrawRange(0, 50);
+          effect.qualityReduced = true;
+        }
+      }
+      if (elapsed >= THROW_START_DELAY + THROW_DURATION + THROW_STOP_DURATION) {
+        player.feet.set(STORY_START_POINT.x, state.world.landing.y, STORY_START_POINT.z);
+        player.velocity.set(0, 0, 0);
+        player.grounded = true;
+        camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
+        camera.lookAt(itachi.center.x, itachi.top + itachi.height * 0.65, itachi.center.z);
+        camera.rotation.z = 0;
+        disposeItachiThrow(state, true);
+        state.phase = 'world';
+        state.started = time;
+        startItachiTheme(state);
+        document.querySelector('#dark-world-help').hidden = false;
+        keys.clear();
+      }
+    }
+
+    function createTsukuyomiWorld(villageItachi) {
       const world = new THREE.Scene();
       world.background = new THREE.Color(0x410a10);
       world.fog = new THREE.FogExp2(TSUKUYOMI_FOG_COLOR, TSUKUYOMI_FOG_DENSITY);
@@ -5616,10 +6623,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         new THREE.MeshBasicMaterial({ color: 0x302326 }));
       path.position.set(0, -0.075, -TSUKUYOMI_PATH_LENGTH / 2);
       world.add(path);
+      const tileRows = Math.ceil(TSUKUYOMI_PATH_LENGTH / 4);
       const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(2.88, 0.025, 3.85),
-        new THREE.MeshBasicMaterial({ color: 0x554247 }), 4 * 30);
+        new THREE.MeshBasicMaterial({ color: 0x554247 }), 4 * tileRows);
       const tileColor = new THREE.Color();
-      for (let z = 0; z < 30; z++) {
+      for (let z = 0; z < tileRows; z++) {
         for (let x = 0; x < 4; x++) {
           genjutsuDummy.position.set((x - 1.5) * 3, 0.012, -2 - z * 4);
           genjutsuDummy.rotation.set(0, 0, 0);
@@ -5633,7 +6641,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       world.add(tiles);
       const moon = new THREE.Mesh(new THREE.CircleGeometry(TSUKUYOMI_MOON_SIZE / 2, 64),
         new THREE.MeshBasicMaterial({ color: 0x080205, fog: false }));
-      moon.position.set(0, 42, -160);
+      moon.position.set(TSUKUYOMI_MOON_POSITION.x, TSUKUYOMI_MOON_POSITION.y, TSUKUYOMI_MOON_POSITION.z);
       world.add(moon);
       const ring = new THREE.Mesh(new THREE.RingGeometry(TSUKUYOMI_MOON_SIZE / 2, TSUKUYOMI_MOON_SIZE / 2 + 0.6, 64),
         new THREE.MeshBasicMaterial({ color: 0xa21522, fog: false }));
@@ -5671,7 +6679,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         new THREE.Vector3(0, -1, 0));
       const landingHit = landingRay.intersectObjects([path, floor])[0];
       const landing = new THREE.Vector3(LANDING_POINT.x, landingHit ? landingHit.point.y : 0, LANDING_POINT.z);
-      return { world, ash, seeds, moonAura, moon, landing };
+      const worldState = { world, ash, seeds, moonAura, moon, landing, path, disposed: false,
+        skyColor: new THREE.Color(0x410a10), darkSkyColor: new THREE.Color(0x210407) };
+      createDarkItachi(worldState, villageItachi);
+      return worldState;
     }
 
     function createFallEffects(state) {
@@ -5937,17 +6948,20 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function beginGenjutsuReturn() {
       if (!genjutsu || genjutsu.phase === 'return-out' || genjutsu.phase === 'return-in') return;
-      if (genjutsu.phase === 'entrance') {
-        const state = genjutsu;
-        restoreVillageFromGenjutsu(state);
-        genjutsuBlack.style.opacity = '0';
-        genjutsu = null;
-        keys.clear();
-        console.info(`[Itachi eye] Aborted; average FPS: ${state.fpsSamples ? (state.fpsTotal / state.fpsSamples).toFixed(1) : 'not sampled'}.`);
-        return;
-      }
+      genjutsu.themeReturnDuration = fadeOutItachiTheme(genjutsu) ? THEME_FADE_OUT : 0;
+      if (genjutsu.phase === 'throw') camera.rotation.z = 0;
+      disposeItachiThrow(genjutsu);
+      document.querySelector('#dark-world-help').hidden = true;
+      eyeAudio.pause();
+      eyeAudio.currentTime = 0;
+      genjutsuEye.style.opacity = '0';
+      genjutsuSmoke.style.opacity = '0';
+      genjutsuSmoke.classList.remove('active');
+      genjutsuVignette.style.opacity = '0';
       disposeFallEffects(genjutsu);
       stopMandalaHeartbeat(genjutsu);
+      stopDarkItachiAudio(genjutsu);
+      itachiTitle.style.opacity = '0';
       genjutsu.phase = 'return-out';
       genjutsu.started = performance.now();
       genjutsu.returnBlack = genjutsu.black;
@@ -5957,8 +6971,12 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function restoreVillageFromGenjutsu(state) {
+      stopItachiTheme(state);
+      disposeItachiThrow(state);
       disposeFallEffects(state);
       stopMandalaHeartbeat(state);
+      stopDarkItachiAudio(state);
+      itachiTitle.style.opacity = '0';
       eyeAudio.pause();
       eyeAudio.currentTime = 0;
       state.mandala.group.visible = true;
@@ -5966,7 +6984,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       for (const ring of state.mandala.rings) ring.dial.rotation.z = 0;
       state.mandala.eyeMaterial.uniforms.brightness.value = 1;
       if (state.world) {
-        disposeGenjutsuObject(state.world.world);
+        disposeDarkWorld(state.world);
         state.world = null;
       }
       player.feet.copy(state.feet);
@@ -6001,11 +7019,28 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         (moveForwardVector.z * forward + moveRightVector.z * strafe) * speed / magnitude);
       horizontalVelocity.lerp(targetVelocity, 1 - Math.exp(-(forward || strafe ? 18 : 16) * delta));
       if (controls.isLocked) {
-        player.feet.x = THREE.MathUtils.clamp(player.feet.x + horizontalVelocity.x * delta,
-          -TSUKUYOMI_PATH_WIDTH / 2 + playerRadius, TSUKUYOMI_PATH_WIDTH / 2 - playerRadius);
-        player.feet.z = THREE.MathUtils.clamp(player.feet.z + horizontalVelocity.y * delta, -TSUKUYOMI_PATH_LENGTH, 0);
+        const effect = genjutsu.world.reveal;
+        const nextZ = THREE.MathUtils.clamp(player.feet.z + horizontalVelocity.y * delta, -TSUKUYOMI_PATH_LENGTH, 0);
+        const dz = nextZ - effect.center.z;
+        const platformWidth = Math.abs(dz) < PLATFORM_RADIUS - playerRadius ?
+          Math.sqrt((PLATFORM_RADIUS - playerRadius) ** 2 - dz ** 2) : 0;
+        const halfWidth = Math.max(TSUKUYOMI_PATH_WIDTH / 2 - playerRadius, platformWidth);
+        let nextX = THREE.MathUtils.clamp(player.feet.x + horizontalVelocity.x * delta,
+          effect.center.x - halfWidth, effect.center.x + halfWidth);
+        let finalZ = nextZ;
+        const collisionRadius = (effect.collisionRadius || 0.4) + playerRadius;
+        const dx = nextX - effect.center.x;
+        const distance = Math.hypot(dx, dz);
+        if (distance < collisionRadius) {
+          const angle = distance > 0.0001 ? Math.atan2(dz, dx) : 0;
+          nextX = effect.center.x + Math.cos(angle) * collisionRadius;
+          finalZ = effect.center.z + Math.sin(angle) * collisionRadius;
+        }
+        player.feet.x = nextX;
+        player.feet.z = finalZ;
       }
-      player.feet.y = genjutsu.world.landing.y;
+      player.feet.y = Math.hypot(player.feet.x - genjutsu.world.reveal.center.x,
+        player.feet.z - genjutsu.world.reveal.center.z) <= PLATFORM_RADIUS ? genjutsu.world.platformTop : genjutsu.world.landing.y;
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5) beginGenjutsuReturn();
     }
@@ -6040,7 +7075,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           state.mandala.group.visible = false;
           genjutsuBlack.style.background = '#000';
           if (music.isPlaying) music.pause();
-          state.world = createTsukuyomiWorld();
+          state.world = createTsukuyomiWorld(state.itachi);
           player.feet.copy(state.world.landing);
           player.feet.y += FALL_HEIGHT;
           player.velocity.set(0, 0, 0);
@@ -6122,16 +7157,34 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           console.info(`[Tsukuyomi fall] Average FPS: ${state.fallFpsSamples ? (state.fallFpsTotal / state.fallFpsSamples).toFixed(1) : 'not sampled'}; landing height: ${state.world.landing.y.toFixed(3)}.`);
           disposeFallEffects(state);
           camera.rotation.set(0, 0, 0);
-          state.phase = 'world';
+          state.phase = 'reveal';
           state.started = time;
+          state.revealStarted = time;
+          state.world.reveal.timing = { last: time, frames: [], recent: [], firstVisible: false };
+          if (!state.world.reveal.warmup?.completed) console.warn('[Edo Itachi] GPU warm-up did not finish before the reveal.');
+          startDarkItachiAudio(state);
           keys.clear();
+        }
+      } else if (state.phase === 'reveal') {
+        const cameraProgress = THREE.MathUtils.smoothstep(elapsed, 2, 8);
+        player.feet.z = THREE.MathUtils.lerp(state.world.landing.z,
+          state.world.reveal.center.z + REVEAL_VIEW_DISTANCE, cameraProgress);
+        camera.position.set(player.feet.x, player.feet.y + eyeHeight - cameraProgress * 0.25, player.feet.z);
+        const target = state.world.reveal;
+        const pitch = Math.atan2(target.top + target.height * 0.65 - camera.position.y,
+          camera.position.z - target.center.z);
+        camera.rotation.set(pitch * cameraProgress, 0, 0);
+        const duration = REVEAL_MOON_DURATION + REVEAL_BEAM_DURATION + REVEAL_RISE_DURATION + REVEAL_EYES_DURATION;
+        if (elapsed >= duration) {
+          console.info(`[Edo Itachi] Reveal complete; FPS: ${Math.round(displayedFps)}.`);
+          startItachiThrow(state, time);
         }
       } else if (state.phase === 'world') {
         updateTsukuyomiPlayer(delta);
       } else if (state.phase === 'return-out') {
         state.black = THREE.MathUtils.lerp(state.returnBlack, 1,
           THREE.MathUtils.smoothstep(elapsed / GENJUTSU_FADE_DURATION, 0, 1));
-        if (elapsed >= GENJUTSU_FADE_DURATION) {
+        if (elapsed >= Math.max(GENJUTSU_FADE_DURATION, state.themeReturnDuration || 0)) {
           restoreVillageFromGenjutsu(state);
           state.phase = 'return-in';
           state.started = time;
@@ -6145,6 +7198,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
       }
       if (state.world) {
+        if (state.phase === 'reveal' || state.phase === 'throw' || state.phase === 'world') updateDarkItachi(state, time, delta);
+        if (state.phase === 'throw') updateItachiThrow(state, time, delta);
         const t = time * 0.001;
         const positions = state.world.ash.geometry.attributes.position;
         for (let i = 0; i < positions.count; i++) {
@@ -6174,7 +7229,55 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (genjutsu) updateGenjutsu(time, delta);
       if (genjutsu?.world) {
         updateDebugOverlay(delta);
-        renderer.render(genjutsu.world.world, camera);
+        const state = genjutsu;
+        const effect = state.world.reveal;
+        const timing = state.phase === 'reveal' ? effect.timing : null;
+        const renderStarted = performance.now();
+        let frameInterval = 0;
+        let drawCallbacks = null;
+        let drawnMeshes = null;
+        if (timing) {
+          frameInterval = renderStarted - timing.last;
+          timing.last = renderStarted;
+          if (timing.firstVisible && !timing.afterFirstVisible) {
+            timing.afterFirstVisible = true;
+            console.info(`[Edo Itachi] Frame interval after first visible render: ${frameInterval.toFixed(2)} ms.`);
+          }
+          if (timing.frames.length < 90) {
+            timing.frames.push(frameInterval);
+            if (timing.frames.length === 90) {
+              console.info('[Edo Itachi] First 90 reveal frame intervals (ms):', timing.frames.map((value) => Number(value.toFixed(2))));
+            }
+          }
+          if (effect.model?.visible && !timing.firstVisible) {
+            drawnMeshes = new Set();
+            drawCallbacks = effect.meshes.map((mesh) => mesh.onAfterRender);
+            effect.meshes.forEach((mesh) => { mesh.onAfterRender = () => drawnMeshes.add(mesh.name); });
+          }
+        }
+        try {
+          renderer.render(state.world.world, camera);
+        } finally {
+          if (drawCallbacks) effect.meshes.forEach((mesh, index) => { mesh.onAfterRender = drawCallbacks[index]; });
+        }
+        if (timing) {
+          if (drawnMeshes) {
+            timing.firstVisible = true;
+            const average = timing.recent.length ? timing.recent.reduce((sum, value) => sum + value, 0) / timing.recent.length : 0;
+            console.info(`[Edo Itachi] First visible render: ${(renderStarted - state.revealStarted).toFixed(2)} ms after reveal start; frame interval ${frameInterval.toFixed(2)} ms; prior 30-frame mean ${average.toFixed(2)} ms; CPU submission ${(performance.now() - renderStarted).toFixed(2)} ms; meshes drawn ${drawnMeshes.size}/${effect.meshes.length}; warm-up ${effect.warmup?.completed ? 'complete' : 'incomplete'}.`);
+          }
+          timing.recent.push(frameInterval);
+          if (timing.recent.length > 30) timing.recent.shift();
+        }
+        if (['fall', 'landing', 'look-up', 'hold', 'settle'].includes(state.phase) && !effect.warmup?.completed && !effect.warmup?.failed) {
+          try {
+            warmDarkItachi(state);
+          } catch (error) {
+            if (effect.warmup) effect.warmup.failed = true;
+            disposeDarkItachiWarmup(effect);
+            console.error('[Edo Itachi] GPU warm-up failed:', error);
+          }
+        }
         return;
       }
       if (!painArcActive && !genjutsu) updatePlayer(delta);
@@ -7658,6 +8761,7 @@ function updateDebugOverlay(delta) {
     `Z: ${player.feet.z.toFixed(2)}\n` +
     `Facing: ${cardinal} (${yaw.toFixed(1)} deg)\n` +
     `FPS: ${Math.round(displayedFps)}\n` +
+    (genjutsu?.world ? `Itachi scale: ${darkItachiSettings.scale.toFixed(2)}\nFrom moon: ${darkItachiSettings.distance.toFixed(1)}\n` : '') +
     `Sky mode: ${skyMode ? 'ON' : 'OFF'}\n` +
     `Custom trees: ${customSakuraTrees.length}\n` +
     `Time of day: ${SUN_PRESETS[sunPresetIndex].name}\n` +
