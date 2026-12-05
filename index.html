@@ -65,27 +65,7 @@
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
   <div id="genjutsu-vignette"></div>
-  <svg id="genjutsu-eye" viewBox="-110 -110 220 220" aria-hidden="true">
-    <defs>
-      <radialGradient id="iris-gradient"><stop stop-color="#b5242e"/><stop offset=".58" stop-color="#87101a"/><stop offset=".87" stop-color="#440509"/><stop offset="1" stop-color="#120004"/></radialGradient>
-      <radialGradient id="iris-gloss"><stop stop-color="#ffe4dc" stop-opacity=".5"/><stop offset="1" stop-color="#ffb5a8" stop-opacity="0"/></radialGradient>
-    </defs>
-    <circle r="98" fill="#6c0610" opacity=".25"/>
-    <circle r="91" fill="url(#iris-gradient)" stroke="#ae1c26" stroke-width="3"/>
-    <g id="iris-fibers" stroke="#1d0005" stroke-width=".8" opacity=".28"></g>
-    <circle r="84" fill="none" stroke="#180004" stroke-width="6" opacity=".7"/>
-    <g id="sharingan-tomoe" fill="#100003">
-      <circle r="57" fill="none" stroke="#240006" stroke-width="3"/>
-      <path id="tomoe-shape" d="M 0 -70 C 23 -73 27 -49 10 -43 C -4 -38 -14 -49 -8 -58 C -4 -64 3 -64 7 -61 C 5 -67 2 -69 0 -70 Z"/>
-      <use href="#tomoe-shape" transform="rotate(120)"/><use href="#tomoe-shape" transform="rotate(240)"/>
-    </g>
-    <g id="sharingan-mangekyo" fill="#100003" opacity="0">
-      <path id="blade-shape" d="M -8 -12 C -36 -30 -42 -61 -26 -82 C -28 -55 -8 -44 20 -42 C 32 -41 37 -30 32 -19 C 23 -23 10 -22 5 -11 Z"/>
-      <use href="#blade-shape" transform="rotate(120)"/><use href="#blade-shape" transform="rotate(240)"/>
-    </g>
-    <circle r="15" fill="#080002"/>
-    <ellipse cx="-29" cy="-35" rx="26" ry="12" transform="rotate(-32 -29 -35)" fill="url(#iris-gloss)" opacity=".55"/>
-  </svg>
+  <canvas id="genjutsu-eye" width="512" height="512" aria-hidden="true"></canvas>
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
@@ -206,20 +186,24 @@
     const ITACHI_START_OFFSET = 4;
     const ITACHI_START_ROTATION = 0;
     const ITACHI_START_SCALE = 1.8;
-    const ITACHI_CROW_COUNT = 5;
-    const ITACHI_CROW_SPREAD = 2.4;
-    const ITACHI_CROW_IDLE_SPEED = 1;
-    const ITACHI_CROW_FLIGHT_INTERVAL = Object.freeze({ min: 20, max: 40 });
-    const ITACHI_CROW_SCARE_DISTANCE = 3;
-    const ITACHI_CROW_RETURN_TIME = 10;
-    const ITACHI_CROW_SCALE = 0.36;
-    const ITACHI_AURA_STRENGTH = 0.32;
+    const MANDALA_RING_RADII = Object.freeze([0.9, 1.25, 1.6]);
+    const MANDALA_EYES_PER_RING = Object.freeze([4, 6, 8]);
+    const MANDALA_EYE_SIZES = Object.freeze([0.22, 0.20, 0.18]);
+    const MANDALA_ROTATION_SPEEDS = Object.freeze([-0.11, 0.14, -0.19]);
+    const MANDALA_PULSE_PERIOD = 1.5;
+    const MANDALA_VERTICAL_HEIGHT = 0.55;
+    const MANDALA_GROUND_OFFSET = 0.05;
+    const MANDALA_GROUND_SEGMENTS = 96;
+    const MANDALA_GROUND_UPDATE_RATE = 10;
+    const MANDALA_GROUND_MAX_SLOPE = THREE.MathUtils.degToRad(50);
+    const MANDALA_GROUND_CACHE_STEP = 0.16;
+    const MANDALA_SMOKE_AMOUNT = 36;
+    const MANDALA_EMBER_COUNT = 64;
+    const MANDALA_GLOW_STRENGTH = 0.7;
+    const MANDALA_NEAR_DISTANCE = 15;
+    const MANDALA_ATTACK_DURATION = 2.4;
     const ITACHI_AURA_COLOR = 0x7d0c19;
-    const ITACHI_EMBER_COUNT = 48;
-    const SHARINGAN_GLOW = 0.75;
-    const SHARINGAN_PULSE_SPEED = 1.4;
     const ITACHI_TRIGGER_DISTANCE = 4;
-    const GENJUTSU_ENTRANCE_DURATION = 4;
     const GENJUTSU_FADE_DURATION = 1.2;
     const GENJUTSU_MUSIC_FADE = 2;
     const TSUKUYOMI_PATH_LENGTH = 120;
@@ -227,7 +211,6 @@
     const TSUKUYOMI_FOG_COLOR = 0x30090d;
     const TSUKUYOMI_FOG_DENSITY = 0.015;
     const TSUKUYOMI_MOON_SIZE = 60;
-    const GENJUTSU_CROW_COUNT = 12;
 
     // Scale uses each GLB's original units; placements can be edited in-game.
     const MODEL_PLACEMENTS = [
@@ -3813,7 +3796,6 @@
         character.contactShadow.position.y = -character.offset + 0.015;
         character.contactShadow.scale.setScalar(height);
       }
-      if (character.crowFlock) placeItachiCrows(character);
       console.log(`[Models] ${character.name}: (${character.x.toFixed(2)}, ${y.toFixed(2)}, ${character.z.toFixed(2)}), rotation ${(character.rotation * 180 / Math.PI).toFixed(1)} degrees, height ${height.toFixed(2)}, scale ${character.scale.toFixed(6)}.`);
       updateModelPanel();
       return true;
@@ -4703,7 +4685,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             continue;
           }
           scene.add(group);
-          if (character.itachi) await setupItachiCrows(character);
+          if (character.itachi) setupItachiMandala(character);
           if (character.aboveHokage) {
             group.visible = false;
             character.hoverEffect.visible = false;
@@ -4798,20 +4780,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     const itachiMessage = document.querySelector('#itachi-message');
     const genjutsuVignette = document.querySelector('#genjutsu-vignette');
     const genjutsuEye = document.querySelector('#genjutsu-eye');
-    const sharinganTomoe = document.querySelector('#sharingan-tomoe');
-    const sharinganMangekyo = document.querySelector('#sharingan-mangekyo');
-    const irisFibers = document.querySelector('#iris-fibers');
-    for (let i = 0; i < 120; i++) {
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      const angle = i * Math.PI * 2 / 120;
-      const inner = 20 + i % 7;
-      const outer = 76 + i % 6;
-      line.setAttribute('x1', Math.cos(angle) * inner);
-      line.setAttribute('y1', Math.sin(angle) * inner);
-      line.setAttribute('x2', Math.cos(angle + 0.035) * outer);
-      line.setAttribute('y2', Math.sin(angle + 0.035) * outer);
-      irisFibers.appendChild(line);
-    }
     const genjutsuBlack = document.querySelector('#genjutsu-black');
     const genjutsuLook = new THREE.Vector3();
     const genjutsuTarget = new THREE.Vector3();
@@ -4828,10 +4796,684 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       return genjutsuLook.dot(genjutsuTarget.normalize()) > 0.88;
     }
 
-    const crowRay = new THREE.Raycaster();
-    const crowProbe = new THREE.Vector3();
-    const crowNormal = new THREE.Vector3();
-    const crowWorld = new THREE.Vector3();
+    function makeSharinganAtlas() {
+      const canvas = document.createElement('canvas');
+      const cell = 512;
+      canvas.width = canvas.height = cell * 4;
+      const context = canvas.getContext('2d');
+      const patterns = [
+        { name: 'triple tomoe', tomoe: 3 }, { name: 'double tomoe', tomoe: 2 },
+        { name: 'Itachi', blades: 3, curve: 0.75 }, { name: 'Sasuke', blades: 6, curve: 0.12 },
+        { name: 'Sasuke eternal', blades: 6, curve: 0.28, inner: 3 },
+        { name: 'Shisui', blades: 4, curve: 0.65 }, { name: 'Obito', blades: 3, curve: -0.38 },
+        { name: 'Madara', blades: 3, curve: 0.24, rings: 2 },
+        { name: 'Madara eternal', blades: 6, curve: -0.22, rings: 2 },
+        { name: 'Indra', spiral: true }, { name: 'Naori', blades: 4, curve: 0.2, inner: 4 },
+        { name: 'Rai', blades: 4, curve: -0.35, rings: 1 },
+        { name: 'Izuna', blades: 3, curve: -0.65, inner: 3 }
+      ];
+      patterns.forEach((pattern, index) => {
+        const centerX = (index % 4) * cell + cell / 2;
+        const centerY = Math.floor(index / 4) * cell + cell / 2;
+        context.save();
+        context.translate(centerX, centerY);
+        context.scale(cell / 256, cell / 256);
+        context.beginPath();
+        context.arc(0, 0, 119, 0, Math.PI * 2);
+        context.clip();
+        const iris = context.createRadialGradient(-20, -25, 4, 0, 0, 119);
+        iris.addColorStop(0, '#d53137');
+        iris.addColorStop(0.52, '#a3101a');
+        iris.addColorStop(0.82, '#6d0710');
+        iris.addColorStop(0.96, '#280206');
+        iris.addColorStop(1, '#d12931');
+        context.fillStyle = iris;
+        context.fillRect(-120, -120, 240, 240);
+        for (let fiber = 0; fiber < 220; fiber++) {
+          const angle = fiber * Math.PI * 2 / 220;
+          const inner = 27 + fiber % 13;
+          const outer = 94 + fiber % 19;
+          context.strokeStyle = fiber % 3 ? 'rgba(20,0,3,0.20)' : 'rgba(255,87,75,0.18)';
+          context.lineWidth = fiber % 7 === 0 ? 1.4 : 0.55;
+          context.beginPath();
+          context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+          context.lineTo(Math.cos(angle + 0.035) * outer, Math.sin(angle + 0.035) * outer);
+          context.stroke();
+        }
+        context.strokeStyle = 'rgba(15,0,2,0.7)';
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(0, 0, 66, 0, Math.PI * 2);
+        context.stroke();
+        context.fillStyle = '#090002';
+        context.strokeStyle = '#090002';
+        if (pattern.tomoe) {
+          for (let mark = 0; mark < pattern.tomoe; mark++) {
+            context.save();
+            context.rotate(mark * Math.PI * 2 / pattern.tomoe);
+            context.beginPath();
+            context.arc(0, -66, 11, 0, Math.PI * 2);
+            context.fill();
+            context.beginPath();
+            context.moveTo(-8, -71);
+            context.quadraticCurveTo(10, -95, 22, -85);
+            context.quadraticCurveTo(7, -85, 8, -65);
+            context.fill();
+            context.restore();
+          }
+        } else if (pattern.name === 'Itachi') {
+          const blade = new Path2D('M -8 -12 C -36 -30 -42 -61 -26 -82 C -28 -55 -8 -44 20 -42 C 32 -41 37 -30 32 -19 C 23 -23 10 -22 5 -11 Z');
+          for (let mark = 0; mark < 3; mark++) {
+            context.save();
+            context.rotate(mark * Math.PI * 2 / 3);
+            context.scale(1.12, 1.12);
+            context.fill(blade);
+            context.restore();
+          }
+        } else if (pattern.spiral) {
+          context.lineWidth = 8;
+          context.beginPath();
+          for (let step = 0; step < 240; step++) {
+            const angle = step * 0.075;
+            const radius = 4 + step * 0.4;
+            const x = Math.cos(angle) * radius;
+            const y = Math.sin(angle) * radius;
+            if (step === 0) context.moveTo(x, y); else context.lineTo(x, y);
+          }
+          context.stroke();
+        } else {
+          for (let blade = 0; blade < pattern.blades; blade++) {
+            context.save();
+            context.rotate(blade * Math.PI * 2 / pattern.blades);
+            context.beginPath();
+            context.moveTo(-8, -13);
+            context.bezierCurveTo(-40 * pattern.curve - 12, -38, -44 * pattern.curve - 8, -72, -20 * pattern.curve, -98);
+            context.quadraticCurveTo(6, -62, 18, -38);
+            context.quadraticCurveTo(26, -20, 10, -10);
+            context.closePath();
+            context.fill();
+            context.restore();
+          }
+          for (let ring = 0; ring < (pattern.rings || 0); ring++) {
+            context.lineWidth = 5;
+            context.beginPath();
+            context.arc(0, 0, 42 + ring * 31, 0, Math.PI * 2);
+            context.stroke();
+          }
+          for (let mark = 0; mark < (pattern.inner || 0); mark++) {
+            const angle = mark * Math.PI * 2 / pattern.inner;
+            context.beginPath();
+            context.arc(Math.cos(angle) * 47, Math.sin(angle) * 47, 7, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+        context.beginPath();
+        context.arc(0, 0, 17, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = 'rgba(236,44,46,0.8)';
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(0, 0, 116, 0, Math.PI * 2);
+        context.stroke();
+        const gloss = context.createRadialGradient(-38, -51, 2, -38, -51, 53);
+        gloss.addColorStop(0, 'rgba(255,215,205,0.32)');
+        gloss.addColorStop(1, 'rgba(255,170,160,0)');
+        context.fillStyle = gloss;
+        context.beginPath();
+        context.ellipse(-38, -51, 48, 23, -0.4, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.needsUpdate = true;
+      return { texture, patterns };
+    }
+
+    function setupItachiMandala(character) {
+      const atlas = makeSharinganAtlas();
+      genjutsuEye.getContext('2d').drawImage(atlas.texture.image, 1024, 0, 512, 512, 0, 0, 512, 512);
+      const group = new THREE.Group();
+      group.name = 'Itachi Sharingan mandala';
+      character.group.add(group);
+      const eyeMaterial = new THREE.ShaderMaterial({
+        uniforms: { atlas: { value: atlas.texture }, brightness: { value: 1 } },
+        vertexShader: `attribute vec2 eyeTile;
+          varying vec2 eyeUv;
+          void main() {
+            eyeUv = (uv + eyeTile) * 0.25;
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `uniform sampler2D atlas;
+          uniform float brightness;
+          varying vec2 eyeUv;
+          void main() {
+            vec4 color = texture2D(atlas, eyeUv);
+            if (color.a < 0.01) discard;
+            gl_FragColor = vec4(color.rgb * brightness, color.a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide
+      });
+      const lineMaterial = new THREE.MeshBasicMaterial({ color: 0x720b16, transparent: true,
+        opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+      const glowMaterial = new THREE.MeshBasicMaterial({ color: 0x8a0a16, transparent: true,
+        opacity: MANDALA_GLOW_STRENGTH * 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const sigilMaterial = new THREE.LineBasicMaterial({ color: 0x710b16, transparent: true,
+        opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false });
+      const rings = [];
+      const groundRings = [];
+      const groundLineMaterial = lineMaterial.clone();
+      const groundGlowMaterial = glowMaterial.clone();
+      const groundSigilMaterial = sigilMaterial.clone();
+      const groundEyeMaterial = eyeMaterial.clone();
+      groundEyeMaterial.uniforms.atlas = eyeMaterial.uniforms.atlas;
+      groundEyeMaterial.uniforms.brightness = eyeMaterial.uniforms.brightness;
+      groundEyeMaterial.polygonOffset = true;
+      groundEyeMaterial.polygonOffsetFactor = -1;
+      groundEyeMaterial.polygonOffsetUnits = -1;
+      groundLineMaterial.polygonOffset = groundGlowMaterial.polygonOffset = true;
+      groundLineMaterial.polygonOffsetFactor = groundGlowMaterial.polygonOffsetFactor = -1;
+      groundLineMaterial.polygonOffsetUnits = groundGlowMaterial.polygonOffsetUnits = -1;
+      const dummy = new THREE.Object3D();
+      const eyes = [];
+      const vertical = new THREE.Group();
+      vertical.position.y = MANDALA_VERTICAL_HEIGHT;
+      const ground = new THREE.Group();
+      ground.rotation.x = -Math.PI / 2;
+      group.add(vertical, ground);
+      const patternOrders = [[0, 0, 0, 0], [2, 3, 5, 6, 7, 12], [4, 8, 9, 10, 11, 4, 8, 9]];
+      for (const anchor of [vertical, ground]) {
+        for (let ringIndex = 0; ringIndex < MANDALA_RING_RADII.length; ringIndex++) {
+          const dial = new THREE.Group();
+          anchor.add(dial);
+          const radius = MANDALA_RING_RADII[ringIndex];
+          let outlineGeometry;
+          let groundRing = null;
+          if (anchor === ground) {
+            outlineGeometry = new THREE.BufferGeometry();
+            const positions = new THREE.BufferAttribute(new Float32Array((MANDALA_GROUND_SEGMENTS + 1) * 6), 3);
+            positions.setUsage(THREE.DynamicDrawUsage);
+            outlineGeometry.setAttribute('position', positions);
+            const indices = new THREE.BufferAttribute(new Uint16Array(MANDALA_GROUND_SEGMENTS * 6), 1);
+            indices.setUsage(THREE.DynamicDrawUsage);
+            outlineGeometry.setIndex(indices);
+            const outline = new THREE.Mesh(outlineGeometry, groundLineMaterial);
+            const glow = new THREE.Mesh(outlineGeometry, groundGlowMaterial);
+            outline.frustumCulled = glow.frustumCulled = false;
+            outline.renderOrder = glow.renderOrder = 1;
+            ground.add(outline, glow);
+            groundRing = { radius, geometry: outlineGeometry, valid: new Uint8Array(MANDALA_GROUND_SEGMENTS + 1),
+              segmentValid: new Uint8Array(MANDALA_GROUND_SEGMENTS) };
+            groundRings.push(groundRing);
+          } else {
+            outlineGeometry = new THREE.RingGeometry(radius - 0.004, radius + 0.004, 96);
+            dial.add(new THREE.Mesh(outlineGeometry, lineMaterial));
+            dial.add(new THREE.Mesh(outlineGeometry, glowMaterial));
+          }
+          const count = MANDALA_EYES_PER_RING[ringIndex];
+          const sigilPoints = [];
+          for (let mark = 0; mark < count; mark++) {
+            const angle = (mark + 0.5) * Math.PI * 2 / count;
+            const inner = radius - 0.035;
+            const outer = radius + 0.035;
+            sigilPoints.push(Math.cos(angle) * inner, Math.sin(angle) * inner, 0,
+              Math.cos(angle) * outer, Math.sin(angle) * outer, 0);
+            const left = angle - 0.014;
+            const right = angle + 0.014;
+            sigilPoints.push(Math.cos(left) * radius, Math.sin(left) * radius, 0,
+              Math.cos(right) * radius, Math.sin(right) * radius, 0);
+          }
+          if (ringIndex > 0) {
+            const points = ringIndex === 1 ? 3 : 6;
+            const symbolRadius = ringIndex === 1 ? radius * 0.9 :
+              (MANDALA_RING_RADII[1] + radius) / 2;
+            const triangles = points === 3 ? 1 : 2;
+            for (let triangle = 0; triangle < triangles; triangle++) {
+              for (let side = 0; side < 3; side++) {
+                const start = Math.PI / 2 + triangle * Math.PI + side * Math.PI * 2 / 3;
+                const end = start + Math.PI * 2 / 3;
+                const startX = Math.cos(start) * symbolRadius;
+                const startY = Math.sin(start) * symbolRadius;
+                const endX = Math.cos(end) * symbolRadius;
+                const endY = Math.sin(end) * symbolRadius;
+                const subdivisions = anchor === ground ? 16 : 1;
+                for (let part = 0; part < subdivisions; part++) {
+                  const first = part / subdivisions;
+                  const second = (part + 1) / subdivisions;
+                  sigilPoints.push(THREE.MathUtils.lerp(startX, endX, first), THREE.MathUtils.lerp(startY, endY, first), -0.003,
+                    THREE.MathUtils.lerp(startX, endX, second), THREE.MathUtils.lerp(startY, endY, second), -0.003);
+                }
+              }
+            }
+          }
+          const sigilGeometry = new THREE.BufferGeometry();
+          sigilGeometry.setAttribute('position', new THREE.Float32BufferAttribute(sigilPoints, 3));
+          if (groundRing) {
+            sigilGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+            const indices = new THREE.BufferAttribute(new Uint16Array(sigilPoints.length / 3), 1);
+            indices.setUsage(THREE.DynamicDrawUsage);
+            sigilGeometry.setIndex(indices);
+            groundRing.sigil = sigilGeometry;
+            groundRing.sigilSource = new Float32Array(sigilPoints);
+            const sigils = new THREE.LineSegments(sigilGeometry, groundSigilMaterial);
+            sigils.frustumCulled = false;
+            sigils.renderOrder = 2;
+            dial.add(sigils);
+          } else {
+            dial.add(new THREE.LineSegments(sigilGeometry, sigilMaterial));
+          }
+          const geometry = new THREE.PlaneGeometry(1, 1);
+          const tiles = new Float32Array(count * 2);
+          const mesh = new THREE.InstancedMesh(geometry, anchor === ground ? groundEyeMaterial : eyeMaterial, count);
+          mesh.frustumCulled = false;
+          if (anchor === ground) {
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.renderOrder = 2;
+          }
+          for (let eyeIndex = 0; eyeIndex < count; eyeIndex++) {
+            const pattern = patternOrders[ringIndex][eyeIndex];
+            tiles[eyeIndex * 2] = pattern % 4;
+            tiles[eyeIndex * 2 + 1] = 3 - Math.floor(pattern / 4);
+            const angle = eyeIndex * Math.PI * 2 / count + Math.PI / 2;
+            const size = MANDALA_EYE_SIZES[ringIndex];
+            dummy.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0.015);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(size, size, size);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(eyeIndex, dummy.matrix);
+            eyes.push({ dial, mesh, instance: eyeIndex, size, isGround: anchor === ground,
+              x: dummy.position.x, y: dummy.position.y, z: anchor === ground ? 0.015 : 0.03,
+              visible: true, phase: eyes.length * 2.3 });
+          }
+          geometry.setAttribute('eyeTile', new THREE.InstancedBufferAttribute(tiles, 2));
+          dial.add(mesh);
+          rings.push({ anchor, dial, speed: MANDALA_ROTATION_SPEEDS[ringIndex] });
+        }
+      }
+      const smokeGeometry = new THREE.BufferGeometry();
+      smokeGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MANDALA_SMOKE_AMOUNT * 3), 3));
+      const smoke = new THREE.Points(smokeGeometry, new THREE.PointsMaterial({ color: 0x7d0815,
+        map: itachiAuraTexture, size: 0.52, transparent: true, opacity: 0.3,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+      smoke.frustumCulled = false;
+      group.add(smoke);
+      const emberGeometry = new THREE.BufferGeometry();
+      emberGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MANDALA_EMBER_COUNT * 3), 3));
+      const embers = new THREE.Points(emberGeometry, new THREE.PointsMaterial({ color: 0xbd2028,
+        map: itachiAuraTexture, size: 0.08, transparent: true, opacity: 0.65,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+      embers.frustumCulled = false;
+      group.add(embers);
+      character.mandala = { group, atlas, rings, groundRings, eyes, vertical, ground, eyeMaterial, lineMaterial, glowMaterial,
+        groundLineMaterial, groundGlowMaterial, groundEyeMaterial, groundSigilMaterial, sigilMaterial, dummy,
+        smoke, embers, point: new THREE.Vector3(), inverse: new THREE.Matrix4(), quality: 1,
+        groundRay: new THREE.Raycaster(), groundOrigin: new THREE.Vector3(), groundNormal: new THREE.Vector3(),
+        groundPoint: new THREE.Vector3(), groundEdge: new THREE.Vector3(), groundPredicted: new THREE.Vector3(),
+        bestNormal: new THREE.Vector3(),
+        eyeNormal: new THREE.Vector3(), eyePosition: new THREE.Vector3(), dialInverse: new THREE.Matrix4(),
+        groundHits: [], groundCandidates: [], groundBounds: new THREE.Box3(), lastSolidCount: -1,
+        lastPosition: new THREE.Vector3(Infinity, Infinity, Infinity), lastRotation: Infinity,
+        lastHeight: 0, worldQuaternion: new THREE.Quaternion(), normalMatrix: new THREE.Matrix3(),
+        planeNormal: new THREE.Vector3(0, 0, 1),
+        groundCache: { size: 0, flags: null, heights: null, normalX: null, normalY: null, normalZ: null },
+        nextGroundUpdate: 0, hiddenEyes: 0, yawReady: false, nextQualityCheck: 0,
+        frame: 0, epoch: performance.now() * 0.001 };
+      addEventListener('pagehide', (event) => {
+        if (event.persisted) return;
+        if (genjutsu?.heartbeat) stopMandalaHeartbeat(genjutsu);
+        if (genjutsu?.world) disposeGenjutsuObject(genjutsu.world.world);
+        const geometries = new Set();
+        const materials = new Set();
+        group.traverse((object) => {
+          if (object.geometry) geometries.add(object.geometry);
+          if (object.material) materials.add(object.material);
+          if (object.isInstancedMesh) object.dispose();
+        });
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) material.dispose();
+        atlas.texture.dispose();
+        group.removeFromParent();
+      });
+    }
+
+    function sampleMandalaGround(character, x, z) {
+      const effect = character.mandala;
+      effect.groundRay.set(effect.groundOrigin.set(x, character.y + 4, z), down);
+      effect.groundRay.far = 8;
+      effect.groundHits.length = 0;
+      effect.groundRay.intersectObjects(effect.groundCandidates, false, effect.groundHits);
+      let bestHit = null;
+      let bestDistance = Infinity;
+      for (const hit of effect.groundHits) {
+        if (!hit.face || hit.object.userData.characterCollider) continue;
+        effect.groundNormal.copy(hit.face.normal).applyNormalMatrix(effect.normalMatrix.getNormalMatrix(hit.object.matrixWorld));
+        if (effect.groundNormal.y <= 0.02) continue;
+        const distance = Math.abs(hit.point.y - character.y);
+        if (distance < bestDistance) {
+          bestHit = hit;
+          bestDistance = distance;
+          effect.bestNormal.copy(effect.groundNormal);
+        }
+      }
+      return bestHit;
+    }
+
+    function prepareMandalaGroundCandidates(character) {
+      const effect = character.mandala;
+      const radius = character.sourceHeight * character.scale * MANDALA_RING_RADII[2] + 1;
+      const x = character.group.position.x;
+      const z = character.group.position.z;
+      effect.groundCandidates.length = 0;
+      for (const mesh of solidMeshes) {
+        if (mesh.userData.characterCollider) continue;
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        effect.groundBounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        const bounds = effect.groundBounds;
+        if (bounds.max.x < x - radius || bounds.min.x > x + radius ||
+            bounds.max.z < z - radius || bounds.min.z > z + radius ||
+            bounds.max.y < character.y - 4 || bounds.min.y > character.y + 4) continue;
+        effect.groundCandidates.push(mesh);
+      }
+      effect.lastSolidCount = solidMeshes.length;
+    }
+
+    function resetMandalaGroundCache(character) {
+      const effect = character.mandala;
+      const cache = effect.groundCache;
+      const radius = character.sourceHeight * character.scale * MANDALA_RING_RADII[2] + 0.5;
+      const size = Math.ceil(radius * 2 / MANDALA_GROUND_CACHE_STEP) + 2;
+      const length = size * size;
+      if (!cache.flags || cache.flags.length < length) {
+        cache.flags = new Uint8Array(length);
+        cache.heights = new Float32Array(length);
+        cache.normalX = new Float32Array(length);
+        cache.normalY = new Float32Array(length);
+        cache.normalZ = new Float32Array(length);
+      } else {
+        cache.flags.fill(0);
+      }
+      cache.size = size;
+      cache.x = character.group.position.x - radius;
+      cache.z = character.group.position.z - radius;
+    }
+
+    function sampleCachedMandalaGround(character, x, z) {
+      const effect = character.mandala;
+      const cache = effect.groundCache;
+      const column = Math.floor((x - cache.x) / MANDALA_GROUND_CACHE_STEP);
+      const row = Math.floor((z - cache.z) / MANDALA_GROUND_CACHE_STEP);
+      let highest = -Infinity;
+      for (let rowOffset = 0; rowOffset <= 1; rowOffset++) {
+        for (let columnOffset = 0; columnOffset <= 1; columnOffset++) {
+          const currentColumn = column + columnOffset;
+          const currentRow = row + rowOffset;
+          if (currentColumn < 0 || currentRow < 0 || currentColumn >= cache.size || currentRow >= cache.size) continue;
+          const index = currentRow * cache.size + currentColumn;
+          const sampleX = cache.x + currentColumn * MANDALA_GROUND_CACHE_STEP;
+          const sampleZ = cache.z + currentRow * MANDALA_GROUND_CACHE_STEP;
+          if (!cache.flags[index]) {
+            const hit = sampleMandalaGround(character, sampleX, sampleZ);
+            cache.flags[index] = hit ? 1 : 2;
+            if (hit) {
+              cache.heights[index] = hit.point.y;
+              cache.normalX[index] = effect.bestNormal.x;
+              cache.normalY[index] = effect.bestNormal.y;
+              cache.normalZ[index] = effect.bestNormal.z;
+            }
+          }
+          if (cache.flags[index] !== 1) continue;
+          const surfaceY = cache.heights[index] - (cache.normalX[index] * (x - sampleX) +
+            cache.normalZ[index] * (z - sampleZ)) / cache.normalY[index];
+          highest = Math.max(highest, surfaceY);
+        }
+      }
+      return highest;
+    }
+
+    function fitGroundMandalaRings(character) {
+      const effect = character.mandala;
+      const height = character.sourceHeight * character.scale;
+      effect.ground.updateWorldMatrix(true, false);
+      let missing = 0;
+      for (const ring of effect.groundRings) {
+        const positions = ring.geometry.attributes.position;
+        const indices = ring.geometry.index;
+        for (let segment = 0; segment <= MANDALA_GROUND_SEGMENTS; segment++) {
+          const angle = segment * Math.PI * 2 / MANDALA_GROUND_SEGMENTS;
+          const cosine = Math.cos(angle);
+          const sine = Math.sin(angle);
+          effect.groundPoint.set(cosine * ring.radius, sine * ring.radius, 0).applyMatrix4(effect.ground.matrixWorld);
+          const bestHit = sampleMandalaGround(character, effect.groundPoint.x, effect.groundPoint.z);
+          ring.valid[segment] = bestHit ? 1 : 0;
+          if (!bestHit) { missing++; continue; }
+          for (let edge = 0; edge < 2; edge++) {
+            const edgeRadius = ring.radius + (edge ? 0.004 : -0.004);
+            const x = cosine * edgeRadius;
+            const y = sine * edgeRadius;
+            effect.groundEdge.set(x, y, 0).applyMatrix4(effect.ground.matrixWorld);
+            const slopeHeight = -(effect.bestNormal.x * (effect.groundEdge.x - effect.groundPoint.x) +
+              effect.bestNormal.z * (effect.groundEdge.z - effect.groundPoint.z)) / effect.bestNormal.y;
+            const z = (bestHit.point.y + MANDALA_GROUND_OFFSET + slopeHeight - character.group.position.y) / height;
+            positions.setXYZ(segment * 2 + edge, x, y, z);
+          }
+        }
+        for (let segment = 0; segment < MANDALA_GROUND_SEGMENTS; segment++) {
+          ring.segmentValid[segment] = ring.valid[segment] && ring.valid[segment + 1] ? 1 : 0;
+          if (!ring.segmentValid[segment]) continue;
+          const vertex = segment * 2;
+          effect.groundPoint.set(
+            (positions.getX(vertex) + positions.getX(vertex + 1) + positions.getX(vertex + 2) + positions.getX(vertex + 3)) / 4,
+            (positions.getY(vertex) + positions.getY(vertex + 1) + positions.getY(vertex + 2) + positions.getY(vertex + 3)) / 4,
+            (positions.getZ(vertex) + positions.getZ(vertex + 1) + positions.getZ(vertex + 2) + positions.getZ(vertex + 3)) / 4
+          ).applyMatrix4(effect.ground.matrixWorld);
+          const hit = sampleMandalaGround(character, effect.groundPoint.x, effect.groundPoint.z);
+          if (!hit) { ring.segmentValid[segment] = 0; missing++; continue; }
+          const lift = Math.max(0, (hit.point.y + MANDALA_GROUND_OFFSET - effect.groundPoint.y) / height);
+          if (lift > 0) {
+            for (let edge = 0; edge < 4; edge++) positions.setZ(vertex + edge, positions.getZ(vertex + edge) + lift);
+          }
+        }
+        for (let edge = 0; edge < 2; edge++) {
+          const last = MANDALA_GROUND_SEGMENTS * 2 + edge;
+          const heightAtSeam = Math.max(positions.getZ(edge), positions.getZ(last));
+          positions.setZ(edge, heightAtSeam);
+          positions.setZ(last, heightAtSeam);
+        }
+        let index = 0;
+        for (let segment = 0; segment < MANDALA_GROUND_SEGMENTS; segment++) {
+          if (!ring.segmentValid[segment]) continue;
+          const vertex = segment * 2;
+          indices.setX(index++, vertex);
+          indices.setX(index++, vertex + 1);
+          indices.setX(index++, vertex + 2);
+          indices.setX(index++, vertex + 1);
+          indices.setX(index++, vertex + 3);
+          indices.setX(index++, vertex + 2);
+        }
+        ring.geometry.setDrawRange(0, index);
+        positions.needsUpdate = true;
+        indices.needsUpdate = true;
+      }
+      if (missing) console.warn(`[Itachi ground mandala] ${missing} ring samples have no ground; affected segments are hidden.`);
+    }
+
+    function fitGroundMandalaEyes(character, rotationFactor) {
+      const effect = character.mandala;
+      const height = character.sourceHeight * character.scale;
+      const minimumNormalY = Math.cos(MANDALA_GROUND_MAX_SLOPE);
+      let hidden = 0;
+      let groundRingIndex = 0;
+      for (const ring of effect.rings) {
+        if (ring.anchor !== effect.ground) continue;
+        effect.dialInverse.copy(ring.dial.matrixWorld).invert();
+        ring.dial.getWorldQuaternion(effect.worldQuaternion).invert();
+        for (const eye of effect.eyes) {
+          if (!eye.isGround || eye.dial !== ring.dial) continue;
+          effect.groundPoint.set(eye.x, eye.y, 0).applyMatrix4(ring.dial.matrixWorld);
+          const center = sampleMandalaGround(character, effect.groundPoint.x, effect.groundPoint.z);
+          let valid = !!center && effect.bestNormal.y >= minimumNormalY;
+          let centerHeight = 0;
+          let lift = 0;
+          if (valid) {
+            centerHeight = center.point.y;
+            effect.eyeNormal.copy(effect.bestNormal);
+            const halfSize = eye.size * height * 0.48;
+            for (let side = 0; side < 4; side++) {
+              const dx = side === 0 ? halfSize : side === 1 ? -halfSize : 0;
+              const dz = side === 2 ? halfSize : side === 3 ? -halfSize : 0;
+              const neighbor = sampleMandalaGround(character, effect.groundPoint.x + dx, effect.groundPoint.z + dz);
+              if (!neighbor || effect.bestNormal.y < minimumNormalY) { valid = false; break; }
+              const planeHeight = centerHeight - (effect.eyeNormal.x * dx + effect.eyeNormal.z * dz) / effect.eyeNormal.y;
+              lift = Math.max(lift, neighbor.point.y - planeHeight);
+            }
+            if (valid) {
+              const advance = ring.speed * rotationFactor / MANDALA_GROUND_UPDATE_RATE;
+              const cosine = Math.cos(advance);
+              const sine = Math.sin(advance);
+              effect.groundPredicted.set(eye.x * cosine - eye.y * sine, eye.x * sine + eye.y * cosine, 0)
+                .applyMatrix4(ring.dial.matrixWorld);
+              for (let side = 0; side < 5; side++) {
+                const dx = side === 1 ? halfSize : side === 2 ? -halfSize : 0;
+                const dz = side === 3 ? halfSize : side === 4 ? -halfSize : 0;
+                const neighbor = sampleMandalaGround(character, effect.groundPredicted.x + dx, effect.groundPredicted.z + dz);
+                if (!neighbor || effect.bestNormal.y < minimumNormalY) { valid = false; break; }
+                const planeHeight = centerHeight - (effect.eyeNormal.x * dx + effect.eyeNormal.z * dz) / effect.eyeNormal.y;
+                lift = Math.max(lift, neighbor.point.y - planeHeight);
+              }
+            }
+          }
+          eye.visible = valid;
+          if (valid) {
+            effect.eyePosition.set(effect.groundPoint.x, centerHeight + MANDALA_GROUND_OFFSET + lift,
+              effect.groundPoint.z).applyMatrix4(effect.dialInverse);
+            eye.z = effect.eyePosition.z;
+            effect.dummy.position.copy(effect.eyePosition);
+            effect.groundNormal.copy(effect.eyeNormal).applyQuaternion(effect.worldQuaternion).normalize();
+            effect.dummy.quaternion.setFromUnitVectors(effect.planeNormal, effect.groundNormal);
+            effect.dummy.scale.setScalar(eye.size);
+          } else {
+            hidden++;
+            effect.dummy.position.set(eye.x, eye.y, 0);
+            effect.dummy.quaternion.identity();
+            effect.dummy.scale.setScalar(0);
+          }
+          effect.dummy.updateMatrix();
+          eye.mesh.setMatrixAt(eye.instance, effect.dummy.matrix);
+        }
+        const mesh = ring.dial.children.find((child) => child.isInstancedMesh);
+        if (mesh) mesh.instanceMatrix.needsUpdate = true;
+        const groundRing = effect.groundRings[groundRingIndex++];
+        const positions = groundRing.sigil.attributes.position;
+        const indices = groundRing.sigil.index;
+        const source = groundRing.sigilSource;
+        let visibleIndices = 0;
+        for (let vertex = 0; vertex < positions.count; vertex += 2) {
+          let segmentVisible = true;
+          for (let endpoint = 0; endpoint < 2; endpoint++) {
+            const offset = (vertex + endpoint) * 3;
+            effect.groundPoint.set(source[offset], source[offset + 1], 0).applyMatrix4(ring.dial.matrixWorld);
+            const surfaceY = sampleCachedMandalaGround(character, effect.groundPoint.x, effect.groundPoint.z);
+            if (!Number.isFinite(surfaceY)) { segmentVisible = false; continue; }
+            effect.groundPoint.y = surfaceY + MANDALA_GROUND_OFFSET;
+            effect.groundPoint.applyMatrix4(effect.dialInverse);
+            positions.setXYZ(vertex + endpoint, effect.groundPoint.x, effect.groundPoint.y, effect.groundPoint.z);
+          }
+          if (segmentVisible) {
+            indices.setX(visibleIndices++, vertex);
+            indices.setX(visibleIndices++, vertex + 1);
+          }
+        }
+        groundRing.sigil.setDrawRange(0, visibleIndices);
+        positions.needsUpdate = true;
+        indices.needsUpdate = true;
+      }
+      if (hidden !== effect.hiddenEyes) {
+        if (hidden) console.warn(`[Itachi ground mandala] ${hidden} eyes hidden because ground is missing or steeper than 50 degrees.`);
+        else console.info('[Itachi ground mandala] All ground eyes have valid surfaces again.');
+        effect.hiddenEyes = hidden;
+      }
+    }
+
+    function updateItachiMandala(time, delta) {
+      const character = characters.find((entry) => entry.itachi && entry.mandala);
+      if (!character) return;
+      const effect = character.mandala;
+      if (!effect.group.visible) return;
+      const height = character.sourceHeight * character.scale;
+      effect.group.scale.setScalar(height);
+      const cameraYaw = Math.atan2(camera.position.x - character.group.position.x,
+        camera.position.z - character.group.position.z) - character.group.rotation.y;
+      if (!effect.yawReady) {
+        effect.vertical.rotation.y = cameraYaw;
+        effect.yawReady = true;
+      } else {
+        const yawDifference = Math.atan2(Math.sin(cameraYaw - effect.vertical.rotation.y),
+          Math.cos(cameraYaw - effect.vertical.rotation.y));
+        effect.vertical.rotation.y += yawDifference * (1 - Math.exp(-3 * delta));
+      }
+      if (!effect.lastPosition.equals(character.group.position) || effect.lastRotation !== character.group.rotation.y ||
+          effect.lastHeight !== height || effect.lastSolidCount !== solidMeshes.length) {
+        effect.ground.position.y = 0;
+        prepareMandalaGroundCandidates(character);
+        fitGroundMandalaRings(character);
+        resetMandalaGroundCache(character);
+        effect.nextGroundUpdate = 0;
+        effect.lastPosition.copy(character.group.position);
+        effect.lastRotation = character.group.rotation.y;
+        effect.lastHeight = height;
+      }
+      const near = character.group.position.distanceToSquared(camera.position) < MANDALA_NEAR_DISTANCE ** 2;
+      const attack = genjutsu?.phase === 'entrance' ?
+        THREE.MathUtils.clamp((time - genjutsu.started * 0.001) / 0.8, 0, 1) : 0;
+      const pulse = attack * (0.65 + 0.35 * Math.pow(Math.max(0, Math.sin(time * 7)), 4));
+      const idlePulse = Math.pow(Math.max(0, Math.sin((time - effect.epoch) * Math.PI * 2 / MANDALA_PULSE_PERIOD)), 4);
+      if (time > effect.nextQualityCheck && displayedFps > 0) {
+        if (displayedFps < 50) effect.quality = Math.max(0.25, effect.quality * 0.5);
+        else if (displayedFps > 58) effect.quality = Math.min(1, effect.quality + 0.1);
+        effect.nextQualityCheck = time + 2;
+      }
+      for (const ring of effect.rings) ring.dial.rotation.z += ring.speed * delta * (near ? 1 : 0.55) * (1 + attack * 6);
+      if (time >= effect.nextGroundUpdate) {
+        effect.ground.updateWorldMatrix(true, true);
+        fitGroundMandalaEyes(character, (near ? 1 : 0.55) * (attack ? 7 : 1));
+        effect.nextGroundUpdate = time + 1 / MANDALA_GROUND_UPDATE_RATE;
+      }
+      effect.eyeMaterial.uniforms.brightness.value = 1 + idlePulse * 0.08 + pulse * 0.6;
+      effect.lineMaterial.opacity = 0.8 + idlePulse * 0.05;
+      effect.glowMaterial.opacity = MANDALA_GLOW_STRENGTH * (0.2 + idlePulse * 0.04 + pulse * 0.12);
+      effect.groundLineMaterial.opacity = effect.lineMaterial.opacity;
+      effect.groundGlowMaterial.opacity = effect.glowMaterial.opacity;
+      effect.smoke.material.size = 0.52 + attack * 0.32;
+      effect.smoke.material.opacity = 0.3 + pulse * 0.13;
+      const detail = effect.quality * (near ? 1 : 0.25);
+      effect.smoke.geometry.setDrawRange(0, Math.max(1, Math.floor(MANDALA_SMOKE_AMOUNT * detail)));
+      effect.embers.geometry.setDrawRange(0, Math.max(1, Math.floor(MANDALA_EMBER_COUNT * detail)));
+      effect.frame++;
+      if (!near && !attack && effect.frame % 4 !== 0) return;
+      effect.group.updateWorldMatrix(true, true);
+      effect.inverse.copy(effect.group.matrixWorld).invert();
+      for (const particles of [effect.smoke, effect.embers]) {
+        const attribute = particles.geometry.attributes.position;
+        const count = particles.geometry.drawRange.count;
+        for (let index = 0; index < count; index++) {
+          const eye = effect.eyes[index % effect.eyes.length];
+          if (!eye.visible) {
+            attribute.setXYZ(index, 0, -10000, 0);
+            continue;
+          }
+          const rise = ((time - effect.epoch) * (particles === effect.smoke ? 0.16 : 0.4) + eye.phase + index * 0.17) % 1;
+          effect.point.set(eye.x, eye.y, eye.z).applyMatrix4(eye.dial.matrixWorld).applyMatrix4(effect.inverse);
+          effect.point.x += Math.sin(time * 0.7 + eye.phase) * 0.08;
+          effect.point.y += rise * (particles === effect.smoke ? 0.65 : 0.95);
+          effect.point.z += Math.cos(time * 0.6 + eye.phase) * 0.06;
+          attribute.setXYZ(index, effect.point.x, effect.point.y, effect.point.z);
+        }
+        attribute.needsUpdate = true;
+      }
+    }
+
     const auraCanvas = document.createElement('canvas');
     auraCanvas.width = auraCanvas.height = 64;
     const auraContext = auraCanvas.getContext('2d');
@@ -4843,394 +5485,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     auraContext.fillStyle = auraGradient;
     auraContext.fillRect(0, 0, 64, 64);
     const itachiAuraTexture = new THREE.CanvasTexture(auraCanvas);
-
-    function setupItachiAura(character) {
-      const aura = new THREE.Group();
-      character.group.add(aura);
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4),
-        new THREE.MeshBasicMaterial({ color: ITACHI_AURA_COLOR, map: itachiAuraTexture,
-          transparent: true, opacity: ITACHI_AURA_STRENGTH * 0.55, depthWrite: false }));
-      glow.rotation.x = -Math.PI / 2;
-      glow.position.y = -character.offset + 0.02;
-      aura.add(glow);
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ITACHI_EMBER_COUNT * 3), 3));
-      const embers = new THREE.Points(geometry, new THREE.PointsMaterial({ color: ITACHI_AURA_COLOR,
-        map: itachiAuraTexture, size: 0.12, transparent: true, opacity: 0.55, depthWrite: false }));
-      aura.add(embers);
-      const smoke = [];
-      for (let i = 0; i < 6; i++) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture,
-          color: i % 2 ? ITACHI_AURA_COLOR : 0x16070b, transparent: true,
-          opacity: ITACHI_AURA_STRENGTH * 0.25, depthWrite: false }));
-        aura.add(sprite);
-        smoke.push(sprite);
-      }
-      character.itachiAura = { aura, glow, embers, smoke };
-    }
-
-    function updateItachiAura(character, time) {
-      const effect = character.itachiAura;
-      if (!effect) return;
-      const height = character.sourceHeight * character.scale;
-      const intensity = genjutsu?.phase === 'entrance' ? 2 : 1;
-      effect.glow.position.y = -character.offset + 0.02;
-      effect.glow.scale.setScalar(height / 1.8);
-      effect.glow.material.opacity = ITACHI_AURA_STRENGTH * 0.55 * intensity;
-      const positions = effect.embers.geometry.attributes.position;
-      for (let i = 0; i < positions.count; i++) {
-        const phase = i * 2.4;
-        const y = ((i / positions.count + time * 0.08) % 1) * height * 1.35;
-        positions.setXYZ(i, Math.sin(phase + time * 0.3) * height * 0.23, y,
-          Math.cos(phase + time * 0.24) * height * 0.2);
-      }
-      positions.needsUpdate = true;
-      effect.embers.material.opacity = Math.min(1, 0.55 * intensity);
-      effect.smoke.forEach((sprite, i) => {
-        const rise = (i / effect.smoke.length + time * 0.06) % 1;
-        sprite.position.set(Math.sin(i * 3 + time * 0.3) * height * 0.26,
-          height * (0.25 + rise * 1.1), Math.cos(i * 3 + time * 0.2) * height * 0.2);
-        sprite.scale.setScalar(height * (0.24 + rise * 0.2));
-        sprite.material.opacity = ITACHI_AURA_STRENGTH * 0.25 * intensity * Math.sin(rise * Math.PI);
-      });
-    }
-
-    function makeCrowParts() {
-      return {
-        feathers: new THREE.MeshStandardMaterial({ color: 0x181b27, roughness: 0.45, metalness: 0.25, side: THREE.DoubleSide }),
-        beak: new THREE.MeshStandardMaterial({ color: 0x12141a, roughness: 0.65 }),
-        eye: new THREE.MeshBasicMaterial({ color: 0x040307 }),
-        highlight: new THREE.MeshBasicMaterial({ color: 0x8192a3 }),
-        sphere: new THREE.SphereGeometry(1, 10, 8),
-        beakGeometry: new THREE.ConeGeometry(0.13, 0.4, 7),
-        leg: new THREE.CylinderGeometry(0.022, 0.025, 0.38, 5),
-        toe: new THREE.CylinderGeometry(0.012, 0.016, 0.22, 5),
-        wing: makeWingPanelGeometry(0.7, 0.25, -0.3, 0.04, -0.32),
-        feather: new THREE.SphereGeometry(1, 8, 6)
-      };
-    }
-
-    function makeCrow(parts) {
-      const root = new THREE.Group();
-      const mergeCrowMeshes = (parent) => {
-        const byMaterial = new Map();
-        for (const child of [...parent.children]) {
-          if (!child.isMesh) continue;
-          child.updateMatrix();
-          const geometry = child.geometry.clone().applyMatrix4(child.matrix);
-          if (!byMaterial.has(child.material)) byMaterial.set(child.material, []);
-          byMaterial.get(child.material).push(geometry);
-          parent.remove(child);
-        }
-        for (const [material, geometries] of byMaterial) {
-          const merged = mergeGeometries(geometries);
-          for (const geometry of geometries) geometry.dispose();
-          if (!merged) throw new Error('Could not merge crow geometry.');
-          parent.add(new THREE.Mesh(merged, material));
-        }
-      };
-      const mesh = (geometry, material, scale, position, parent = root) => {
-        const object = new THREE.Mesh(geometry, material);
-        object.scale.set(...scale);
-        object.position.set(...position);
-        parent.add(object);
-        return object;
-      };
-      const body = mesh(parts.sphere, parts.feathers, [0.25, 0.34, 0.58], [0, 0.7, 0]);
-      body.rotation.x = -0.18;
-      const tail = mesh(parts.sphere, parts.feathers, [0.18, 0.06, 0.52], [0, 0.54, -0.64]);
-      tail.rotation.x = -0.25;
-      const head = new THREE.Group();
-      head.name = 'crow head';
-      head.position.set(0, 1.01, 0.43);
-      root.add(head);
-      mesh(parts.sphere, parts.feathers, [0.22, 0.23, 0.24], [0, 0, 0], head);
-      const beak = mesh(parts.beakGeometry, parts.beak, [0.85, 1, 0.7], [0, -0.04, 0.32], head);
-      beak.rotation.x = Math.PI / 2 - 0.2;
-      const hook = mesh(parts.beakGeometry, parts.beak, [0.55, 0.45, 0.55], [0, -0.12, 0.48], head);
-      hook.rotation.x = 0.45;
-      for (const side of [-1, 1]) {
-        mesh(parts.sphere, parts.eye, [0.042, 0.042, 0.042], [side * 0.19, 0.06, 0.1], head);
-        mesh(parts.sphere, parts.highlight, [0.012, 0.012, 0.012], [side * 0.224, 0.075, 0.13], head);
-        mesh(parts.leg, parts.beak, [1, 1, 1], [side * 0.14, 0.2, 0.04]);
-        for (let toe = -1; toe <= 1; toe++) {
-          const foot = mesh(parts.toe, parts.beak, [1, 1, 1], [side * 0.14 + toe * 0.04, 0.018, 0.13]);
-          foot.rotation.set(Math.PI / 2, 0, toe * 0.25);
-        }
-      }
-      const wings = [-1, 1].map((side) => {
-        const pivot = new THREE.Group();
-        pivot.name = side < 0 ? 'crow left wing' : 'crow right wing';
-        pivot.position.set(side * 0.21, 0.88, 0);
-        pivot.scale.x = side;
-        root.add(pivot);
-        mesh(parts.wing, parts.feathers, [1, 1, 1], [0, 0, 0], pivot);
-        for (let i = 0; i < 5; i++) {
-          const feather = mesh(parts.feather, parts.feathers, [0.08, 0.025, 0.27],
-            [0.2 + i * 0.105, 0, -0.2], pivot);
-          feather.rotation.y = -0.15 - i * 0.1;
-        }
-        mergeCrowMeshes(pivot);
-        return { pivot, side };
-      });
-      mergeCrowMeshes(head);
-      mergeCrowMeshes(root);
-      return { root, head, wings };
-    }
-
-    async function setupItachiCrows(character) {
-      const credits = document.querySelector('#credits');
-      const line = document.createElement('span');
-      line.textContent = 'Itachi crows: procedural models';
-      credits.append(document.createElement('br'), line);
-      const group = new THREE.Group();
-      group.name = 'Itachi crows';
-      character.group.add(group);
-      const parts = makeCrowParts();
-      const template = makeCrow(parts);
-      const shadowGeometry = new THREE.PlaneGeometry(0.55, 0.45);
-      const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, map: itachiAuraTexture,
-        transparent: true, opacity: 0.24, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-      const birds = [];
-      for (let i = 0; i < ITACHI_CROW_COUNT; i++) {
-        const root = new THREE.Group();
-        const visual = template.root.clone(true);
-        const head = visual.getObjectByName('crow head');
-        const wings = [
-          { pivot: visual.getObjectByName('crow left wing'), side: -1 },
-          { pivot: visual.getObjectByName('crow right wing'), side: 1 }
-        ];
-        visual.scale.setScalar(ITACHI_CROW_SCALE);
-        root.add(visual);
-        group.add(root);
-        const rim = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: ITACHI_AURA_COLOR,
-          transparent: true, opacity: 0.075, depthWrite: false }));
-        rim.scale.set(0.7, 0.7, 1);
-        rim.position.y = 0.3;
-        root.add(rim);
-        const wisp = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: ITACHI_AURA_COLOR,
-          transparent: true, opacity: 0.07, depthWrite: false }));
-        wisp.scale.set(0.14, 0.38, 1);
-        wisp.position.y = 0.55;
-        root.add(wisp);
-        const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
-        shadow.rotation.x = -Math.PI / 2;
-        shadow.position.y = 0.012;
-        shadow.raycast = () => {};
-        root.add(shadow);
-        birds.push({
-          root, head, wings, rim, wisp, shadow,
-          phase: Math.random() * Math.PI * 2, heading: Math.random() * Math.PI * 2,
-          perch: new THREE.Vector3(), start: new THREE.Vector3(), destination: new THREE.Vector3(),
-          mode: 'perch', started: 0, rock: null, hasPerch: false
-        });
-      }
-      character.crowFlock = { group, birds, nextFlight: performance.now() * 0.001 + birdRand(20, 40), scared: false, sound: null };
-      for (const value of Object.values(parts)) if (value.isBufferGeometry) value.dispose();
-      setupItachiAura(character);
-      placeItachiCrows(character);
-      const soundResponse = await fetch('./crow_caw.mp3');
-      if (soundResponse.ok) {
-        const buffer = await listener.context.decodeAudioData(await soundResponse.arrayBuffer());
-        const sound = new THREE.Audio(listener);
-        sound.setBuffer(buffer);
-        sound.setVolume(0.035);
-        character.crowFlock.sound = sound;
-        character.crowFlock.nextCaw = performance.now() * 0.001 + birdRand(20, 45);
-      } else if (soundResponse.status !== 404) {
-        console.error(`[Itachi crows] Could not load crow_caw.mp3 (HTTP ${soundResponse.status}).`);
-      }
-    }
-
-    function placeItachiCrows(character) {
-      const flock = character.crowFlock;
-      character.group.updateMatrixWorld(true);
-      const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x454240, roughness: 1 });
-      for (let i = 0; i < flock.birds.length; i++) {
-        const bird = flock.birds[i];
-        if (bird.rock) {
-          bird.rock.removeFromParent();
-          bird.rock.geometry.dispose();
-          bird.rock.material.dispose();
-          bird.rock = null;
-        }
-        const angle = i * Math.PI * 2 / flock.birds.length + 0.45;
-        const radius = ITACHI_CROW_SPREAD + (i % 3 - 1) * 0.4;
-        const local = bird.perch;
-        if (!bird.hasPerch) local.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-        crowWorld.copy(local).applyMatrix4(character.group.matrixWorld);
-        const ground = findGroundHeight(crowWorld.x, crowWorld.z, character.y, 1, 8);
-        if (ground === null) {
-          console.warn(`[Itachi crows] No ground under perch ${i + 1}; hiding the crow.`);
-          bird.root.visible = false;
-          bird.mode = 'unavailable';
-          continue;
-        }
-        local.y = ground - character.group.position.y;
-        if (i === flock.birds.length - 1) {
-          const surfaces = sakuraBranchMesh ? [sakuraBranchMesh, ...solidMeshes.filter((mesh) => !mesh.userData.characterCollider)] :
-            solidMeshes.filter((mesh) => !mesh.userData.characterCollider);
-          let closest = null;
-          const candidates = bird.hasPerch ? [local.clone()] : [radius, 4].flatMap((scanRadius) =>
-            Array.from({ length: 12 }, (_, step) => {
-              const scanAngle = angle + step * Math.PI / 6;
-              return new THREE.Vector3(Math.cos(scanAngle) * scanRadius, 0, Math.sin(scanAngle) * scanRadius);
-            }));
-          for (const candidate of candidates) {
-              crowProbe.copy(candidate).applyMatrix4(character.group.matrixWorld);
-              crowRay.set(crowProbe.setY(character.y + 10), down);
-              crowRay.far = 10;
-              const hit = crowRay.intersectObjects(surfaces, false).find((entry) => entry.face &&
-                entry.point.y > character.y + 0.6 && entry.point.y < character.y + 7 &&
-                crowNormal.copy(entry.face.normal).transformDirection(entry.object.matrixWorld).y > 0.45);
-              if (!hit) continue;
-              const separation = flock.birds.slice(0, i).every((other) =>
-                Math.hypot(other.perch.x - candidate.x, other.perch.z - candidate.z) > 0.6);
-              const distance = Math.hypot(hit.point.x - character.group.position.x, hit.point.z - character.group.position.z);
-              if (separation && (!closest || distance < closest.distance)) closest = { point: hit.point.clone(), distance };
-          }
-          if (closest) {
-            local.copy(character.group.worldToLocal(closest.point));
-          } else {
-            const rockGeometry = new THREE.DodecahedronGeometry(1, 0);
-            rockGeometry.scale(0.42, 0.22, 0.35);
-            rockGeometry.computeBoundingBox();
-            bird.rock = new THREE.Mesh(rockGeometry, rockMaterial.clone());
-            bird.rock.position.set(local.x, local.y - rockGeometry.boundingBox.min.y, local.z);
-            flock.group.add(bird.rock);
-            local.y += rockGeometry.boundingBox.max.y - rockGeometry.boundingBox.min.y;
-          }
-        }
-        bird.root.position.copy(local);
-        bird.root.rotation.set(0, bird.heading, 0);
-        bird.root.visible = true;
-        bird.mode = 'perch';
-        bird.hasPerch = true;
-      }
-      rockMaterial.dispose();
-    }
-
-    function startCrowFlight(bird, time, scare) {
-      bird.start.copy(bird.root.position);
-      bird.destination.copy(bird.perch);
-      const angle = bird.heading + (scare ? Math.PI * 0.5 : Math.PI * 0.35);
-      const distance = scare ? 5 : 0.5;
-      bird.destination.x += Math.cos(angle) * distance;
-      bird.destination.z += Math.sin(angle) * distance;
-      if (!scare) {
-        const character = characters.find((entry) => entry.crowFlock?.birds.includes(bird));
-        character.group.updateMatrixWorld(true);
-        crowWorld.copy(bird.destination).applyMatrix4(character.group.matrixWorld);
-        const ground = findGroundHeight(crowWorld.x, crowWorld.z, character.y, 1, 8);
-        if (ground === null) {
-          console.warn('[Itachi crows] No ground at flight destination; keeping the current perch.');
-          bird.destination.copy(bird.perch);
-        } else {
-          bird.destination.y = ground - character.group.position.y;
-        }
-      }
-      bird.mode = scare ? 'escape' : 'relocate';
-      bird.started = time;
-    }
-
-    function updateItachiCrows(time, delta) {
-      const character = characters.find((entry) => entry.itachi && entry.crowFlock);
-      if (!character) return;
-      const flock = character.crowFlock;
-      updateItachiAura(character, time);
-      if (genjutsu) return;
-      const distance = Math.hypot(player.feet.x - character.group.position.x, player.feet.z - character.group.position.z);
-      if (distance < ITACHI_CROW_SCARE_DISTANCE && !flock.scared) {
-        const nearby = flock.birds.filter((bird) => bird.mode === 'perch');
-        for (const bird of nearby.slice(0, 2)) startCrowFlight(bird, time, true);
-        flock.scared = true;
-      } else if (distance > ITACHI_CROW_SCARE_DISTANCE + 1) {
-        flock.scared = false;
-      }
-      if (time >= flock.nextFlight) {
-        const available = flock.birds.slice(0, 3).filter((bird) => bird.mode === 'perch');
-        if (available.length) startCrowFlight(available[Math.floor(Math.random() * available.length)], time, false);
-        flock.nextFlight = time + birdRand(ITACHI_CROW_FLIGHT_INTERVAL.min, ITACHI_CROW_FLIGHT_INTERVAL.max);
-      }
-      if (flock.sound && distance < 10 && time >= flock.nextCaw && !flock.sound.isPlaying) {
-        flock.sound.play();
-        flock.nextCaw = time + birdRand(25, 50);
-      }
-      for (const bird of flock.birds) {
-        if (bird.mode === 'unavailable') continue;
-        const t = time * ITACHI_CROW_IDLE_SPEED + bird.phase;
-        if (bird.mode === 'perch') {
-          bird.root.position.copy(bird.perch);
-          bird.root.position.y += Math.pow(Math.max(0, Math.sin(t * 0.5 - 1.4)), 18) * 0.035;
-          bird.root.rotation.y = bird.heading + Math.sin(t * 0.32) * 0.1;
-          if (bird.head) {
-            bird.head.rotation.y = Math.sin(t * 0.65) * 0.2;
-            bird.head.rotation.x = Math.pow(Math.max(0, Math.sin(t * 0.8)), 12) * 0.2;
-          }
-        } else if (bird.mode === 'away') {
-          if (time - bird.started >= ITACHI_CROW_RETURN_TIME) {
-            bird.mode = 'return';
-            bird.started = time;
-            bird.start.copy(bird.destination);
-            bird.destination.copy(bird.perch);
-            bird.root.visible = true;
-          }
-        } else {
-          const progress = Math.min((time - bird.started) / 1.5, 1);
-          const ease = THREE.MathUtils.smoothstep(progress, 0, 1);
-          bird.root.position.lerpVectors(bird.start, bird.destination, ease);
-          bird.root.position.y += Math.sin(progress * Math.PI) * (bird.mode === 'relocate' ? 0.55 : 1.5);
-          bird.root.rotation.y = Math.atan2(bird.destination.x - bird.start.x, bird.destination.z - bird.start.z);
-          if (progress >= 1) {
-            if (bird.mode === 'escape') {
-              bird.mode = 'away';
-              bird.root.visible = false;
-              bird.started = time;
-            } else {
-              if (bird.mode === 'relocate') bird.perch.copy(bird.destination);
-              bird.mode = 'perch';
-            }
-          }
-        }
-        const flying = bird.mode !== 'perch' && bird.mode !== 'away';
-        bird.shadow.visible = bird.mode === 'perch';
-        bird.shadow.position.y = bird.perch.y - bird.root.position.y + 0.012;
-        for (const wing of bird.wings) {
-          const shake = flying ? Math.sin(t * 13) * 0.65 : Math.pow(Math.max(0, Math.sin(t * 0.23)), 28) * Math.sin(t * 12) * 0.1;
-          wing.pivot.rotation.z = wing.side * (flying ? shake : -1.15 + shake);
-        }
-        bird.wisp.position.y = 0.55 + ((t * 0.12) % 1) * 0.22;
-        bird.wisp.position.x = Math.sin(t * 0.8) * 0.05;
-      }
-    }
-
-    function createGenjutsuCrows() {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-        0, 0, -0.5, -1, 0.2, 0, 0, 0, 0.25,
-        0, 0, -0.5, 0, 0, 0.25, 1, 0.2, 0
-      ], 3));
-      geometry.computeVertexNormals();
-      const material = new THREE.MeshBasicMaterial({ color: 0x090305, side: THREE.DoubleSide });
-      const crows = new THREE.InstancedMesh(geometry, material, GENJUTSU_CROW_COUNT);
-      crows.frustumCulled = false;
-      return crows;
-    }
-
-    function updateGenjutsuCrows(crows, time, center, entrance, glow = false) {
-      for (let i = 0; i < GENJUTSU_CROW_COUNT; i++) {
-        const angle = i * Math.PI * 2 / GENJUTSU_CROW_COUNT + time * (entrance ? 1.15 : 0.15);
-        const radius = entrance ? 1.1 + (i % 3) * 0.48 : 9 + (i % 4) * 5;
-        genjutsuDummy.position.set(center.x + Math.cos(angle) * radius,
-          center.y + (entrance ? (i % 4) * 0.35 + time * 0.85 : 8 + (i % 4) * 2 + Math.sin(time + i) * 0.5),
-          center.z + Math.sin(angle) * radius);
-        genjutsuDummy.rotation.set(0, -angle, Math.sin(time * 3 + i) * 0.12);
-        genjutsuDummy.scale.setScalar((entrance ? 0.36 : 0.85) * (glow ? 1.35 : 1));
-        genjutsuDummy.updateMatrix();
-        crows.setMatrixAt(i, genjutsuDummy.matrix);
-      }
-      crows.instanceMatrix.needsUpdate = true;
-    }
 
     function disposeGenjutsuObject(root) {
       root.removeFromParent();
@@ -5298,13 +5552,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }));
       ash.frustumCulled = false;
       world.add(ash);
-      const crows = createGenjutsuCrows();
-      world.add(crows);
-      const crowGlow = new THREE.InstancedMesh(crows.geometry.clone(),
-        new THREE.MeshBasicMaterial({ color: ITACHI_AURA_COLOR, transparent: true, opacity: 0.18,
-          side: THREE.DoubleSide, depthWrite: false }), GENJUTSU_CROW_COUNT);
-      crowGlow.frustumCulled = false;
-      world.add(crowGlow);
       const moonAura = [];
       for (let i = 0; i < 12; i++) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture,
@@ -5313,37 +5560,57 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         world.add(sprite);
         moonAura.push(sprite);
       }
-      return { world, ash, seeds, crows, crowGlow, moonAura, moon };
+      return { world, ash, seeds, moonAura, moon };
+    }
+
+    function startMandalaHeartbeat() {
+      const context = listener.context;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const now = context.currentTime;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(58, now);
+      oscillator.frequency.exponentialRampToValueAtTime(38, now + 0.8);
+      gain.gain.setValueAtTime(0.0001, now);
+      for (const [offset, volume] of [[0.04, 0.035], [0.2, 0.022], [0.53, 0.05], [0.68, 0.03]]) {
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(volume, now + offset + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+      }
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(now);
+      oscillator.stop(now + 0.85);
+      return { oscillator, gain };
+    }
+
+    function stopMandalaHeartbeat(state) {
+      if (!state.heartbeat) return;
+      const { oscillator, gain } = state.heartbeat;
+      try { oscillator.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+      oscillator.disconnect();
+      gain.disconnect();
+      state.heartbeat = null;
     }
 
     function startGenjutsu() {
+      if (painArcActive) return;
       const itachi = characters.find((character) => character.itachi && character.group);
-      if (!itachi.crowFlock) {
-        updateModelSelection('Itachi’s crows are still loading; try again.');
+      if (!itachi?.mandala) {
+        updateModelSelection('Itachi’s mandala is still loading; try again.');
         return;
       }
-      const flock = itachi.crowFlock;
-      const crowSnapshot = flock.birds.map((bird) => ({
-        position: bird.root.position.clone(), rotation: bird.root.rotation.clone(),
-        visible: bird.root.visible, mode: bird.mode, started: bird.started,
-        wings: bird.wings.map((wing) => wing.pivot.rotation.z)
-      }));
-      for (const bird of flock.birds) {
-        if (bird.mode === 'unavailable') continue;
-        if (!bird.root.visible) bird.root.position.copy(bird.perch);
-        bird.root.visible = true;
-        bird.shadow.visible = false;
-      }
-      if (flock.sound?.isPlaying) flock.sound.stop();
       genjutsu = {
-        phase: 'entrance', started: performance.now(), flock, crowSnapshot,
+        phase: 'entrance', started: performance.now(), itachi, mandala: itachi.mandala,
+        heartbeat: startMandalaHeartbeat(),
         feet: player.feet.clone(), velocity: player.velocity.clone(),
         grounded: player.grounded, rotation: camera.rotation.clone(), skyMode,
         musicVolume: villageRestoringVolume ?? music.getVolume(),
         musicWasPlaying: music.isPlaying || villageRestoringVolume !== null,
         black: 0, world: null, hudVisibility: document.querySelector('#model-hud').style.visibility
       };
-      genjutsu.crowsStarted = genjutsu.started;
+      genjutsuBlack.style.background = '#000';
       document.querySelector('#model-hud').style.visibility = 'hidden';
       clearTimeout(villagePauseTimer);
       villageRestoringVolume = null;
@@ -5357,6 +5624,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function beginGenjutsuReturn() {
       if (!genjutsu || genjutsu.phase === 'return-out' || genjutsu.phase === 'return-in') return;
+      stopMandalaHeartbeat(genjutsu);
       genjutsu.phase = 'return-out';
       genjutsu.started = performance.now();
       genjutsu.returnBlack = genjutsu.black;
@@ -5366,20 +5634,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function restoreVillageFromGenjutsu(state) {
-      const pause = (performance.now() - state.crowsStarted) / 1000;
-      state.flock.group.visible = true;
-      state.flock.nextFlight += pause;
-      if (state.flock.sound) state.flock.nextCaw += pause;
-      state.flock.birds.forEach((bird, index) => {
-        const saved = state.crowSnapshot[index];
-        bird.root.position.copy(saved.position);
-        bird.root.rotation.copy(saved.rotation);
-        bird.root.visible = saved.visible;
-        bird.mode = saved.mode;
-        bird.started = saved.started + pause;
-        bird.shadow.visible = saved.mode === 'perch';
-        bird.wings.forEach((wing, wingIndex) => { wing.pivot.rotation.z = saved.wings[wingIndex]; });
-      });
+      stopMandalaHeartbeat(state);
+      state.mandala.group.visible = true;
+      state.mandala.epoch = performance.now() * 0.001;
+      for (const ring of state.mandala.rings) ring.dial.rotation.z = 0;
+      state.mandala.eyeMaterial.uniforms.brightness.value = 1;
       if (state.world) {
         disposeGenjutsuObject(state.world.world);
         state.world = null;
@@ -5392,6 +5651,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       genjutsuVignette.style.opacity = '0';
       genjutsuEye.style.opacity = '0';
+      genjutsuBlack.style.background = '#000';
       document.querySelector('#model-hud').style.visibility = state.hudVisibility;
       if (!music.isPlaying && musicReady && (state.musicWasPlaying || musicRequested)) music.play();
       villageRestoringVolume = state.musicVolume;
@@ -5425,31 +5685,29 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const state = genjutsu;
       const elapsed = (time - state.started) / 1000;
       if (state.phase === 'entrance') {
-        const progress = Math.min(elapsed / GENJUTSU_ENTRANCE_DURATION, 1);
-        state.flock.birds.forEach((bird, index) => {
-          if (bird.mode === 'unavailable') return;
-          const angle = index * Math.PI * 2 / state.flock.birds.length + elapsed * 1.15;
-          const radius = 1.1 + (index % 3) * 0.48;
-          const start = state.crowSnapshot[index].visible ? state.crowSnapshot[index].position : bird.perch;
-          const blend = THREE.MathUtils.smoothstep(elapsed, 0, 0.8);
-          crowWorld.set(Math.cos(angle) * radius, (index % 4) * 0.35 + elapsed * 0.85, Math.sin(angle) * radius);
-          bird.root.position.lerpVectors(start, crowWorld, blend);
-          bird.root.rotation.y = -angle;
-          for (const wing of bird.wings) wing.pivot.rotation.z = wing.side * Math.sin(elapsed * 13 + index) * 0.65;
-        });
-        genjutsuVignette.style.opacity = String(THREE.MathUtils.smoothstep(progress, 0, 0.45) * 0.9);
-        const pulse = 0.93 + 0.07 * Math.pow(Math.max(0, Math.sin(elapsed * SHARINGAN_PULSE_SPEED * Math.PI)), 4);
-        const transform = THREE.MathUtils.smoothstep(progress, 0.4, 0.68);
-        genjutsuEye.style.opacity = String(THREE.MathUtils.smoothstep(progress, 0.08, 0.35) * pulse);
-        genjutsuEye.style.filter = `drop-shadow(0 0 ${10 + pulse * SHARINGAN_GLOW * 25}px rgba(180, 8, 24, .65))`;
-        genjutsuEye.style.transform = `translate(-50%, -50%) scale(${(0.3 + progress * 7) * pulse})`;
-        sharinganTomoe.style.opacity = String(1 - transform);
-        sharinganMangekyo.style.opacity = String(transform);
-        sharinganTomoe.style.transform = `rotate(${elapsed * 50 + elapsed * elapsed * 18}deg)`;
-        sharinganMangekyo.style.transform = `rotate(${elapsed * 28}deg)`;
-        state.black = THREE.MathUtils.smoothstep(progress, 0.7, 1);
-        if (progress >= 1) {
-          state.flock.group.visible = false;
+        const charge = THREE.MathUtils.smoothstep(elapsed, 0, 0.8);
+        const launch = THREE.MathUtils.smoothstep(elapsed, 0.8, 1.6);
+        const fade = THREE.MathUtils.smoothstep(elapsed, 1.6, MANDALA_ATTACK_DURATION);
+        const pulse = 0.65 + 0.35 * Math.pow(Math.max(0, Math.sin(elapsed * 7)), 4);
+        genjutsuVignette.style.opacity = String(charge * (0.25 + 0.22 * pulse));
+        genjutsuTarget.copy(state.itachi.group.position);
+        genjutsuTarget.y += state.itachi.sourceHeight * state.itachi.scale * 0.75;
+        genjutsuTarget.project(camera);
+        const startX = (genjutsuTarget.x * 0.5 + 0.5) * innerWidth;
+        const startY = (-genjutsuTarget.y * 0.5 + 0.5) * innerHeight;
+        genjutsuEye.style.left = `${THREE.MathUtils.lerp(startX, innerWidth / 2, launch)}px`;
+        genjutsuEye.style.top = `${THREE.MathUtils.lerp(startY, innerHeight / 2, launch)}px`;
+        genjutsuEye.style.width = `${THREE.MathUtils.lerp(Math.min(innerWidth, innerHeight) * 0.18,
+          Math.hypot(innerWidth, innerHeight) * 1.1, launch)}px`;
+        genjutsuEye.style.transform = 'translate(-50%, -50%)';
+        genjutsuEye.style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0.8, 0.98) * (1 - fade));
+        genjutsuEye.style.filter = `drop-shadow(0 0 ${18 + charge * 20}px rgba(135, 0, 12, 0.65))`;
+        state.black = fade;
+        genjutsuBlack.style.background = `rgb(${Math.round(55 * (1 - fade))}, 0, 0)`;
+        if (elapsed >= MANDALA_ATTACK_DURATION) {
+          stopMandalaHeartbeat(state);
+          state.mandala.group.visible = false;
+          genjutsuBlack.style.background = '#000';
           if (music.isPlaying) music.pause();
           state.world = createTsukuyomiWorld();
           player.feet.set(0, 0, 0);
@@ -5496,8 +5754,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           positions.array[offset + 2] = state.world.seeds[offset + 2] + Math.cos(t * 0.2 + i) * 0.8;
         }
         positions.needsUpdate = true;
-        updateGenjutsuCrows(state.world.crows, t, genjutsuTarget.set(0, 0, -70), false);
-        updateGenjutsuCrows(state.world.crowGlow, t, genjutsuTarget, false, true);
         state.world.moonAura.forEach((sprite, i) => {
           const angle = i * Math.PI * 2 / state.world.moonAura.length + t * 0.035;
           const radius = TSUKUYOMI_MOON_SIZE * (0.52 + 0.035 * Math.sin(t * 0.4 + i));
@@ -5530,7 +5786,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updatePainStorm(performance.now(), delta);
       updateBirds(delta, performance.now() * 0.001);
       updateModels(delta);
-      updateItachiCrows(time * 0.001, delta);
+      updateItachiMandala(time * 0.001, delta);
       updatePainButton(performance.now(), delta);
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
         isNearPainButton() || !isLookingAtItachi();
