@@ -47,11 +47,19 @@
       z-index: 3; color: white; background: #210c0ccc; padding: 6px 12px;
       font: 14px system-ui, sans-serif; pointer-events: none; }
     #itachi-message[hidden] { display: none; }
-    #genjutsu-vignette, #genjutsu-black { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
-    #genjutsu-vignette { z-index: 12; background: radial-gradient(ellipse, transparent 30%, #5b0000df); }
+    #genjutsu-vignette, #genjutsu-black, #genjutsu-smoke { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+    #genjutsu-vignette { z-index: 12; background: radial-gradient(ellipse, transparent 22%, #450008 100%); }
     #genjutsu-black { z-index: 14; background: #000; }
-    #genjutsu-eye { position: fixed; left: 50%; top: 50%; width: min(28vw, 28vh);
-      z-index: 13; opacity: 0; pointer-events: none; transform: translate(-50%, -50%); }
+    #genjutsu-eye { position: fixed; left: 50%; top: 50%; width: 60vh;
+      z-index: 13; opacity: 0; pointer-events: none; transform: translate(-50%, -50%); transition: opacity .06s linear; }
+    #genjutsu-smoke { z-index: 13; overflow: hidden; }
+    #genjutsu-smoke span { position: absolute; inset: -35%; border-radius: 50%;
+      background: radial-gradient(ellipse at 30% 40%, transparent 28%, #59000b66 43%, transparent 52%),
+        radial-gradient(ellipse at 72% 64%, transparent 32%, #840c1a55 43%, transparent 54%);
+      animation: genjutsu-smoke 9s linear infinite; animation-play-state: paused; }
+    #genjutsu-smoke.active span { animation-play-state: running; }
+    #genjutsu-smoke span + span { animation-duration: 13s; animation-direction: reverse; }
+    @keyframes genjutsu-smoke { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -66,6 +74,7 @@
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
   <div id="genjutsu-vignette"></div>
   <canvas id="genjutsu-eye" width="512" height="512" aria-hidden="true"></canvas>
+  <div id="genjutsu-smoke" aria-hidden="true"><span></span><span></span></div>
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
@@ -201,11 +210,20 @@
     const MANDALA_EMBER_COUNT = 64;
     const MANDALA_GLOW_STRENGTH = 0.7;
     const MANDALA_NEAR_DISTANCE = 15;
-    const MANDALA_ATTACK_DURATION = 2.4;
     const ITACHI_AURA_COLOR = 0x7d0c19;
     const ITACHI_TRIGGER_DISTANCE = 4;
+    const EYE_START_SIZE = 0.6;
+    const EYE_ZOOM_AMOUNT = 1.15;
+    const EYE_SPIN_START = 0.18;
+    const EYE_SPIN_END = 1.4;
+    const EYE_SMOKE_AMOUNT = 0.65;
+    const EYE_VIGNETTE_STRENGTH = 0.9;
+    const EYE_PULSE_SPEED = 1;
+    const EYE_SHAKE_STRENGTH = 3;
+    const EYE_MAX_DURATION = 5;
+    const EYE_VOLUME = 0.8;
     const GENJUTSU_FADE_DURATION = 1.2;
-    const GENJUTSU_MUSIC_FADE = 2;
+    const GENJUTSU_MUSIC_FADE = 0.35;
     const TSUKUYOMI_PATH_LENGTH = 120;
     const TSUKUYOMI_PATH_WIDTH = 12;
     const TSUKUYOMI_FOG_COLOR = 0x30090d;
@@ -1665,6 +1683,7 @@
       if (event.code === 'F4' && !event.repeat) {
         event.preventDefault();
         painAudioMuted = !painAudioMuted;
+        eyeAudio.muted = painAudioMuted;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
@@ -1679,7 +1698,7 @@
       }
       if (genjutsu) {
         if (event.code === 'Backspace' && !event.repeat) beginGenjutsuReturn();
-        if (genjutsu.phase === 'world' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
+        if (genjutsu?.phase === 'world' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
           keys.add(event.code);
         }
         event.preventDefault();
@@ -1694,7 +1713,11 @@
       }
       if (event.code === 'Enter' && !event.repeat && controls.isLocked && modelPanel.hidden && isLookingAtItachi()) {
         event.preventDefault();
-        startGenjutsu();
+        if (startGenjutsu()) {
+          eyeAudio.currentTime = 0;
+          eyeAudio.muted = painAudioMuted;
+          eyeAudio.play().catch((error) => console.warn('[Itachi eye] Sound unavailable:', error.message));
+        }
         return;
       }
       if (event.code === 'KeyX' && !event.repeat) {
@@ -4781,9 +4804,78 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     const genjutsuVignette = document.querySelector('#genjutsu-vignette');
     const genjutsuEye = document.querySelector('#genjutsu-eye');
     const genjutsuBlack = document.querySelector('#genjutsu-black');
+    const genjutsuSmoke = document.querySelector('#genjutsu-smoke');
+    document.querySelector('#credits').append(document.createElement('br'), 'Eye sound effect: [SOURCE]');
     const genjutsuLook = new THREE.Vector3();
     const genjutsuTarget = new THREE.Vector3();
     const genjutsuDummy = new THREE.Object3D();
+    const eyeAudio = new Audio('./collen-eyes-efect.mp3');
+    eyeAudio.preload = 'auto';
+    eyeAudio.volume = EYE_VOLUME;
+    eyeAudio.addEventListener('loadedmetadata', () => {
+      console.info(`[Itachi eye] Audio: collen-eyes-efect.mp3, duration: ${eyeAudio.duration.toFixed(2)}s`);
+    });
+    eyeAudio.addEventListener('error', () => console.warn('[Itachi eye] Could not load collen-eyes-efect.mp3; continuing without sound.'));
+    eyeAudio.load();
+
+    function prepareGenjutsuEye() {
+      const context = genjutsuEye.getContext('2d');
+      const center = 256;
+      const radius = 240;
+      context.clearRect(0, 0, 512, 512);
+      context.save();
+      context.translate(center, center);
+      context.beginPath();
+      context.arc(0, 0, radius, 0, Math.PI * 2);
+      context.clip();
+      const iris = context.createRadialGradient(-30, -35, 10, 0, 0, radius);
+      iris.addColorStop(0, '#d72731');
+      iris.addColorStop(0.55, '#a70918');
+      iris.addColorStop(0.88, '#50040c');
+      iris.addColorStop(1, '#120104');
+      context.fillStyle = iris;
+      context.fillRect(-radius, -radius, radius * 2, radius * 2);
+      for (let fiber = 0; fiber < 360; fiber++) {
+        const angle = fiber * Math.PI * 2 / 360;
+        const inner = 35 + fiber % 25;
+        const outer = 185 + fiber % 40;
+        context.strokeStyle = fiber % 3 ? 'rgba(24,0,3,0.17)' : 'rgba(255,91,76,0.12)';
+        context.lineWidth = fiber % 7 === 0 ? 2 : 1;
+        context.beginPath();
+        context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+        context.lineTo(Math.cos(angle + 0.025) * outer, Math.sin(angle + 0.025) * outer);
+        context.stroke();
+      }
+      context.fillStyle = '#080002';
+      const blade = new Path2D('M -18 -27 C -81 -67 -94 -137 -58 -184 C -63 -123 -18 -99 45 -94 C 72 -92 83 -67 72 -43 C 52 -52 22 -49 11 -25 Z');
+      for (let mark = 0; mark < 3; mark++) {
+        context.save();
+        context.rotate(mark * Math.PI * 2 / 3);
+        context.fill(blade);
+        context.restore();
+      }
+      context.beginPath();
+      context.arc(0, 0, 35, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#a80b19';
+      context.beginPath();
+      context.arc(0, 0, 10, 0, Math.PI * 2);
+      context.fill();
+      const gloss = context.createRadialGradient(-80, -110, 0, -80, -110, 105);
+      gloss.addColorStop(0, 'rgba(255,230,220,0.32)');
+      gloss.addColorStop(1, 'rgba(255,180,170,0)');
+      context.fillStyle = gloss;
+      context.beginPath();
+      context.ellipse(-80, -110, 95, 48, -0.4, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+      context.strokeStyle = '#080002';
+      context.lineWidth = 16;
+      context.beginPath();
+      context.arc(center, center, radius - 8, 0, Math.PI * 2);
+      context.stroke();
+    }
+    prepareGenjutsuEye();
 
     function isLookingAtItachi() {
       const itachi = characters.find((character) => character.itachi && character.group);
@@ -4932,7 +5024,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function setupItachiMandala(character) {
       const atlas = makeSharinganAtlas();
-      genjutsuEye.getContext('2d').drawImage(atlas.texture.image, 1024, 0, 512, 512, 0, 0, 512, 512);
       const group = new THREE.Group();
       group.name = 'Itachi Sharingan mandala';
       character.group.add(group);
@@ -5595,22 +5686,29 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function startGenjutsu() {
-      if (painArcActive) return;
+      if (painArcActive) return false;
       const itachi = characters.find((character) => character.itachi && character.group);
       if (!itachi?.mandala) {
         updateModelSelection('Itachi’s mandala is still loading; try again.');
-        return;
+        return false;
       }
       genjutsu = {
         phase: 'entrance', started: performance.now(), itachi, mandala: itachi.mandala,
-        heartbeat: startMandalaHeartbeat(),
         feet: player.feet.clone(), velocity: player.velocity.clone(),
         grounded: player.grounded, rotation: camera.rotation.clone(), skyMode,
         musicVolume: villageRestoringVolume ?? music.getVolume(),
         musicWasPlaying: music.isPlaying || villageRestoringVolume !== null,
-        black: 0, world: null, hudVisibility: document.querySelector('#model-hud').style.visibility
+        black: 0, world: null, fpsTotal: 0, fpsSamples: 0,
+        hudVisibility: document.querySelector('#model-hud').style.visibility
       };
       genjutsuBlack.style.background = '#000';
+      genjutsuBlack.style.opacity = '0';
+      genjutsuEye.style.width = `${innerHeight * EYE_START_SIZE}px`;
+      genjutsuEye.style.transform = 'translate(-50%, -50%)';
+      genjutsuEye.style.opacity = '1';
+      genjutsuVignette.style.opacity = String(EYE_VIGNETTE_STRENGTH);
+      genjutsuSmoke.style.opacity = String(EYE_SMOKE_AMOUNT);
+      genjutsuSmoke.classList.add('active');
       document.querySelector('#model-hud').style.visibility = 'hidden';
       clearTimeout(villagePauseTimer);
       villageRestoringVolume = null;
@@ -5620,10 +5718,20 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       targetVelocity.set(0, 0);
       itachiMessage.hidden = true;
       painMessage.hidden = true;
+      return true;
     }
 
     function beginGenjutsuReturn() {
       if (!genjutsu || genjutsu.phase === 'return-out' || genjutsu.phase === 'return-in') return;
+      if (genjutsu.phase === 'entrance') {
+        const state = genjutsu;
+        restoreVillageFromGenjutsu(state);
+        genjutsuBlack.style.opacity = '0';
+        genjutsu = null;
+        keys.clear();
+        console.info(`[Itachi eye] Aborted; average FPS: ${state.fpsSamples ? (state.fpsTotal / state.fpsSamples).toFixed(1) : 'not sampled'}.`);
+        return;
+      }
       stopMandalaHeartbeat(genjutsu);
       genjutsu.phase = 'return-out';
       genjutsu.started = performance.now();
@@ -5635,6 +5743,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function restoreVillageFromGenjutsu(state) {
       stopMandalaHeartbeat(state);
+      eyeAudio.pause();
+      eyeAudio.currentTime = 0;
       state.mandala.group.visible = true;
       state.mandala.epoch = performance.now() * 0.001;
       for (const ring of state.mandala.rings) ring.dial.rotation.z = 0;
@@ -5651,6 +5761,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       genjutsuVignette.style.opacity = '0';
       genjutsuEye.style.opacity = '0';
+      genjutsuSmoke.style.opacity = '0';
+      genjutsuSmoke.classList.remove('active');
+      genjutsuEye.style.transform = 'translate(-50%, -50%)';
       genjutsuBlack.style.background = '#000';
       document.querySelector('#model-hud').style.visibility = state.hudVisibility;
       if (!music.isPlaying && musicReady && (state.musicWasPlaying || musicRequested)) music.play();
@@ -5685,26 +5798,28 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const state = genjutsu;
       const elapsed = (time - state.started) / 1000;
       if (state.phase === 'entrance') {
-        const charge = THREE.MathUtils.smoothstep(elapsed, 0, 0.8);
-        const launch = THREE.MathUtils.smoothstep(elapsed, 0.8, 1.6);
-        const fade = THREE.MathUtils.smoothstep(elapsed, 1.6, MANDALA_ATTACK_DURATION);
-        const pulse = 0.65 + 0.35 * Math.pow(Math.max(0, Math.sin(elapsed * 7)), 4);
-        genjutsuVignette.style.opacity = String(charge * (0.25 + 0.22 * pulse));
-        genjutsuTarget.copy(state.itachi.group.position);
-        genjutsuTarget.y += state.itachi.sourceHeight * state.itachi.scale * 0.75;
-        genjutsuTarget.project(camera);
-        const startX = (genjutsuTarget.x * 0.5 + 0.5) * innerWidth;
-        const startY = (-genjutsuTarget.y * 0.5 + 0.5) * innerHeight;
-        genjutsuEye.style.left = `${THREE.MathUtils.lerp(startX, innerWidth / 2, launch)}px`;
-        genjutsuEye.style.top = `${THREE.MathUtils.lerp(startY, innerHeight / 2, launch)}px`;
-        genjutsuEye.style.width = `${THREE.MathUtils.lerp(Math.min(innerWidth, innerHeight) * 0.18,
-          Math.hypot(innerWidth, innerHeight) * 1.1, launch)}px`;
-        genjutsuEye.style.transform = 'translate(-50%, -50%)';
-        genjutsuEye.style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0.8, 0.98) * (1 - fade));
-        genjutsuEye.style.filter = `drop-shadow(0 0 ${18 + charge * 20}px rgba(135, 0, 12, 0.65))`;
+        const duration = Number.isFinite(eyeAudio.duration) && eyeAudio.duration > 0 ?
+          Math.min(eyeAudio.duration, EYE_MAX_DURATION) : EYE_MAX_DURATION;
+        const progress = Math.min(elapsed / duration, 1);
+        const fade = THREE.MathUtils.smoothstep(elapsed, Math.max(0, duration - 0.4), duration);
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * Math.PI * 2 * EYE_PULSE_SPEED);
+        const angle = EYE_SPIN_START * elapsed + (EYE_SPIN_END - EYE_SPIN_START) * elapsed * progress / 2;
+        const size = THREE.MathUtils.lerp(innerHeight * EYE_START_SIZE,
+          Math.hypot(innerWidth, innerHeight) * EYE_ZOOM_AMOUNT, progress);
+        const shake = EYE_SHAKE_STRENGTH * progress;
+        genjutsuEye.style.width = `${size}px`;
+        genjutsuEye.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
+        genjutsuEye.style.filter = `drop-shadow(0 0 ${18 + pulse * 16}px rgba(150, 0, 16, 0.75))`;
+        camera.position.set(state.feet.x + Math.sin(elapsed * 17) * shake * 0.002,
+          state.feet.y + eyeHeight + Math.cos(elapsed * 13) * shake * 0.002, state.feet.z);
+        camera.rotation.z = state.rotation.z + Math.sin(elapsed * 11) * shake * 0.0005;
+        if (displayedFps > 0) { state.fpsTotal += displayedFps; state.fpsSamples++; }
         state.black = fade;
-        genjutsuBlack.style.background = `rgb(${Math.round(55 * (1 - fade))}, 0, 0)`;
-        if (elapsed >= MANDALA_ATTACK_DURATION) {
+        genjutsuBlack.style.background = `rgb(${Math.round(75 * (1 - fade))}, 0, 0)`;
+        if (elapsed >= duration) {
+          console.info(`[Itachi eye] Audio duration: ${Number.isFinite(eyeAudio.duration) ? eyeAudio.duration.toFixed(2) : 'unavailable'}s; effect: ${duration.toFixed(2)}s; average FPS: ${state.fpsSamples ? (state.fpsTotal / state.fpsSamples).toFixed(1) : 'not sampled'}.`);
+          eyeAudio.pause();
+          eyeAudio.currentTime = 0;
           stopMandalaHeartbeat(state);
           state.mandala.group.visible = false;
           genjutsuBlack.style.background = '#000';
@@ -5717,6 +5832,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           camera.position.set(0, eyeHeight, 0);
           genjutsuEye.style.opacity = '0';
           genjutsuVignette.style.opacity = '0';
+          genjutsuSmoke.style.opacity = '0';
+          genjutsuSmoke.classList.remove('active');
           state.phase = 'world-in';
           state.started = time;
         }
