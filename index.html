@@ -67,6 +67,28 @@
     #itachi-title { position: fixed; z-index: 13; left: 0; right: 0; bottom: 10%; text-align: center;
       color: #f3d9d8; font: 28px Georgia, serif; letter-spacing: .22em; text-shadow: 0 0 18px #9b1c28;
       opacity: 0; pointer-events: none; }
+    #story-title, #story-subtitle, #story-counter, #story-edge { position: fixed; z-index: 4; pointer-events: none; }
+    #story-title { top: 7%; left: 10%; right: 10%; text-align: center; opacity: 0; color: #f1d9d8;
+      text-shadow: 0 2px 12px #100002; font-family: Georgia, serif; }
+    #story-title-label { display: block; font: 11px/1.5 Georgia, serif; letter-spacing: .18em; }
+    #story-title-name { display: block; margin-top: 5px; font-size: 30px; line-height: 1.2; letter-spacing: .08em; }
+    #story-subtitle { left: 10%; right: 10%; bottom: 11%; text-align: center; opacity: 0;
+      color: #f1d8d6; text-shadow: 0 2px 8px #090002, 0 0 4px #090002; font: 18px/1.45 Georgia, serif; }
+    #story-counter { top: 12px; right: 12px; color: #eed6d3; background: #10080dbb; padding: 6px 9px;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    #story-edge { inset: 0; z-index: 3; opacity: 0; background: radial-gradient(ellipse, transparent 48%, #80602970 100%); }
+    #story-counter[hidden] { display: none; }
+    @media (max-width: 600px) {
+      #dark-world-help { font-size: 10px; line-height: 1.3; }
+      #story-subtitle { bottom: 90px; font-size: 16px; }
+    }
+    @media (max-width: 300px) {
+      #dark-world-help { font-size: 9px; }
+      #story-title-label { font-size: 9px; }
+      #story-title-name { font-size: 22px !important; }
+      #story-subtitle { bottom: 75px; font-size: 12px; line-height: 1.3; }
+      #story-counter { top: 4px; right: 4px; font-size: 9px; }
+    }
     @keyframes genjutsu-smoke { to { transform: rotate(360deg); } }
   </style>
 </head>
@@ -79,6 +101,9 @@
   </div>
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return</div>
+  <div id="story-title" aria-live="polite"><span id="story-title-label"></span><span id="story-title-name"></span></div>
+  <div id="story-subtitle" aria-live="polite"></div>
+  <div id="story-counter" hidden></div><div id="story-edge"></div>
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
   <div id="genjutsu-vignette"></div>
@@ -243,6 +268,61 @@
     const ROAD_START = Object.freeze({ x: 0, z: 0 });
     const LANDING_POINT = ROAD_START;
     const STORY_START_POINT = LANDING_POINT;
+    const STATION_RADIUS = 9;
+    const STORY_WALK_SPEED = 0.6;
+    const STORY_MOOD_BLEND_TIME = 3;
+    const STORY_MUSIC_BLEND_TIME = 2;
+    const STORY_AURA_GROWTH = 0.7;
+    const STORY_MOON_GROWTH = 0.15;
+    const STORY_CHAPTERS = [
+      { id: 'child-of-war', number: 1, title: 'The Child of War', position: 0.10, side: 'left', lineSeconds: 3.6, musicVolume: 1.0, intensity: 2,
+        mood: { sky: 0x321b20, fog: 0x302126, density: 0.005, moonGlow: 0.7 }, photos: [], lines: [
+          'I opened my eyes to a world already at war.',
+          'Before I was old enough to understand it, I had learned what war leaves behind.',
+          'They called me a genius. I only wanted the killing to stop.',
+          'I had one friend who understood me. Then I lost him.',
+          'Some losses teach you more than any teacher.' ] },
+      { id: 'impossible-choice', number: 2, title: 'The Impossible Choice', position: 0.24, side: 'right', lineSeconds: 3.8, musicVolume: 0.9, intensity: 2,
+        mood: { sky: 0x190407, fog: 0x22080b, density: 0.012, moonGlow: 0.55 }, photos: [], lines: [
+          'My clan was preparing to take the village by force.',
+          'The village feared my clan. Both sides were walking toward war.',
+          'I carried secrets for both sides and trusted no one.',
+          'I searched for another way. Every road ended in blood.',
+          'Someone had to choose, and it had to be me.' ] },
+      { id: 'the-night', number: 3, title: 'The Night', position: 0.38, side: 'left', lineSeconds: 4.5, musicVolume: 0.55, intensity: 3,
+        mood: { sky: 0x080204, fog: 0x100305, density: 0.008, moonGlow: 0.3 }, photos: [], lines: [
+          'That night, I walked home as a shadow.',
+          'The people I loved were waiting inside: my father, my mother, the girl I hoped to marry.',
+          'I ended their lives with my own hands, so that thousands more would not be lost.',
+          'I did not look away. I owed them that.',
+          'There was one person I could not bring myself to harm: my little brother.' ] },
+      { id: 'lonely-years', number: 4, title: 'The Lonely Years', position: 0.52, side: 'right', lineSeconds: 3.8, musicVolume: 0.8, intensity: 2,
+        mood: { sky: 0x14101f, fog: 0x191320, density: 0.006, moonGlow: 0.55 }, photos: [], lines: [
+          'I became the villain in every story told about me.',
+          'I wore the cloak of criminals and walked among them alone.',
+          'Every night, I watched my brother from far away.',
+          'My body grew weaker. I only needed enough time.' ] },
+      { id: 'the-hatred', number: 5, title: 'The Hatred', position: 0.66, side: 'left', lineSeconds: 3.8, musicVolume: 0.9, intensity: 2,
+        mood: { sky: 0x3c080e, fog: 0x30090d, density: 0.005, moonGlow: 0.85 }, photos: [], lines: [
+          'I gave my brother a reason to survive: me.',
+          'I let him hate me, so that he would grow strong enough to live.',
+          'Every cruel word I spoke was a wall built to protect him.',
+          'It cost me his love. I paid it, and I would pay it again.' ] },
+      { id: 'last-fight', number: 6, title: 'The Last Fight', position: 0.80, side: 'right', lineSeconds: 3.6, musicVolume: 1.0, intensity: 3,
+        mood: { sky: 0x520b16, fog: 0x400a10, density: 0.0045, moonGlow: 1.4 }, photos: [], lines: [
+          'He came for me, just as I knew he would.',
+          'I fought with everything I had left, because he needed to believe he had won.',
+          'Behind every strike, I was proud of how strong he had become.',
+          'When I fell, I was not afraid. I was finally at peace.' ] },
+      { id: 'the-truth', number: 7, title: 'The Truth', position: 1.0, side: 'center', lineSeconds: 4.2, musicVolume: 1.0, intensity: 3,
+        mood: { sky: 0x33231b, fog: 0x302018, density: 0.004, moonGlow: 0.9 }, photos: [], lines: [
+          'I never hated my brother. I loved him, always.',
+          'I did it for the village I loved, and for the brother I would not break.',
+          'Do not let hatred decide who you become.',
+          'Do not be a prisoner of what you were taught. Look deeper, and choose who you want to protect.',
+          'Peace is not kept by those who take. It is carried by those who sacrifice in silence.',
+          'Love is the only reason worth fighting for.' ] }
+    ];
     const THROW_START_DELAY = 0.6;
     const THROW_DURATION = 1.8;
     const THROW_EASE_STRENGTH = 3.5;
@@ -6168,6 +6248,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       effect.beam.position.copy(beamBottom).addScaledVector(beamVector, 0.5);
       effect.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), beamVector.clone().normalize());
       effect.beam.scale.y = beamVector.length();
+      if (worldState.story) repositionStory(worldState);
       try {
         localStorage.setItem(DARK_ITACHI_STORAGE_KEY, JSON.stringify({ ...darkItachiSettings, landing: LANDING_POINT }));
       } catch (error) {
@@ -6182,13 +6263,15 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const context = listener.context;
       const source = context.createBufferSource();
       const gain = context.createGain();
+      const storyGain = context.createGain();
       const mute = context.createGain();
       source.buffer = itachiThemeBuffer;
       source.loop = true;
       gain.gain.value = 0;
       mute.gain.value = painAudioMuted ? 0 : 1;
       source.connect(gain);
-      gain.connect(mute);
+      gain.connect(storyGain);
+      storyGain.connect(mute);
       mute.connect(context.destination);
       const curve = new Float32Array(101);
       for (let index = 0; index < curve.length; index++) {
@@ -6198,7 +6281,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const now = context.currentTime;
       gain.gain.setValueCurveAtTime(curve, now, THEME_FADE_IN);
       source.start(now, 0);
-      state.theme = { source, gain, mute, fading: false };
+      storyGain.gain.value = state.world?.story?.active?.chapter.musicVolume ?? 1;
+      state.theme = { source, gain, storyGain, mute, fading: false };
       if (state.revealAudio) state.revealAudio.master.gain.value = painAudioMuted ? 0 : 1 - THEME_AMBIENT_DUCK;
       console.info(`[Itachi theme] Started looping; fade-in ${THEME_FADE_IN}s.`);
     }
@@ -6224,6 +6308,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       try { theme.source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
       theme.source.disconnect();
       theme.gain.disconnect();
+      theme.storyGain.disconnect();
       theme.mute.disconnect();
       state.theme = null;
     }
@@ -6375,6 +6460,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function disposeDarkWorld(worldState) {
       worldState.disposed = true;
+      if (worldState.storyTextures) for (const texture of worldState.storyTextures) texture.dispose();
       const effect = worldState.reveal;
       if (effect) {
         disposeDarkItachiWarmup(effect);
@@ -6604,10 +6690,250 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         disposeItachiThrow(state, true);
         state.phase = 'world';
         state.started = time;
+        startStory(state);
         startItachiTheme(state);
         document.querySelector('#dark-world-help').hidden = false;
         keys.clear();
       }
+    }
+
+    function repositionStory(worldState) {
+      const story = worldState.story;
+      if (!story) return;
+      const endZ = worldState.reveal.center.z + PLATFORM_RADIUS;
+      const dummy = story.dummy;
+      const origin = new THREE.Vector3();
+      const ray = new THREE.Raycaster();
+      for (let index = 0; index < STORY_CHAPTERS.length; index++) {
+        const chapter = STORY_CHAPTERS[index];
+        const x = chapter.side === 'left' ? -7 : chapter.side === 'right' ? 7 : STORY_START_POINT.x;
+        const z = THREE.MathUtils.lerp(STORY_START_POINT.z, endZ, chapter.position);
+        origin.set(x, FALL_HEIGHT, z);
+        ray.set(origin, down);
+        const hit = ray.intersectObjects([worldState.path, worldState.floor])[0];
+        const ground = hit ? hit.point.y : worldState.landing.y;
+        const width = chapter.side === 'center' ? TSUKUYOMI_PATH_WIDTH / 2 : 2.3;
+        const height = chapter.side === 'center' ? 4.4 : 3.2;
+        const centerY = ground + height + 0.1;
+        const panelWidth = chapter.side === 'center' ? 2.4 : 2.8;
+        const panelHeight = chapter.side === 'center' ? 1.2 : 4.2;
+        const panelY = chapter.side === 'center' ? ground + 4.4 : centerY;
+        story.stations[index] = { chapter, x, z, ground, width, height, centerY, panelWidth, panelHeight, panelY };
+        dummy.position.set(x, centerY, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(width, height, 1);
+        dummy.updateMatrix();
+        if (chapter.side === 'center') {
+          story.finalArch.position.set(x, ground + 0.1, z);
+          story.finalArch.scale.set(width, height, 1);
+        } else story.frames.setMatrixAt(index, dummy.matrix);
+        dummy.position.set(x, panelY, z - 0.04);
+        dummy.scale.set(panelWidth, panelHeight, 1);
+        dummy.updateMatrix();
+        story.panels.setMatrixAt(index, dummy.matrix);
+        dummy.position.set(x, panelY, z + 0.01);
+        dummy.scale.set(chapter.side === 'center' ? 0.8 : 1.2, chapter.side === 'center' ? 0.8 : 1.2, 1);
+        dummy.updateMatrix();
+        story.numbers.setMatrixAt(index, dummy.matrix);
+        dummy.position.set(x, ground + 0.03, z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(chapter.side === 'center' ? 4 : 2.3, chapter.side === 'center' ? 4 : 2.3, 1);
+        dummy.updateMatrix();
+        story.groundRings.setMatrixAt(index, dummy.matrix);
+        for (const [sideIndex, side] of [-1, 1].entries()) {
+          dummy.position.set(x + side * width * 0.88, ground + height * 0.5, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, height, 1);
+          dummy.updateMatrix();
+          story.pillars.setMatrixAt(index * 2 + sideIndex, dummy.matrix);
+        }
+      }
+      for (const mesh of [story.frames, story.panels, story.numbers, story.groundRings, story.pillars]) mesh.instanceMatrix.needsUpdate = true;
+      story.roadGlow.position.set(STORY_START_POINT.x, worldState.landing.y + 0.025, (STORY_START_POINT.z + endZ) / 2);
+      story.roadGlow.scale.set(TSUKUYOMI_PATH_WIDTH, Math.abs(endZ - STORY_START_POINT.z), 1);
+      story.endZ = endZ;
+    }
+
+    function startStory(state) {
+      const worldState = state.world;
+      const group = new THREE.Group();
+      worldState.world.add(group);
+      const count = STORY_CHAPTERS.length;
+      const frameGeometry = new THREE.TorusGeometry(1, 0.012, 6, 64);
+      const archGeometry = new THREE.TorusGeometry(1, 0.012, 6, 64, Math.PI);
+      const lineMaterial = new THREE.MeshBasicMaterial({ color: 0x9f1828, transparent: true, opacity: 0.38, depthWrite: false });
+      const frames = new THREE.InstancedMesh(frameGeometry, lineMaterial, count - 1);
+      const finalArch = new THREE.Mesh(archGeometry, lineMaterial);
+      const groundRings = new THREE.InstancedMesh(frameGeometry, lineMaterial, count);
+      const pillars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 6), lineMaterial, count * 2);
+      const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        color: 0x160b12, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false }), count);
+      const canvas = document.createElement('canvas');
+      canvas.width = 7 * 128; canvas.height = 128;
+      const context = canvas.getContext('2d');
+      context.font = '58px Georgia';
+      context.fillStyle = 'rgba(230,85,91,0.5)';
+      context.textAlign = 'center'; context.textBaseline = 'middle';
+      STORY_CHAPTERS.forEach((chapter, index) => context.fillText(String(chapter.number), index * 128 + 64, 64));
+      const numberTexture = new THREE.CanvasTexture(canvas);
+      numberTexture.colorSpace = THREE.SRGBColorSpace;
+      const numberGeometry = new THREE.PlaneGeometry(1, 1);
+      numberGeometry.setAttribute('chapterIndex', new THREE.InstancedBufferAttribute(new Float32Array(STORY_CHAPTERS.map((chapter, index) => index)), 1));
+      const numbers = new THREE.InstancedMesh(numberGeometry, new THREE.ShaderMaterial({
+        uniforms: { atlas: { value: numberTexture } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: 'attribute float chapterIndex; varying vec2 chapterUv; void main() { chapterUv = vec2((uv.x + chapterIndex) / 7.0, uv.y); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D atlas; varying vec2 chapterUv; void main() { gl_FragColor = texture2D(atlas, chapterUv);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+      }), count);
+      const activeFrame = new THREE.Mesh(frameGeometry, new THREE.MeshBasicMaterial({ color: 0xe33240, transparent: true,
+        opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      const activePanel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x52111c,
+        transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      const activeGround = new THREE.Mesh(frameGeometry, new THREE.MeshBasicMaterial({ color: 0xc92232, transparent: true,
+        opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      const roadGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x8e111c,
+        transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      roadGlow.rotation.x = -Math.PI / 2;
+      const guides = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.035, 0.65), new THREE.MeshBasicMaterial({
+        map: worldState.reveal.featherTexture, color: 0xaa2630, transparent: true, opacity: 0.45,
+        alphaTest: 0.2, depthWrite: false, side: THREE.DoubleSide }), 48);
+      guides.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      guides.frustumCulled = false;
+      group.add(frames, finalArch, groundRings, pillars, panels, numbers, activeFrame, activePanel, activeGround, roadGlow, guides);
+      const story = { group, frames, finalArch, frameGeometry, archGeometry, groundRings, pillars, panels, numbers, numberTexture, activeFrame, activePanel, activeGround,
+        roadGlow, guides, dummy: new THREE.Object3D(), stations: [], active: null, activeAt: 0, activeStrength: 0,
+        seen: new Set(), lineIndex: -1, sky: worldState.world.background.clone(), fog: worldState.world.fog.color.clone(),
+        baseFog: worldState.world.fog.color.clone(),
+        density: worldState.world.fog.density, baseDensity: worldState.world.fog.density, moonGlow: 1, progress: 0, edgeStrength: 0,
+        moods: STORY_CHAPTERS.map((chapter) => ({ sky: new THREE.Color(chapter.mood.sky), fog: new THREE.Color(chapter.mood.fog) })) };
+      worldState.story = story;
+      worldState.storyTextures = [numberTexture];
+      repositionStory(worldState);
+      document.querySelector('#story-counter').hidden = false;
+      document.querySelector('#story-counter').textContent = `Memories 0 / ${count}`;
+      try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [] })); }
+      catch (error) { console.warn('[Story] Could not reset story progress:', error); }
+    }
+
+    function stopStory(state) {
+      if (!state.world?.story) return;
+      document.querySelector('#story-title').style.opacity = '0';
+      document.querySelector('#story-subtitle').style.opacity = '0';
+      document.querySelector('#story-counter').hidden = true;
+      document.querySelector('#story-edge').style.opacity = '0';
+    }
+
+    function updateStory(state, time, delta) {
+      const worldState = state.world;
+      const story = worldState.story;
+      if (!story) return;
+      let nearest = null;
+      let nearestDistance = STATION_RADIUS * STATION_RADIUS;
+      for (const station of story.stations) {
+        const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
+        if (distance < nearestDistance) { nearest = station; nearestDistance = distance; }
+      }
+      if (nearest !== story.active) {
+        story.active = nearest;
+        story.activeAt = time;
+        story.lineIndex = -1;
+        if (nearest) {
+          story.lastActive = nearest;
+          story.seen.add(nearest.chapter.id);
+          document.querySelector('#story-counter').textContent = `Memories ${story.seen.size} / ${STORY_CHAPTERS.length}`;
+          document.querySelector('#story-title-label').textContent = `CHAPTER ${nearest.chapter.number}`;
+          const title = document.querySelector('#story-title-name');
+          title.textContent = nearest.chapter.title;
+          title.style.fontSize = `${24 + nearest.chapter.intensity * 4}px`;
+          title.style.color = nearest.chapter.number === 3 ? '#a92c39' : '#f1d9d8';
+          try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [...story.seen] })); }
+          catch (error) { console.warn('[Story] Could not save story progress:', error); }
+          console.info(`[Story] Chapter ${nearest.chapter.number}: ${nearest.chapter.title}.`);
+        }
+        if (state.theme) {
+          const gain = state.theme.storyGain.gain;
+          const now = listener.context.currentTime;
+          gain.cancelScheduledValues(now);
+          gain.setTargetAtTime(nearest?.chapter.musicVolume ?? 1, now, STORY_MUSIC_BLEND_TIME / 3);
+        }
+      }
+      const active = story.active;
+      story.activeStrength += ((active ? 1 : 0) - story.activeStrength) * (1 - Math.exp(-delta * 3));
+      if (active) {
+        const chapter = active.chapter;
+        story.activeFrame.geometry = chapter.side === 'center' ? story.archGeometry : story.frameGeometry;
+        story.activeFrame.position.set(active.x, chapter.side === 'center' ? active.ground + 0.1 : active.centerY, active.z + 0.025);
+        story.activeFrame.scale.set(active.width, active.height, 1);
+        story.activeFrame.material.opacity = story.activeStrength * (0.25 + chapter.intensity * 0.14);
+        story.activePanel.position.set(active.x, active.panelY, active.z + 0.015);
+        story.activePanel.scale.set(active.panelWidth, active.panelHeight, 1);
+        story.activePanel.material.opacity = story.activeStrength * 0.18;
+        story.activeGround.position.set(active.x, active.ground + 0.04, active.z);
+        story.activeGround.rotation.x = -Math.PI / 2;
+        story.activeGround.scale.setScalar(chapter.side === 'center' ? 4 : 2.3);
+        story.activeGround.material.opacity = story.activeStrength * (0.25 + chapter.intensity * 0.1);
+        const elapsed = (time - story.activeAt) / 1000;
+        const titleTime = chapter.number === 3 ? 1.8 : 0.65;
+        document.querySelector('#story-title').style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0, titleTime));
+        const slot = chapter.lineSeconds + 0.35;
+        const lineIndex = Math.floor(elapsed / slot);
+        if (lineIndex !== story.lineIndex) {
+          story.lineIndex = lineIndex;
+          document.querySelector('#story-subtitle').textContent = chapter.lines[lineIndex] ?? '';
+        }
+        const lineTime = elapsed - lineIndex * slot;
+        const opacity = lineIndex < chapter.lines.length ? THREE.MathUtils.smoothstep(lineTime, 0, 0.35) *
+          (1 - THREE.MathUtils.smoothstep(lineTime, chapter.lineSeconds - 0.35, chapter.lineSeconds)) : 0;
+        document.querySelector('#story-subtitle').style.opacity = String(opacity);
+      } else {
+        const intensity = story.lastActive?.chapter.intensity ?? 1;
+        story.activeFrame.material.opacity = story.activeStrength * (0.25 + intensity * 0.14);
+        story.activePanel.material.opacity = story.activeStrength * 0.18;
+        story.activeGround.material.opacity = story.activeStrength * (0.25 + intensity * 0.1);
+        document.querySelector('#story-title').style.opacity = String(story.activeStrength);
+        document.querySelector('#story-subtitle').style.opacity = '0';
+      }
+      const chapterIndex = active ? active.chapter.number - 1 : -1;
+      const mood = active?.chapter.mood;
+      const blend = 1 - Math.exp(-delta * 3 / STORY_MOOD_BLEND_TIME);
+      story.sky.lerp(active ? story.moods[chapterIndex].sky : worldState.darkSkyColor, blend);
+      story.fog.lerp(active ? story.moods[chapterIndex].fog : story.baseFog, blend);
+      story.density = THREE.MathUtils.lerp(story.density, mood?.density ?? story.baseDensity, blend);
+      story.moonGlow = THREE.MathUtils.lerp(story.moonGlow, mood?.moonGlow ?? 1, blend);
+      worldState.world.background.copy(story.sky);
+      worldState.world.fog.color.copy(story.fog);
+      worldState.world.fog.density = story.density;
+      story.edgeStrength = THREE.MathUtils.lerp(story.edgeStrength, active?.chapter.number === 7 ? 0.65 : 0, blend);
+      document.querySelector('#story-edge').style.opacity = String(story.edgeStrength);
+      const targetProgress = THREE.MathUtils.clamp((STORY_START_POINT.z - player.feet.z) / Math.max(1, STORY_START_POINT.z - story.endZ), 0, 1);
+      story.progress += (targetProgress - story.progress) * (1 - Math.exp(-delta * 1.5));
+      const growth = 1 + story.progress * STORY_MOON_GROWTH;
+      for (const object of [worldState.moon, worldState.ring, worldState.halo, worldState.reveal.moonEye]) object.scale.setScalar(growth);
+      worldState.halo.material.opacity = 0.22 * story.moonGlow;
+      for (const sprite of worldState.moonAura) {
+        sprite.position.x = worldState.moon.position.x + (sprite.position.x - worldState.moon.position.x) * growth;
+        sprite.position.y = worldState.moon.position.y + (sprite.position.y - worldState.moon.position.y) * growth;
+        sprite.material.opacity *= story.moonGlow;
+      }
+      const itachi = worldState.reveal;
+      itachi.rim.intensity = 4 * (1 + story.progress * STORY_AURA_GROWTH);
+      for (const dial of itachi.dials) {
+        dial.mesh.rotation.z += dial.speed * delta * story.progress * STORY_AURA_GROWTH;
+        dial.mesh.material.opacity = Math.min(1, dial.mesh.material.opacity * (1 + story.progress * STORY_AURA_GROWTH * 0.3));
+      }
+      for (const mist of itachi.mist) mist.material.opacity *= 1 + story.progress * STORY_AURA_GROWTH;
+      story.roadGlow.material.opacity = story.progress * 0.06;
+      const dummy = story.dummy;
+      const distance = Math.max(1, STORY_START_POINT.z - story.endZ);
+      for (let index = 0; index < story.guides.count; index++) {
+        const fraction = (index / story.guides.count + time * 0.000012) % 1;
+        dummy.position.set(Math.sin(index * 2.4) * TSUKUYOMI_PATH_WIDTH * 0.42,
+          worldState.landing.y + 0.35 + (index % 5) * 0.22, STORY_START_POINT.z - fraction * distance);
+        dummy.rotation.set(0, 0, Math.sin(index * 1.3) * 0.3);
+        dummy.scale.setScalar(0.7 + story.progress * 0.3);
+        dummy.updateMatrix();
+        story.guides.setMatrixAt(index, dummy.matrix);
+      }
+      story.guides.instanceMatrix.needsUpdate = true;
     }
 
     function createTsukuyomiWorld(villageItachi) {
@@ -6679,7 +7005,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         new THREE.Vector3(0, -1, 0));
       const landingHit = landingRay.intersectObjects([path, floor])[0];
       const landing = new THREE.Vector3(LANDING_POINT.x, landingHit ? landingHit.point.y : 0, LANDING_POINT.z);
-      const worldState = { world, ash, seeds, moonAura, moon, landing, path, disposed: false,
+      const worldState = { world, ash, seeds, moonAura, moon, ring, halo, floor, landing, path, disposed: false,
         skyColor: new THREE.Color(0x410a10), darkSkyColor: new THREE.Color(0x210407) };
       createDarkItachi(worldState, villageItachi);
       return worldState;
@@ -6948,6 +7274,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function beginGenjutsuReturn() {
       if (!genjutsu || genjutsu.phase === 'return-out' || genjutsu.phase === 'return-in') return;
+      stopStory(genjutsu);
       genjutsu.themeReturnDuration = fadeOutItachiTheme(genjutsu) ? THEME_FADE_OUT : 0;
       if (genjutsu.phase === 'throw') camera.rotation.z = 0;
       disposeItachiThrow(genjutsu);
@@ -6971,6 +7298,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function restoreVillageFromGenjutsu(state) {
+      stopStory(state);
       stopItachiTheme(state);
       disposeItachiThrow(state);
       disposeFallEffects(state);
@@ -7014,7 +7342,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       moveForwardVector.y = 0;
       moveForwardVector.normalize();
       moveRightVector.crossVectors(moveForwardVector, camera.up).normalize();
-      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? runSpeed : walkSpeed;
+      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? walkSpeed : walkSpeed * STORY_WALK_SPEED;
       targetVelocity.set((moveForwardVector.x * forward + moveRightVector.x * strafe) * speed / magnitude,
         (moveForwardVector.z * forward + moveRightVector.z * strafe) * speed / magnitude);
       horizontalVelocity.lerp(targetVelocity, 1 - Math.exp(-(forward || strafe ? 18 : 16) * delta));
@@ -7217,6 +7545,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           sprite.scale.setScalar(8 + 2 * Math.sin(t * 0.35 + i));
           sprite.material.opacity = 0.09 + 0.025 * Math.sin(t * 0.8 + i);
         });
+        if (state.phase === 'world') updateStory(state, time, delta);
       }
       genjutsuBlack.style.opacity = String(state.black);
     }
