@@ -229,6 +229,16 @@
     const TSUKUYOMI_FOG_COLOR = 0x30090d;
     const TSUKUYOMI_FOG_DENSITY = 0.015;
     const TSUKUYOMI_MOON_SIZE = 60;
+    const FALL_HEIGHT = 140;
+    const FALL_DURATION = 5;
+    const LANDING_POINT = Object.freeze({ x: 0, z: 0 });
+    const FALL_MAX_SPEED = 2 * FALL_HEIGHT / FALL_DURATION;
+    const FALL_SPEED_LINE_COUNT = 100;
+    const FALL_CLOUD_LAYER_COUNT = 6;
+    const FALL_SHAKE_STRENGTH = 0.07;
+    const FALL_WIND_VOLUME = 0.16;
+    const FALL_LOOK_UP_DURATION = 3;
+    const FALL_LOOK_UP_ANGLE = Math.atan2(42 - 1.7, 160);
 
     // Scale uses each GLB's original units; placements can be edited in-game.
     const MODEL_PLACEMENTS = [
@@ -1676,6 +1686,10 @@
     });
 
     document.addEventListener('mousemove', (event) => {
+      if (genjutsu?.phase === 'fall' && controls.isLocked) {
+        genjutsu.lookOffset = THREE.MathUtils.clamp(genjutsu.lookOffset - event.movementY * 0.002 * controls.pointerSpeed,
+          0, THREE.MathUtils.degToRad(15));
+      }
       if (painArcActive || (genjutsu && genjutsu.phase !== 'world')) event.stopImmediatePropagation();
     }, true);
 
@@ -1684,6 +1698,7 @@
         event.preventDefault();
         painAudioMuted = !painAudioMuted;
         eyeAudio.muted = painAudioMuted;
+        if (genjutsu?.fallAudio) genjutsu.fallAudio.master.gain.value = painAudioMuted ? 0 : 1;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
@@ -5651,7 +5666,206 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         world.add(sprite);
         moonAura.push(sprite);
       }
-      return { world, ash, seeds, moonAura, moon };
+      world.updateMatrixWorld(true);
+      const landingRay = new THREE.Raycaster(new THREE.Vector3(LANDING_POINT.x, FALL_HEIGHT, LANDING_POINT.z),
+        new THREE.Vector3(0, -1, 0));
+      const landingHit = landingRay.intersectObjects([path, floor])[0];
+      const landing = new THREE.Vector3(LANDING_POINT.x, landingHit ? landingHit.point.y : 0, LANDING_POINT.z);
+      return { world, ash, seeds, moonAura, moon, landing };
+    }
+
+    function createFallEffects(state) {
+      const group = new THREE.Group();
+      state.world.world.add(group);
+      const clouds = [];
+      const cloudMaterials = [0x080204, 0x8c1220].map((color) => new THREE.SpriteMaterial({
+        map: itachiAuraTexture, color, transparent: true, opacity: 0.32, depthWrite: false, fog: false
+      }));
+      for (let layer = 0; layer < FALL_CLOUD_LAYER_COUNT; layer++) {
+        for (let index = 0; index < 12; index++) {
+          const angle = index * Math.PI * 2 / 12 + layer * 0.7;
+          const radius = 13 + (index % 3) * 13;
+          const sprite = new THREE.Sprite(cloudMaterials[(index + layer) % 2]);
+          sprite.position.set(state.world.landing.x + Math.cos(angle) * radius,
+            state.world.landing.y + (layer + 1) * FALL_HEIGHT / (FALL_CLOUD_LAYER_COUNT + 1),
+            state.world.landing.z + Math.sin(angle) * radius);
+          sprite.scale.set(35 + index % 4 * 5, 16 + index % 3 * 4, 1);
+          group.add(sprite);
+          clouds.push({ sprite, x: sprite.position.x, z: sprite.position.z, phase: angle });
+        }
+      }
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(65, 65), new THREE.MeshBasicMaterial({
+        map: itachiAuraTexture, color: 0x9a101b, transparent: true, opacity: 0.14,
+        depthWrite: false, side: THREE.DoubleSide, fog: false
+      }));
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.set(state.world.landing.x, state.world.landing.y + 0.035, state.world.landing.z);
+      group.add(glow);
+      const lines = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.012, 1), new THREE.MeshBasicMaterial({
+        color: 0x8e222e, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false
+      }), FALL_SPEED_LINE_COUNT);
+      lines.frustumCulled = false;
+      lines.renderOrder = 20;
+      lines.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(lines);
+      const ashGeometry = new THREE.BufferGeometry();
+      ashGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3));
+      const ash = new THREE.Points(ashGeometry, new THREE.PointsMaterial({
+        color: 0x981e29, size: 0.15, transparent: true, opacity: 0.5, depthWrite: false, fog: false
+      }));
+      ash.frustumCulled = false;
+      group.add(ash);
+      const shockwave = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), new THREE.MeshBasicMaterial({
+        color: 0xa62330, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false
+      }));
+      shockwave.rotation.x = -Math.PI / 2;
+      shockwave.position.copy(state.world.landing);
+      shockwave.position.y += 0.04;
+      group.add(shockwave);
+      const puffGeometry = new THREE.BufferGeometry();
+      puffGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(80 * 3), 3));
+      const puff = new THREE.Points(puffGeometry, new THREE.PointsMaterial({
+        map: itachiAuraTexture, color: 0x72131d, size: 0.16, transparent: true, opacity: 0, depthWrite: false, fog: false
+      }));
+      puff.frustumCulled = false;
+      group.add(puff);
+      state.fallEffects = { group, clouds, glow, lines, ash, shockwave, puff, dummy: new THREE.Object3D() };
+    }
+
+    function startFallAudio(state) {
+      const context = listener.context;
+      const master = context.createGain();
+      master.gain.value = painAudioMuted ? 0 : 1;
+      master.connect(context.destination);
+      const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let index = 0; index < samples.length; index++) samples[index] = Math.random() * 2 - 1;
+      const source = context.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 300;
+      const wind = context.createGain();
+      wind.gain.value = 0;
+      source.connect(filter);
+      filter.connect(wind);
+      wind.connect(master);
+      const heartbeat = context.createOscillator();
+      heartbeat.type = 'sine';
+      heartbeat.frequency.value = 48;
+      const heartbeatGain = context.createGain();
+      heartbeatGain.gain.value = 0;
+      heartbeat.connect(heartbeatGain);
+      heartbeatGain.connect(master);
+      source.start();
+      heartbeat.start();
+      state.fallAudio = { master, source, filter, wind, heartbeat, heartbeatGain, nextBeat: 0, thud: null, thudGain: null };
+    }
+
+    function stopFallAudio(state) {
+      const audio = state.fallAudio;
+      if (!audio) return;
+      for (const source of [audio.source, audio.heartbeat, audio.thud]) {
+        if (!source) continue;
+        try { source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+        source.disconnect();
+      }
+      for (const node of [audio.filter, audio.wind, audio.heartbeatGain, audio.thudGain, audio.master]) node?.disconnect();
+      state.fallAudio = null;
+    }
+
+    function disposeFallEffects(state) {
+      stopFallAudio(state);
+      if (state.fallEffects) {
+        disposeGenjutsuObject(state.fallEffects.group);
+        state.fallEffects = null;
+      }
+      genjutsuVignette.style.opacity = '0';
+    }
+
+    function updateFallEffects(state, elapsed, speed, landingElapsed = -1) {
+      const effect = state.fallEffects;
+      if (!effect) return;
+      const intensity = THREE.MathUtils.clamp(speed / FALL_MAX_SPEED, 0, 1);
+      const landing = state.world.landing;
+      for (const cloud of effect.clouds) {
+        cloud.sprite.position.x = cloud.x + Math.sin(elapsed * 0.13 + cloud.phase) * 2;
+        cloud.sprite.position.z = cloud.z + Math.cos(elapsed * 0.11 + cloud.phase) * 2;
+      }
+      effect.glow.material.opacity = 0.08 + 0.32 * (1 - THREE.MathUtils.clamp((player.feet.y - landing.y) / FALL_HEIGHT, 0, 1));
+      effect.lines.position.copy(camera.position);
+      effect.lines.quaternion.copy(camera.quaternion);
+      effect.lines.material.opacity = intensity * 0.45;
+      const dummy = effect.dummy;
+      for (let index = 0; index < FALL_SPEED_LINE_COUNT; index++) {
+        const x = ((index * 0.61803398875) % 1 - 0.5) * 3.8 * camera.aspect;
+        const y = ((index * 0.41421356237 + elapsed * (0.25 + intensity * 1.4)) % 3.4) - 1.7;
+        dummy.position.set(x, y, -2.2);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 0.15 + intensity * (0.35 + index % 5 * 0.07), 1);
+        dummy.updateMatrix();
+        effect.lines.setMatrixAt(index, dummy.matrix);
+      }
+      effect.lines.instanceMatrix.needsUpdate = true;
+      const ash = effect.ash.geometry.attributes.position;
+      for (let index = 0; index < ash.count; index++) {
+        const angle = index * 2.39996;
+        const radius = 3 + (index % 17) * 1.2;
+        ash.setXYZ(index, landing.x + Math.cos(angle) * radius,
+          player.feet.y - 12 + ((index * 1.37 + elapsed * (1 + intensity * 10)) % 30),
+          landing.z + Math.sin(angle) * radius);
+      }
+      ash.needsUpdate = true;
+      if (landingElapsed >= 0) {
+        const spread = THREE.MathUtils.clamp(landingElapsed / 1.3, 0, 1);
+        effect.shockwave.scale.setScalar(0.4 + spread * 9);
+        effect.shockwave.material.opacity = (1 - spread) * 0.55;
+        effect.puff.material.opacity = (1 - spread) * 0.65;
+        const puff = effect.puff.geometry.attributes.position;
+        for (let index = 0; index < puff.count; index++) {
+          const angle = index * 2.39996;
+          const radius = 0.25 + spread * (1 + index % 8 * 0.6);
+          puff.setXYZ(index, landing.x + Math.cos(angle) * radius,
+            landing.y + 0.04 + index % 4 * 0.025 + spread * (0.3 + index % 6 * 0.22), landing.z + Math.sin(angle) * radius);
+        }
+        puff.needsUpdate = true;
+      }
+      genjutsuVignette.style.opacity = String(0.2 + intensity * 0.42);
+      if (state.fallAudio && landingElapsed < 0) {
+        const audio = state.fallAudio;
+        const now = listener.context.currentTime;
+        audio.wind.gain.setTargetAtTime(FALL_WIND_VOLUME * (0.15 + intensity * 0.85), now, 0.08);
+        audio.filter.frequency.setTargetAtTime(300 + intensity * 1500, now, 0.08);
+        if (elapsed >= audio.nextBeat) {
+          audio.heartbeatGain.gain.cancelScheduledValues(now);
+          audio.heartbeatGain.gain.setValueAtTime(0.001, now);
+          audio.heartbeatGain.gain.linearRampToValueAtTime(0.035 + intensity * 0.04, now + 0.04);
+          audio.heartbeatGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          audio.nextBeat = elapsed + 1 / (0.8 + intensity * 0.9);
+        }
+      }
+    }
+
+    function landFall(state) {
+      const audio = state.fallAudio;
+      if (!audio) return;
+      const context = listener.context;
+      const now = context.currentTime;
+      audio.wind.gain.setTargetAtTime(0, now, 0.15);
+      audio.heartbeatGain.gain.cancelScheduledValues(now);
+      audio.heartbeatGain.gain.setTargetAtTime(0, now, 0.08);
+      audio.thud = context.createOscillator();
+      audio.thud.type = 'sine';
+      audio.thud.frequency.setValueAtTime(85, now);
+      audio.thud.frequency.exponentialRampToValueAtTime(35, now + 0.4);
+      audio.thudGain = context.createGain();
+      audio.thudGain.gain.setValueAtTime(0.16, now);
+      audio.thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      audio.thud.connect(audio.thudGain);
+      audio.thudGain.connect(audio.master);
+      audio.thud.start(now);
+      audio.thud.stop(now + 0.5);
     }
 
     function startMandalaHeartbeat() {
@@ -5732,6 +5946,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         console.info(`[Itachi eye] Aborted; average FPS: ${state.fpsSamples ? (state.fpsTotal / state.fpsSamples).toFixed(1) : 'not sampled'}.`);
         return;
       }
+      disposeFallEffects(genjutsu);
       stopMandalaHeartbeat(genjutsu);
       genjutsu.phase = 'return-out';
       genjutsu.started = performance.now();
@@ -5742,6 +5957,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function restoreVillageFromGenjutsu(state) {
+      disposeFallEffects(state);
       stopMandalaHeartbeat(state);
       eyeAudio.pause();
       eyeAudio.currentTime = 0;
@@ -5789,8 +6005,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           -TSUKUYOMI_PATH_WIDTH / 2 + playerRadius, TSUKUYOMI_PATH_WIDTH / 2 - playerRadius);
         player.feet.z = THREE.MathUtils.clamp(player.feet.z + horizontalVelocity.y * delta, -TSUKUYOMI_PATH_LENGTH, 0);
       }
-      player.feet.y = 0;
-      camera.position.set(player.feet.x, eyeHeight, player.feet.z);
+      player.feet.y = genjutsu.world.landing.y;
+      camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5) beginGenjutsuReturn();
     }
 
@@ -5825,23 +6041,90 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           genjutsuBlack.style.background = '#000';
           if (music.isPlaying) music.pause();
           state.world = createTsukuyomiWorld();
-          player.feet.set(0, 0, 0);
+          player.feet.copy(state.world.landing);
+          player.feet.y += FALL_HEIGHT;
           player.velocity.set(0, 0, 0);
-          player.grounded = true;
-          camera.rotation.set(0, 0, 0);
-          camera.position.set(0, eyeHeight, 0);
+          player.grounded = false;
+          camera.rotation.set(-Math.PI / 2, 0, 0);
+          camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
           genjutsuEye.style.opacity = '0';
           genjutsuVignette.style.opacity = '0';
           genjutsuSmoke.style.opacity = '0';
           genjutsuSmoke.classList.remove('active');
-          state.phase = 'world-in';
+          state.lookOffset = 0;
+          state.fallFpsTotal = 0;
+          state.fallFpsSamples = 0;
+          createFallEffects(state);
+          startFallAudio(state);
+          state.phase = 'fall';
           state.started = time;
         }
-      } else if (state.phase === 'world-in') {
+      } else if (state.phase === 'fall') {
         state.black = 1 - THREE.MathUtils.smoothstep(elapsed / GENJUTSU_FADE_DURATION, 0, 1);
-        if (elapsed >= GENJUTSU_FADE_DURATION) {
+        const accelerationTime = FALL_DURATION - 1.2;
+        const acceleration = Math.min(elapsed / accelerationTime, 1);
+        const braking = THREE.MathUtils.clamp((elapsed - accelerationTime) / 1.2, 0, 1);
+        const distance = elapsed < accelerationTime ?
+          FALL_MAX_SPEED * accelerationTime * (acceleration ** 3 - 0.5 * acceleration ** 4) :
+          FALL_MAX_SPEED * (accelerationTime * 0.5 + 1.2 * (braking - braking ** 3 + 0.5 * braking ** 4));
+        const speed = elapsed < accelerationTime ?
+          FALL_MAX_SPEED * THREE.MathUtils.smoothstep(acceleration, 0, 1) :
+          FALL_MAX_SPEED * (1 - THREE.MathUtils.smoothstep(braking, 0, 1));
+        player.feet.y = state.world.landing.y + Math.max(0, FALL_HEIGHT - distance);
+        const shake = FALL_SHAKE_STRENGTH * speed / FALL_MAX_SPEED;
+        camera.position.set(player.feet.x + Math.sin(elapsed * 19) * shake,
+          player.feet.y + eyeHeight + Math.cos(elapsed * 15) * shake * 0.35,
+          player.feet.z + Math.cos(elapsed * 17) * shake);
+        camera.rotation.set(-Math.PI / 2 + state.lookOffset, 0, 0);
+        updateFallEffects(state, elapsed, speed);
+        if (displayedFps > 0) { state.fallFpsTotal += displayedFps; state.fallFpsSamples++; }
+        if (elapsed >= FALL_DURATION) {
+          player.feet.copy(state.world.landing);
+          player.grounded = true;
+          state.landPitch = -Math.PI / 2 + state.lookOffset;
+          camera.rotation.set(state.landPitch, 0, 0);
+          camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
+          landFall(state);
+          state.phase = 'landing';
+          state.started = time;
+        }
+      } else if (state.phase === 'landing') {
+        const impact = Math.exp(-elapsed * 5);
+        camera.position.set(player.feet.x + Math.sin(elapsed * 22) * FALL_SHAKE_STRENGTH * impact,
+          player.feet.y + eyeHeight - 0.22 * impact, player.feet.z);
+        camera.rotation.set(state.landPitch, 0, 0);
+        updateFallEffects(state, FALL_DURATION + elapsed, 0, elapsed);
+        if (elapsed >= 1) {
+          state.phase = 'look-up';
+          state.started = time;
+        }
+      } else if (state.phase === 'look-up') {
+        const progress = THREE.MathUtils.smoothstep(elapsed / FALL_LOOK_UP_DURATION, 0, 1);
+        camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
+        camera.rotation.set(THREE.MathUtils.lerp(state.landPitch, FALL_LOOK_UP_ANGLE, progress), 0, 0);
+        updateFallEffects(state, FALL_DURATION + 1 + elapsed, 0, 1 + elapsed);
+        if (elapsed >= FALL_LOOK_UP_DURATION) {
+          state.phase = 'hold';
+          state.started = time;
+        }
+      } else if (state.phase === 'hold') {
+        camera.rotation.set(FALL_LOOK_UP_ANGLE, 0, 0);
+        updateFallEffects(state, FALL_DURATION + 4 + elapsed, 0, 4 + elapsed);
+        if (elapsed >= 1.5) {
+          state.phase = 'settle';
+          state.started = time;
+        }
+      } else if (state.phase === 'settle') {
+        camera.rotation.set(THREE.MathUtils.lerp(FALL_LOOK_UP_ANGLE, 0,
+          THREE.MathUtils.smoothstep(elapsed / 0.6, 0, 1)), 0, 0);
+        updateFallEffects(state, FALL_DURATION + 5.5 + elapsed, 0, 5.5 + elapsed);
+        if (elapsed >= 0.6) {
+          console.info(`[Tsukuyomi fall] Average FPS: ${state.fallFpsSamples ? (state.fallFpsTotal / state.fallFpsSamples).toFixed(1) : 'not sampled'}; landing height: ${state.world.landing.y.toFixed(3)}.`);
+          disposeFallEffects(state);
+          camera.rotation.set(0, 0, 0);
           state.phase = 'world';
           state.started = time;
+          keys.clear();
         }
       } else if (state.phase === 'world') {
         updateTsukuyomiPlayer(delta);
