@@ -274,6 +274,7 @@
     const STORY_MUSIC_BLEND_TIME = 2;
     const STORY_AURA_GROWTH = 0.7;
     const STORY_MOON_GROWTH = 0.15;
+    const FIGHT_SCENE_FILE = 'Moonlit Uchiha Clash_ Animated Battle Boards.gif';
     const STORY_CHAPTERS = [
       { id: 'child-of-war', number: 1, title: 'The Child of War', position: 0.10, side: 'left', lineSeconds: 3.6, musicVolume: 1.0, intensity: 2,
         mood: { sky: 0x321b20, fog: 0x302126, density: 0.005, moonGlow: 0.7 }, photos: [], lines: [
@@ -309,7 +310,7 @@
           'Every cruel word I spoke was a wall built to protect him.',
           'It cost me his love. I paid it, and I would pay it again.' ] },
       { id: 'last-fight', number: 6, title: 'The Last Fight', position: 0.80, side: 'right', lineSeconds: 3.6, musicVolume: 1.0, intensity: 3,
-        mood: { sky: 0x520b16, fog: 0x400a10, density: 0.0045, moonGlow: 1.4 }, photos: [], lines: [
+        mood: { sky: 0x520b16, fog: 0x400a10, density: 0.0045, moonGlow: 1.4 }, photos: [FIGHT_SCENE_FILE], lines: [
           'He came for me, just as I knew he would.',
           'I fought with everything I had left, because he needed to believe he had won.',
           'Behind every strike, I was proud of how strong he had become.',
@@ -6732,7 +6733,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         dummy.updateMatrix();
         story.panels.setMatrixAt(index, dummy.matrix);
         dummy.position.set(x, panelY, z + 0.01);
-        dummy.scale.set(chapter.side === 'center' ? 0.8 : 1.2, chapter.side === 'center' ? 0.8 : 1.2, 1);
+        const numberSize = chapter.photos.includes(FIGHT_SCENE_FILE) && story.fight.ready ? 0 : chapter.side === 'center' ? 0.8 : 1.2;
+        dummy.scale.set(numberSize, numberSize, 1);
         dummy.updateMatrix();
         story.numbers.setMatrixAt(index, dummy.matrix);
         dummy.position.set(x, ground + 0.03, z);
@@ -6749,6 +6751,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
       }
       for (const mesh of [story.frames, story.panels, story.numbers, story.groundRings, story.pillars]) mesh.instanceMatrix.needsUpdate = true;
+      const fightStation = story.stations.find((station) => station.chapter.photos.includes(FIGHT_SCENE_FILE));
+      if (fightStation && story.fight) story.fight.group.position.set(fightStation.x, fightStation.panelY, fightStation.z + 0.05);
       story.roadGlow.position.set(STORY_START_POINT.x, worldState.landing.y + 0.025, (STORY_START_POINT.z + endZ) / 2);
       story.roadGlow.scale.set(TSUKUYOMI_PATH_WIDTH, Math.abs(endZ - STORY_START_POINT.z), 1);
       story.endZ = endZ;
@@ -6798,24 +6802,107 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         alphaTest: 0.2, depthWrite: false, side: THREE.DoubleSide }), 48);
       guides.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       guides.frustumCulled = false;
+      const fightCanvas = document.createElement('canvas');
+      fightCanvas.width = 297; fightCanvas.height = 244;
+      const fightContext = fightCanvas.getContext('2d');
+      const fightTexture = new THREE.CanvasTexture(fightCanvas);
+      fightTexture.colorSpace = THREE.SRGBColorSpace;
+      const fightGroup = new THREE.Group();
+      const fightBacking = new THREE.Mesh(new THREE.PlaneGeometry(4.05, 3.45), new THREE.MeshBasicMaterial({
+        color: 0x13070c, side: THREE.DoubleSide }));
+      const fightImage = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8 * 244 / 297), new THREE.MeshBasicMaterial({
+        map: fightTexture, transparent: true, opacity: 0, side: THREE.DoubleSide, toneMapped: false, depthWrite: false }));
+      fightImage.position.z = 0.015;
+      fightImage.renderOrder = 2;
+      const fightBorder = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.02, 3.42)),
+        new THREE.LineBasicMaterial({ color: 0xc52c3b, transparent: true, opacity: 0.55, depthWrite: false }));
+      fightBorder.position.z = 0.025;
+      fightBorder.renderOrder = 3;
+      fightGroup.add(fightBacking, fightImage, fightBorder);
+      fightGroup.visible = false;
       group.add(frames, finalArch, groundRings, pillars, panels, numbers, activeFrame, activePanel, activeGround, roadGlow, guides);
+      group.add(fightGroup);
       const story = { group, frames, finalArch, frameGeometry, archGeometry, groundRings, pillars, panels, numbers, numberTexture, activeFrame, activePanel, activeGround,
-        roadGlow, guides, dummy: new THREE.Object3D(), stations: [], active: null, activeAt: 0, activeStrength: 0,
+        roadGlow, guides, fight: { group: fightGroup, image: fightImage, border: fightBorder, canvas: fightCanvas,
+          context: fightContext, texture: fightTexture, abort: new AbortController(), frames: null, ready: false,
+          index: -1, nextFrame: 0, previous: null, saved: null, patchCanvas: document.createElement('canvas') },
+        dummy: new THREE.Object3D(), stations: [], active: null, activeAt: 0, activeStrength: 0,
         seen: new Set(), lineIndex: -1, sky: worldState.world.background.clone(), fog: worldState.world.fog.color.clone(),
         baseFog: worldState.world.fog.color.clone(),
         density: worldState.world.fog.density, baseDensity: worldState.world.fog.density, moonGlow: 1, progress: 0, edgeStrength: 0,
         moods: STORY_CHAPTERS.map((chapter) => ({ sky: new THREE.Color(chapter.mood.sky), fog: new THREE.Color(chapter.mood.fog) })) };
       worldState.story = story;
-      worldState.storyTextures = [numberTexture];
+      worldState.storyTextures = [numberTexture, fightTexture];
       repositionStory(worldState);
+      loadFightScene(worldState);
       document.querySelector('#story-counter').hidden = false;
       document.querySelector('#story-counter').textContent = `Memories 0 / ${count}`;
       try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [] })); }
       catch (error) { console.warn('[Story] Could not reset story progress:', error); }
     }
 
+    async function loadFightScene(worldState) {
+      const story = worldState.story;
+      const fight = story.fight;
+      try {
+        const [decoder, response] = await Promise.all([
+          import('https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm'),
+          fetch(`./${encodeURIComponent(FIGHT_SCENE_FILE)}`, { signal: fight.abort.signal })
+        ]);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const gif = decoder.parseGIF(await response.arrayBuffer());
+        if (worldState.disposed || story.stopped) return;
+        const frames = decoder.decompressFrames(gif, true);
+        if (!frames.length) throw new Error('The GIF contains no animation frames.');
+        fight.canvas.width = gif.lsd.width;
+        fight.canvas.height = gif.lsd.height;
+        fight.frames = frames;
+        fight.ready = true;
+        fight.group.visible = true;
+        fight.nextFrame = 0;
+        repositionStory(worldState);
+        console.info(`[Itachi fight] Loaded ${frames.length} animated frames (${gif.lsd.width}x${gif.lsd.height}).`);
+      } catch (error) {
+        if (error.name !== 'AbortError' && !worldState.disposed && !story.stopped) {
+          console.warn('[Itachi fight] Could not load the animation:', error);
+        }
+      }
+    }
+
+    function updateFightScene(story, time) {
+      const fight = story.fight;
+      if (!fight.frames) return;
+      const station = story.stations.find((entry) => entry.chapter.photos.includes(FIGHT_SCENE_FILE));
+      if (!station) return;
+      const active = story.active?.chapter === station.chapter;
+      fight.image.material.opacity = active ? 1 : 0.65;
+      fight.border.material.opacity = active ? 0.95 : 0.55;
+      const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
+      if (fight.index >= 0 && (distance > 45 * 45 || time < fight.nextFrame)) return;
+      if (fight.previous?.disposalType === 2) {
+        const bounds = fight.previous.dims;
+        fight.context.clearRect(bounds.left, bounds.top, bounds.width, bounds.height);
+      } else if (fight.previous?.disposalType === 3 && fight.saved) {
+        fight.context.putImageData(fight.saved, 0, 0);
+      }
+      fight.index = (fight.index + 1) % fight.frames.length;
+      const frame = fight.frames[fight.index];
+      fight.saved = frame.disposalType === 3 ? fight.context.getImageData(0, 0, fight.canvas.width, fight.canvas.height) : null;
+      fight.patchCanvas.width = frame.dims.width;
+      fight.patchCanvas.height = frame.dims.height;
+      const patchContext = fight.patchCanvas.getContext('2d');
+      patchContext.putImageData(new ImageData(frame.patch, frame.dims.width, frame.dims.height), 0, 0);
+      fight.context.drawImage(fight.patchCanvas, frame.dims.left, frame.dims.top);
+      fight.texture.needsUpdate = true;
+      fight.previous = frame;
+      fight.nextFrame = time + Math.max(20, frame.delay || 100);
+    }
+
     function stopStory(state) {
       if (!state.world?.story) return;
+      state.world.story.stopped = true;
+      state.world.story.fight.abort.abort();
+      state.world.story.fight.frames = null;
       document.querySelector('#story-title').style.opacity = '0';
       document.querySelector('#story-subtitle').style.opacity = '0';
       document.querySelector('#story-counter').hidden = true;
@@ -6826,6 +6913,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const worldState = state.world;
       const story = worldState.story;
       if (!story) return;
+      updateFightScene(story, time);
       let nearest = null;
       let nearestDistance = STATION_RADIUS * STATION_RADIUS;
       for (const station of story.stations) {
