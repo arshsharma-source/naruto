@@ -136,6 +136,7 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
+    import { createSkyEffects } from './sky-effects.js';
 
     // Sun settings: adjust these to change the sun and its lighting.
     const SUN_DIRECTION = new THREE.Vector3(-38, 110, -180).normalize(); // late-morning direction; other times keep its azimuth
@@ -281,16 +282,30 @@
     const MEDIA_START_DISTANCE = 30;
     const MEDIA_PRELOAD_DISTANCE = 50;
     const STORY_FOG_AMOUNT = 0.09;
-    const STORY_ROAD_PARTICLES = 120;
-    const STORY_EFFECT_PARTICLES = 48;
     const STORY_AMBIENT_VOLUME = 0.025;
     const STORY_FOOTSTEP_VOLUME = 0.018;
     const STORY_FOV_PUSH = 3;
+    const KUNAI_LENGTH = 1.4;
+    const SHURIKEN_DIAMETER = 0.9;
+    const FEATHER_LENGTH = 1.6;
+    const LANTERN_HEIGHT = 1.8;
+    const SKY_FALL_SPEED = 80;
+    const SKY_SPIN_SPEED = 20;
+    const SKY_WAVE_DURATION = 6;
+    const SKY_WEAPON_COUNT = 72;
+    const SKY_FEATHER_COUNT = 72;
+    const SKY_LANTERN_COUNT = 12;
+    const SKY_RAIN_COUNT = 600;
+    const SKY_RAIN_BOX = Object.freeze({ width: 60, height: 40, depth: 60 });
+    const SKY_GLOW_STRENGTH = 0.22;
     const STORY_EFFECT_SETTINGS = Object.freeze([
-      { color: 0xb4a9a0, duration: 7 }, { color: 0xb74e57, duration: 7 },
-      { color: 0x8d252c, duration: 7 }, { color: 0x729fc2, duration: 7 },
-      { color: 0xc92236, duration: 7 }, { color: 0xcf3a32, duration: 7 },
-      { color: 0xf3bd6c, duration: 7 }
+      { color: 0xb4a9a0, duration: 7, weapons: 48, feathers: 0, lanterns: 0 },
+      { color: 0xb74e57, duration: 7, weapons: 8, feathers: 0, lanterns: 0 },
+      { color: 0x8d252c, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT },
+      { color: 0x729fc2, duration: 7, weapons: 0, feathers: 18, lanterns: 0 },
+      { color: 0xc92236, duration: 7, weapons: 4, feathers: 18, lanterns: 0 },
+      { color: 0xcf3a32, duration: 7, weapons: SKY_WEAPON_COUNT, feathers: 0, lanterns: 0 },
+      { color: 0xf3bd6c, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT }
     ]);
     const GATE_OFFSET = 0.03;
     const GATE_WIDTH = 13.2;
@@ -1617,6 +1632,34 @@
 
     const keys = new Set();
     const loader = new GLTFLoader();
+    const SKY_MODEL_FILES = Object.freeze([
+      'minato_kunai.glb', 'shuriken.glb', 'shuriken_2_-_weapon.glb', '3_great_feathers_pack.glb',
+      'japanese_paper_lantern.glb', 'spherical_japanese_paper_lantern.glb'
+    ]);
+    const skyModelAssets = new Map();
+    const skyModelsReady = Promise.all(SKY_MODEL_FILES.map(async (file) => {
+      try {
+        const gltf = await loader.loadAsync(`./${encodeURIComponent(file)}`);
+        const bounds = new THREE.Box3().setFromObject(gltf.scene);
+        const size = bounds.getSize(new THREE.Vector3());
+        const names = [];
+        let triangles = 0;
+        gltf.scene.traverse((object) => {
+          if (!object.isMesh) return;
+          names.push(object.name || '(unnamed)');
+          triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
+        });
+        skyModelAssets.set(file, { gltf, bounds, size, triangles });
+        console.info(`[Sky model] ${file}: ${triangles} triangles; size ${size.toArray().map((value) => value.toFixed(3)).join(', ')}; meshes ${names.join(', ')}${triangles > 8000 ? '; heavy model' : ''}.`);
+        const info = gltf.parser.json.asset?.extras || {};
+        document.querySelector('#credits').append(document.createElement('br'),
+          `${info.title || file} by ${info.author || '[CREATOR]'}, ${info.license || '[LICENSE]'} (Sketchfab)`);
+      } catch (error) {
+        skyModelAssets.set(file, null);
+        console.warn(`[Sky model] ${file} unavailable; using fallback:`, error.message);
+        document.querySelector('#credits').append(document.createElement('br'), `${file} by [CREATOR AND LICENSE] (Sketchfab)`);
+      }
+    }));
     let edoItachiAsset = null;
     const edoLoadStarted = performance.now();
     const edoItachiReady = loader.loadAsync(`./${EDO_ITACHI_FILE}`).then((gltf) => {
@@ -4917,9 +4960,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       let failed = false;
       for (const character of characters) {
         try {
-          const gltf = character.proceduralButton
-            ? { scene: createPainButton(), animations: [] }
-            : await loader.loadAsync(`./${character.file}`);
+          if (character.kunai) await skyModelsReady;
+          const cachedKunai = character.kunai ? skyModelAssets.get(character.file)?.gltf : null;
+          const gltf = character.proceduralButton ? { scene: createPainButton(), animations: [] } : cachedKunai ?
+            { scene: cachedKunai.scene.clone(true), animations: cachedKunai.animations } : await loader.loadAsync(`./${character.file}`);
           const model = gltf.scene;
           const meshNames = [];
           const meshes = [];
@@ -6971,31 +7015,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             redAccent.position.set(0, GATE_HEIGHT - 0.26, 0.41); redAccent.scale.set(1.5, 0.06, 0.04);
             group.add(redAccent);
           }
-          let particles = null;
-          if (style.detail === 'broken' || style.detail === 'petals') {
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
-            let particleTexture = null;
-            if (style.detail === 'petals') {
-              const canvas = document.createElement('canvas');
-              canvas.width = canvas.height = 32;
-              const context = canvas.getContext('2d');
-              context.fillStyle = '#ffffff';
-              context.beginPath(); context.ellipse(16, 16, 7, 13, Math.PI / 4, 0, Math.PI * 2); context.fill();
-              particleTexture = new THREE.CanvasTexture(canvas);
-              textures.push(particleTexture);
-            }
-            particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: style.detail === 'petals' ? 0xf3b5c3 : 0xf47445,
-              map: particleTexture, size: style.detail === 'petals' ? 0.2 : 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
-            particles.frustumCulled = false; group.add(particles);
-          }
           const details = group.children.filter((child) => child !== pieces && child !== roof);
           details.forEach((detail) => { detail.visible = false; });
           group.traverse((object) => {
             if (object.material) for (const item of Array.isArray(object.material) ? object.material : [object.material]) item.fog = false;
           });
           gates.push({ group, material, emblemMaterial, glowMaterial, ringMaterial, details, baseColor: new THREE.Color(baseGlow),
-            style, chapterIndex, gateIndex, particles, near: false, brightness: 0, crossing: 0, previousSide: null });
+            style, chapterIndex, gateIndex, near: false, brightness: 0, crossing: 0, previousSide: null });
         }
       });
       story.gates = gates;
@@ -7048,19 +7074,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         const appear = THREE.MathUtils.clamp((time - story.gateAppearedAt) / (GATE_APPEAR_TIME * 1000), 0, 1);
         gate.ringMaterial.opacity = appear * (0.12 + 0.04 * Math.sin(time * 0.0012));
-        if (gate.particles) gate.particles.visible = story.mediaActive === story.stations[gate.chapterIndex];
-        if (gate.particles?.visible) {
-          const positions = gate.particles.geometry.attributes.position;
-          const seconds = time * 0.001;
-          const falling = gate.style.detail === 'petals';
-          for (let index = 0; index < positions.count; index++) {
-            const phase = index * 2.39996;
-            const height = (index * 0.73 + seconds * (falling ? -0.5 : 0.7)) % (GATE_HEIGHT + 1);
-            positions.setXYZ(index, Math.sin(phase + seconds * 0.35) * 2 + (index % 5 - 2) * 1.1,
-              (height + GATE_HEIGHT + 1) % (GATE_HEIGHT + 1), Math.cos(phase + seconds * 0.25) * 1.2);
-          }
-          positions.needsUpdate = true;
-        }
       }
     }
 
@@ -7105,6 +7118,27 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       audio.transients.add(transient);
       source.onended = () => { source.disconnect(); filter?.disconnect(); gain.disconnect(); audio.transients.delete(transient); };
       source.start(now); source.stop(now + duration + 0.02);
+    }
+
+    function storyImpactCue(story, x) {
+      const audio = story.audio;
+      if (!audio || audio.context.state !== 'running') return;
+      const now = audio.context.currentTime;
+      for (const kind of ['noise', 'ping']) {
+        const source = kind === 'noise' ? audio.context.createBufferSource() : audio.context.createOscillator();
+        if (kind === 'noise') { source.buffer = painNoise; source.playbackRate.value = 0.8 + Math.random() * 0.4; }
+        else { source.type = 'sine'; source.frequency.value = 420 + Math.random() * 380; }
+        const gain = audio.context.createGain();
+        gain.gain.setValueAtTime(kind === 'noise' ? 0.009 : 0.005, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+        const pan = audio.context.createStereoPanner();
+        pan.pan.value = THREE.MathUtils.clamp((x - player.feet.x) / 18, -1, 1);
+        source.connect(gain); gain.connect(pan); pan.connect(audio.master);
+        const transient = { source, gain, filter: pan };
+        audio.transients.add(transient);
+        source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); audio.transients.delete(transient); };
+        source.start(now); source.stop(now + 0.18);
+      }
     }
 
     function updateStoryAudio(story, time) {
@@ -7198,15 +7232,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         layer.rotation.x = -Math.PI / 2;
         fog.push(layer); group.add(layer);
       }
-      const particles = [];
-      for (const [color, size, texture] of [[0xb53c32, 0.18, itachiAuraTexture], [0x1c151a, 0.32, worldState.reveal.featherTexture]]) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_ROAD_PARTICLES * 3), 3));
-        geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
-        const points = new THREE.Points(geometry, new THREE.PointsMaterial({ color, size, map: texture,
-          transparent: true, opacity: 0.4, depthWrite: false }));
-        points.frustumCulled = false; particles.push(points); group.add(points);
-      }
       const rays = [];
       const rayGeometry = new THREE.PlaneGeometry(9, 40);
       const rayMaterial = new THREE.MeshBasicMaterial({ map: itachiAuraTexture, color: 0xa43c39, transparent: true,
@@ -7222,113 +7247,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
         sigils.push(sigil); group.add(sigil);
       }
-      const chapterGroup = new THREE.Group();
       const gatePulse = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), new THREE.MeshBasicMaterial({
         color: 0xb83a36, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending }));
       gatePulse.rotation.x = -Math.PI / 2; group.add(gatePulse);
-      const effectGeometry = new THREE.BufferGeometry();
-      effectGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_EFFECT_PARTICLES * 3), 3));
-      effectGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
-      const effectParticles = new THREE.Points(effectGeometry, new THREE.PointsMaterial({ map: itachiAuraTexture,
-        color: 0xffffff, size: 0.22, transparent: true, opacity: 0.5, depthWrite: false }));
-      effectParticles.frustumCulled = false; chapterGroup.add(effectParticles);
-      let kunaiGeometry = null;
-      const kunaiModel = characters.find((character) => character.kunai)?.model;
-      if (kunaiModel) {
-        kunaiModel.updateWorldMatrix(true, true);
-        const inverse = new THREE.Matrix4().copy(kunaiModel.matrixWorld).invert();
-        const pieces = [];
-        kunaiModel.traverse((object) => {
-          if (!object.isMesh || !object.geometry?.attributes.position) return;
-          const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
-          for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name);
-          geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld));
-          pieces.push(geometry);
-        });
-        if (pieces.length) kunaiGeometry = mergeGeometries(pieces);
-        for (const geometry of pieces) geometry.dispose();
-        if (kunaiGeometry) {
-          kunaiGeometry.computeBoundingBox();
-          const center = kunaiGeometry.boundingBox.getCenter(new THREE.Vector3());
-          const size = kunaiGeometry.boundingBox.getSize(new THREE.Vector3());
-          kunaiGeometry.translate(-center.x, -center.y, -center.z);
-          kunaiGeometry.scale(0.65 / Math.max(size.x, size.y, size.z), 0.65 / Math.max(size.x, size.y, size.z), 0.65 / Math.max(size.x, size.y, size.z));
-        }
-      }
-      const weapons = new THREE.InstancedMesh(kunaiGeometry || new THREE.ConeGeometry(0.13, 0.65, 4),
-        new THREE.MeshBasicMaterial({ color: 0x645d60, transparent: true, depthWrite: false }), 16);
-      weapons.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(weapons);
-      const starShape = new THREE.Shape();
-      for (let index = 0; index < 8; index++) {
-        const angle = index * Math.PI / 4;
-        const radius = index % 2 ? 0.12 : 0.48;
-        if (index === 0) starShape.moveTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
-        else starShape.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
-      }
-      starShape.closePath();
-      const stars = new THREE.InstancedMesh(new THREE.ShapeGeometry(starShape),
-        new THREE.MeshBasicMaterial({ color: 0x51474a, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 16);
-      stars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(stars);
-      const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.7, 0.025),
-        new THREE.MeshBasicMaterial({ color: 0x87a9c5, transparent: true, opacity: 0.38, depthWrite: false }), 48);
-      rain.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(rain);
-      const crestGroup = new THREE.Group();
-      for (let index = 0; index < 2; index++) {
-        const material = new THREE.SpriteMaterial({ map: story.gates[2 + index].emblemMaterial.map,
-          color: index ? 0xcf5558 : 0x91c3b0, transparent: true, opacity: 0.55, depthWrite: false,
-          blending: THREE.AdditiveBlending });
-        const crest = new THREE.Sprite(material); crest.scale.setScalar(2.2); crestGroup.add(crest);
-      }
-      chapterGroup.add(crestGroup);
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: 0xb82b36,
-        transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending }));
-      halo.scale.setScalar(10); chapterGroup.add(halo);
-      const eye = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), new THREE.MeshBasicMaterial({
-        map: worldState.reveal.eyeTexture, color: 0xaa2630, transparent: true, opacity: 0.2,
-        depthWrite: false, side: THREE.DoubleSide }));
-      chapterGroup.add(eye);
-      const shield = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.015, 5, 48), new THREE.MeshBasicMaterial({
-        color: 0xe7a15c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending }));
-      chapterGroup.add(shield);
-      const silhouette = new THREE.Group();
-      const silhouetteMaterial = new THREE.MeshBasicMaterial({ color: 0x110b10, transparent: true, opacity: 0.25, depthWrite: false });
-      const silhouetteBody = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.7, 6), silhouetteMaterial);
-      silhouetteBody.position.y = 0.85;
-      const silhouetteHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), silhouetteMaterial);
-      silhouetteHead.position.y = 1.85;
-      silhouette.add(silhouetteBody, silhouetteHead); chapterGroup.add(silhouette);
-      const lanterns = [];
-      for (let index = 0; index < 4; index++) {
-        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.55, 0.35), new THREE.MeshBasicMaterial({
-          color: 0xe18b50, transparent: true, opacity: 0.55, depthWrite: false }));
-        lanterns.push(lantern); chapterGroup.add(lantern);
-      }
-      const ripples = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 24), new THREE.MeshBasicMaterial({
-        color: 0x789db4, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }), 8);
-      ripples.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(ripples);
-      const linesGeometry = new THREE.BufferGeometry();
-      linesGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
-      linesGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
-      const lines = new THREE.LineSegments(linesGeometry, new THREE.LineBasicMaterial({ color: 0xb52a35,
-        transparent: true, opacity: 0.3, depthWrite: false }));
-      lines.frustumCulled = false; chapterGroup.add(lines);
-      const petalsGeometry = new THREE.BufferGeometry();
-      petalsGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_EFFECT_PARTICLES * 3), 3));
-      petalsGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
-      const petals = new THREE.Points(petalsGeometry, new THREE.PointsMaterial({ color: 0xeeb0bd, size: 0.2,
-        map: worldState.reveal.featherTexture, transparent: true, opacity: 0.35, depthWrite: false }));
-      petals.frustumCulled = false; chapterGroup.add(petals);
-      const feathers = new THREE.Points(petalsGeometry, new THREE.PointsMaterial({ color: 0x171217, size: 0.25,
-        map: worldState.reveal.featherTexture, transparent: true, opacity: 0.35, depthWrite: false }));
-      feathers.frustumCulled = false; chapterGroup.add(feathers);
-      group.add(chapterGroup);
       story.group.add(group);
-      story.polish = { group, fog, particles, rays, sigils, chapterGroup, enabled: true,
-        effectParticles, weapons, stars, rain, crestGroup, halo, eye, shield, silhouette, silhouetteMaterial, lanterns, ripples, lines, petals, feathers,
-        gatePulse, pulseAt: -Infinity, pulseZ: 0, dummy: new THREE.Object3D(),
-        crestBlendColor: new THREE.Color(0xc2747c), featherDark: new THREE.Color(0x171217), featherGold: new THREE.Color(0xe5ac61),
+      story.polish = { group, fog, rays, sigils, enabled: true,
+        gatePulse, pulseAt: -Infinity, pulseZ: 0,
         lowTime: 0, recoveryTime: 0, quality: 1, baseFov: camera.fov, chapter: -1 };
     }
 
@@ -7347,6 +7272,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       uniforms.ripple.value = polish.enabled && elapsed < 2 ? 0.006 * (1 - elapsed / 2) : 0;
       uniforms.parallax.value.set(polish.enabled && story.active ?
         THREE.MathUtils.clamp((player.feet.x - story.active.x) * 0.002, -0.02, 0.02) : 0, 0);
+      polish.sky?.update(time, delta, story.active, polish.quality, polish.enabled);
       if (!polish.enabled) return;
       if (displayedFps > 0 && displayedFps < 50) { polish.lowTime += delta; polish.recoveryTime = 0; }
       else if (displayedFps >= 58) { polish.recoveryTime += delta; polish.lowTime = 0; }
@@ -7358,19 +7284,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       polish.fog.forEach((layer, index) => {
         layer.position.set((index % 2 ? 1 : -1) * 4 + Math.sin(seconds * 0.12 + index) * 1.5,
           0.06 + (index % 3) * 0.09, roadZ - (index - 2) * 9);
-      });
-      polish.particles.forEach((points, kind) => {
-        const positions = points.geometry.attributes.position;
-        const count = Math.floor(STORY_ROAD_PARTICLES * polish.quality);
-        points.geometry.setDrawRange(0, count);
-        for (let index = 0; index < count; index++) {
-          const phase = index * 2.39996;
-          const side = index % 2 ? 1 : -1;
-          const z = roadZ - ((index * 7.31 + seconds * (kind ? 0.28 : 0.55)) % 55) + 10;
-          const height = (index * 1.37 + seconds * (kind ? 0.13 : 0.36)) % 6;
-          positions.setXYZ(index, side * (6.4 + (index % 7) * 0.65) + Math.sin(phase + seconds * 0.3) * 0.4, height, z);
-        }
-        positions.needsUpdate = true;
       });
       polish.rays.forEach((ray, index) => {
         ray.position.set((index - 1) * 12, 16, roadZ - 55 - index * 12);
@@ -7389,12 +7302,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         polish.gatePulse.material.opacity = 0.25 * (1 - pulseTime / 1.5);
       }
       const station = story.active;
-      polish.chapterGroup.visible = !!station;
       if (!station) return;
       const chapter = station.chapter.number;
       const setting = STORY_EFFECT_SETTINGS[chapter - 1];
       const mirror = station.mirror || { x: station.x, z: station.z, ground: station.ground };
-      const mirrorSide = mirror.x < STORY_START_POINT.x ? -1 : 1;
       const media = story.media;
       if (media.stationIndex === chapter - 1) {
         const width = station.mirror ? station.mirror.width : station.width * 2;
@@ -7407,116 +7318,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         media.pool.material.color.setHex(setting.color);
         media.pool.visible = true;
       }
-      const strength = 1 - THREE.MathUtils.smoothstep(elapsed, setting.duration - 1, setting.duration + 1);
-      const effectTime = chapter === 6 ? Math.min(elapsed, 5) : elapsed;
-      polish.chapterGroup.position.set(mirror.x, mirror.ground, mirror.z);
-      polish.effectParticles.material.color.setHex(setting.color);
-      polish.effectParticles.material.opacity = 0.12 + strength * 0.38;
-      const positions = polish.effectParticles.geometry.attributes.position;
-      const count = Math.floor(STORY_EFFECT_PARTICLES * polish.quality);
-      polish.effectParticles.geometry.setDrawRange(0, count);
-      for (let index = 0; index < count; index++) {
-        const phase = index * 2.39996;
-        const motion = chapter === 3 ? 0.12 : 0.35;
-        const height = chapter === 3 || chapter === 7 ? 5 - ((index * 0.37 + effectTime * motion) % 5) :
-          (index * 0.37 + effectTime * motion) % 5;
-        const forward = 1.5 + ((index % 8) * 0.45 + effectTime * 0.22) % 4;
-        const toward = chapter === 7 ? Math.max(0, elapsed - setting.duration) * 0.08 : 0;
-        positions.setXYZ(index, mirrorSide * (2.8 + Math.abs(Math.sin(phase + effectTime * 0.2)) * (1.2 + (index % 4) * 0.4)) - toward,
-          height + 0.2, Math.max(1.5, forward - toward));
-      }
-      positions.needsUpdate = true;
-      polish.weapons.visible = chapter === 1;
-      polish.stars.visible = chapter === 1 || chapter === 6;
-      polish.weapons.material.opacity = 0.15 + strength * 0.85;
-      polish.stars.material.opacity = 0.15 + strength * 0.85;
-      polish.rain.visible = chapter === 4;
-      polish.rain.material.opacity = 0.12 + strength * 0.26;
-      polish.crestGroup.visible = chapter === 2;
-      polish.halo.visible = chapter === 3 || chapter === 7;
-      polish.eye.visible = chapter === 5;
-      polish.shield.visible = chapter === 6;
-      polish.silhouette.visible = chapter === 1 || chapter === 4;
-      polish.silhouette.position.set(chapter === 4 ? -mirror.x : 2, 0, chapter === 4 ? -18 : 4);
-      polish.silhouette.scale.setScalar(chapter === 4 ? 0.45 : 1);
-      polish.silhouetteMaterial.opacity = chapter === 1 ? 0.3 * (1 - THREE.MathUtils.smoothstep(elapsed, 4, 7)) : 0.13;
-      polish.lanterns.forEach((lantern, index) => {
-        lantern.visible = chapter === 3;
-        lantern.position.set(-mirror.x + (index % 2 ? 5 : -5), 1.1, 2 + index * 3);
-        lantern.material.opacity = 0.5 * (1 - THREE.MathUtils.smoothstep(elapsed, index * 1.4 + 0.5, index * 1.4 + 1.5));
-      });
-      polish.ripples.visible = chapter === 4;
-      polish.lines.visible = chapter === 2 || chapter === 5;
-      polish.petals.visible = chapter === 7;
-      polish.feathers.visible = chapter === 3 || chapter === 7;
-      polish.feathers.material.color.copy(polish.featherDark).lerp(polish.featherGold,
-        chapter === 7 ? THREE.MathUtils.smoothstep(elapsed, 2, 6) : 0);
-      polish.feathers.material.opacity = chapter === 7 ? 0.35 * (1 - THREE.MathUtils.smoothstep(elapsed, 5, 8)) : 0.3;
-      polish.petals.geometry.setDrawRange(0, Math.floor(count * 0.6));
-      const petals = polish.petals.geometry.attributes.position;
-      for (let index = 0; index < Math.floor(count * 0.6); index++) {
-        petals.setXYZ(index, mirrorSide * (2.8 + Math.abs(Math.sin(index * 2.4 + elapsed * 0.16)) * 2),
-          5 - ((index * 0.6 + elapsed * 0.22) % 5), 1.7 + (index % 7) * 0.6);
-      }
-      petals.needsUpdate = true;
-      const dummy = polish.dummy;
-      for (let index = 0; index < 16; index++) {
-        const phase = index * 2.39996;
-        const x = mirrorSide * (3 + Math.abs(Math.sin(phase)) * (1.5 + index % 3));
-        const depth = 1.5 + (index % 4) * 0.7;
-        dummy.position.set(x, Math.max(0.32, 7 - Math.max(0, elapsed - index * 0.15) * 1.6), depth);
-        dummy.rotation.set(0, phase, Math.PI); dummy.scale.setScalar(1);
-        dummy.updateMatrix(); polish.weapons.setMatrixAt(index, dummy.matrix);
-        const travel = chapter === 6 ? Math.min(Math.max(0, elapsed - index * 0.12), 4.5) : elapsed;
-        dummy.position.set(x, chapter === 6 ? 1 + (index % 5) * 0.7 : Math.max(0.12, 6 - elapsed * 1.2 - index * 0.1),
-          chapter === 6 ? Math.max(1.5, 10 - travel * 2) : depth);
-        dummy.rotation.set(0, 0, phase + travel * 2); dummy.scale.setScalar(0.75);
-        dummy.updateMatrix(); polish.stars.setMatrixAt(index, dummy.matrix);
-      }
-      polish.weapons.count = polish.stars.count = Math.floor(16 * polish.quality);
-      polish.weapons.instanceMatrix.needsUpdate = polish.stars.instanceMatrix.needsUpdate = true;
-      if (chapter === 4) {
-        for (let index = 0; index < 48; index++) {
-          dummy.position.set(mirrorSide * (2.8 + Math.abs(Math.sin(index * 2.4)) * 2), 0.3 + ((index * 0.7 - elapsed * 2 + 600) % 6), 1.5 + (index % 8) * 0.6);
-          dummy.rotation.set(0, 0, 0.04); dummy.scale.setScalar(1);
-          dummy.updateMatrix(); polish.rain.setMatrixAt(index, dummy.matrix);
-        }
-        polish.rain.count = Math.floor(48 * polish.quality); polish.rain.instanceMatrix.needsUpdate = true;
-        for (let index = 0; index < 8; index++) {
-          const progress = (elapsed * 0.45 + index * 0.17) % 1;
-          dummy.position.set(Math.sin(index * 2.4) * 2, 0.05, 2 + (index % 4));
-          dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(0.15 + progress * 0.5);
-          dummy.updateMatrix(); polish.ripples.setMatrixAt(index, dummy.matrix);
-        }
-        polish.ripples.instanceMatrix.needsUpdate = true;
-      }
-      if (polish.lines.visible) {
-        const lines = polish.lines.geometry.attributes.position;
-        for (let index = 0; index < 12; index++) {
-          if (chapter === 2) {
-            lines.setXYZ(index * 2, -mirror.x - 5 + index * 0.8, 0.05, 4 + Math.sin(index * 2) * 0.2);
-            lines.setXYZ(index * 2 + 1, -mirror.x - 5 + (index + 1) * 0.8, 0.05, 4 + Math.sin((index + 1) * 2) * 0.2);
-          } else {
-            lines.setXYZ(index * 2, Math.sin(index * 2.4) * 4, 0.2 + (index % 4), 7);
-            lines.setXYZ(index * 2 + 1, Math.sin(index * 2.4) * 1.6, 1 + (index % 3), 1.5);
-          }
-        }
-        lines.needsUpdate = true;
-      }
-      const approach = THREE.MathUtils.smoothstep(elapsed, 0, setting.duration);
-      polish.crestGroup.children.forEach((crest, index) => {
-        crest.position.set((index ? 1 : -1) * (7 - approach * 4), 2.8, 3);
-        crest.material.opacity = 0.08 + strength * 0.47;
-        crest.material.color.setHex(index ? 0xcf5558 : 0x91c3b0).lerp(polish.crestBlendColor,
-          THREE.MathUtils.clamp((station.zone.start - player.feet.z) / Math.max(1, station.zone.start - station.zone.end), 0, 1) * 0.7);
-      });
-      polish.halo.position.set(0, chapter === 7 ? 0.3 : 3.5, chapter === 7 ? 3 : -0.5);
-      polish.halo.material.color.setHex(setting.color);
-      polish.halo.material.opacity = chapter === 3 ? 0.10 + 0.035 * Math.sin(elapsed * 1.1) : 0.12;
-      polish.eye.position.set(0, 7, 2); polish.eye.rotation.z = elapsed * 0.08;
-      polish.eye.material.opacity = 0.05 + strength * 0.15;
-      polish.shield.position.set(mirrorSide * 3.2, 2.3, 1.5);
-      polish.shield.material.opacity = chapter === 6 ? (0.03 + 0.12 * strength) : 0;
     }
 
     function unlockStoryMediaVideos() {
@@ -8454,11 +8255,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const roadGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x8e111c,
         transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       roadGlow.rotation.x = -Math.PI / 2;
-      const guides = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.035, 0.65), new THREE.MeshBasicMaterial({
-        map: worldState.reveal.featherTexture, color: 0xaa2630, transparent: true, opacity: 0.45,
-        alphaTest: 0.2, depthWrite: false, side: THREE.DoubleSide }), 48);
-      guides.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      guides.frustumCulled = false;
       const fightCanvas = document.createElement('canvas');
       fightCanvas.width = 297; fightCanvas.height = 244;
       const fightContext = fightCanvas.getContext('2d');
@@ -8477,10 +8273,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       fightBorder.renderOrder = 3;
       fightGroup.add(fightBacking, fightImage, fightBorder);
       fightGroup.visible = false;
-      group.add(frames, finalArch, groundRings, pillars, panels, numbers, activeFrame, activePanel, activeGround, roadGlow, guides);
+      group.add(frames, finalArch, groundRings, pillars, panels, numbers, activeFrame, activePanel, activeGround, roadGlow);
       group.add(fightGroup);
       const story = { group, frames, finalArch, frameGeometry, archGeometry, groundRings, pillars, panels, numbers, numberTexture, activeFrame, activePanel, activeGround,
-        roadGlow, guides, fight: { group: fightGroup, image: fightImage, border: fightBorder, canvas: fightCanvas,
+        roadGlow, fight: { group: fightGroup, image: fightImage, border: fightBorder, canvas: fightCanvas,
           context: fightContext, texture: fightTexture, abort: new AbortController(), frames: null, ready: false,
           index: -1, nextFrame: 0, previous: null, saved: null, patchCanvas: document.createElement('canvas') },
         dummy: new THREE.Object3D(), stations: [], active: null, activeAt: 0, activeStrength: 0,
@@ -8497,6 +8293,17 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       repositionStory(worldState);
       createStoryPolish(story, worldState);
       createStoryAudio(story);
+      skyModelsReady.then(() => {
+        if (story.stopped || worldState.disposed) return;
+        story.polish.sky = createSkyEffects({ renderer, assets: skyModelAssets, world: worldState, story, camera,
+          getPlayer: () => player.feet, impact: (x) => storyImpactCue(story, x),
+          rumble: () => storyAudioCue(story, 48, 1.8, 0.006),
+          sizes: { kunai: KUNAI_LENGTH, shuriken: SHURIKEN_DIAMETER, feather: FEATHER_LENGTH, lantern: LANTERN_HEIGHT },
+          settings: { weapons: SKY_WEAPON_COUNT, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT,
+            rain: SKY_RAIN_COUNT, fallSpeed: SKY_FALL_SPEED, spinSpeed: SKY_SPIN_SPEED, waveDuration: SKY_WAVE_DURATION,
+            rainBox: SKY_RAIN_BOX, glow: SKY_GLOW_STRENGTH, chapters: STORY_EFFECT_SETTINGS } });
+        story.group.add(story.polish.sky.group);
+      }).catch((error) => console.error('[Sky effects] Could not initialize:', error));
       document.querySelector('#story-counter').hidden = false;
       document.querySelector('#story-counter').textContent = `Memories 0 / ${count}`;
       try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [] })); }
@@ -8572,6 +8379,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       releaseStoryMedia(state.world.story);
       releaseStoryPreload(state.world.story.media);
       clearOutgoingStoryMedia(state.world.story.media);
+      state.world.story.polish.sky?.dispose();
       stopStoryAudio(state.world.story);
       document.querySelector('#story-wash').style.opacity = '0';
       camera.fov = state.world.story.polish.baseFov;
@@ -8698,18 +8506,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       for (const mist of itachi.mist) mist.material.opacity *= 1 + story.progress * STORY_AURA_GROWTH;
       story.roadGlow.material.opacity = story.progress * 0.06;
       updateStoryPolish(story, time, delta);
-      const dummy = story.dummy;
-      const distance = Math.max(1, STORY_START_POINT.z - story.endZ);
-      for (let index = 0; index < story.guides.count; index++) {
-        const fraction = (index / story.guides.count + time * 0.000012) % 1;
-        dummy.position.set(Math.sin(index * 2.4) * TSUKUYOMI_PATH_WIDTH * 0.42,
-          worldState.landing.y + 0.35 + (index % 5) * 0.22, STORY_START_POINT.z - fraction * distance);
-        dummy.rotation.set(0, 0, Math.sin(index * 1.3) * 0.3);
-        dummy.scale.setScalar(0.7 + story.progress * 0.3);
-        dummy.updateMatrix();
-        story.guides.setMatrixAt(index, dummy.matrix);
-      }
-      story.guides.instanceMatrix.needsUpdate = true;
     }
 
     function createTsukuyomiWorld(villageItachi) {
