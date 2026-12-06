@@ -82,6 +82,7 @@
       font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     #story-edge { inset: 0; z-index: 3; opacity: 0; background: radial-gradient(ellipse, transparent 48%, #80602970 100%); }
     #story-counter[hidden] { display: none; }
+    #story-wash { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: #8e0b1c; opacity: 0; }
     @media (max-width: 600px) {
       #dark-world-help { font-size: 10px; line-height: 1.3; }
       #story-subtitle { bottom: 90px; font-size: 16px; }
@@ -104,11 +105,11 @@
     <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
-  <div id="dark-world-help" hidden>F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
+  <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
   <div id="story-media-status" hidden aria-live="polite"></div>
   <div id="story-title" aria-live="polite"><span id="story-title-label"></span><span id="story-title-name"></span></div>
   <div id="story-subtitle" aria-live="polite"></div>
-  <div id="story-counter" hidden></div><div id="story-edge"></div>
+  <div id="story-counter" hidden></div><div id="story-edge"></div><div id="story-wash"></div>
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
   <div id="genjutsu-vignette"></div>
@@ -275,6 +276,22 @@
     const LANDING_POINT = ROAD_START;
     const STORY_START_POINT = LANDING_POINT;
     const STATION_RADIUS = 9;
+    const ZONE_LEAD = 8;
+    const ZONE_TAIL = 6;
+    const MEDIA_START_DISTANCE = 30;
+    const MEDIA_PRELOAD_DISTANCE = 50;
+    const STORY_FOG_AMOUNT = 0.09;
+    const STORY_ROAD_PARTICLES = 120;
+    const STORY_EFFECT_PARTICLES = 48;
+    const STORY_AMBIENT_VOLUME = 0.025;
+    const STORY_FOOTSTEP_VOLUME = 0.018;
+    const STORY_FOV_PUSH = 3;
+    const STORY_EFFECT_SETTINGS = Object.freeze([
+      { color: 0xb4a9a0, duration: 7 }, { color: 0xb74e57, duration: 7 },
+      { color: 0x8d252c, duration: 7 }, { color: 0x729fc2, duration: 7 },
+      { color: 0xc92236, duration: 7 }, { color: 0xcf3a32, duration: 7 },
+      { color: 0xf3bd6c, duration: 7 }
+    ]);
     const GATE_OFFSET = 0.03;
     const GATE_WIDTH = 13.2;
     const GATE_HEIGHT = 5.4;
@@ -300,10 +317,12 @@
     const CHAPTER_7_PLAYLIST = Object.freeze(['itachi-uchiha-itachi.gif', 'die-anime.gif', 'sasuke-itachi-3.gif']);
     const CHAPTER_7_CLIP_DURATION = 6;
     const CHAPTER_7_CROSSFADE = 1.2;
-    const CHAPTER_7_MIRROR_SCALE = 3;
-    const CHAPTER_7_MIRROR_HEIGHT = 5.2;
-    const CHAPTER_7_MIRROR_OPACITY = 0.75;
-    const CHAPTER_7_SLIDE_DISTANCE = 0.35;
+    const CHAPTER_7_MIRROR_SIDE_DISTANCE = 7;
+    const CHAPTER_7_MIRROR_SCALE = 1.6;
+    const CHAPTER_7_MIRROR_MAX_TURN = THREE.MathUtils.degToRad(35);
+    const CHAPTER_7_SLIDE_DISTANCE = 0;
+    const CHAPTER_7_MIRROR_OPACITY = 0.3;
+    const CHAPTER_7_MIRROR_STORAGE_KEY = 'genjutsu.chapter7Mirror.v2';
     const STORY_MEDIA = [
       [{ ...STORY_MEDIA_FIT_DEFAULTS, file: 'itacsshi.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
       [{ ...STORY_MEDIA_FIT_DEFAULTS, file: 'itachi-uchiha-symbol.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: false },
@@ -313,7 +332,7 @@
       [{ ...STORY_MEDIA_FIT_DEFAULTS, file: 'anime.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
       [{ ...STORY_MEDIA_FIT_DEFAULTS, file: 'itachi-uchiha-naruto-shippuden.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
       [{ ...STORY_MEDIA_FIT_DEFAULTS, cropBottom: 0.12, file: 'sasuke-itachi.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
-      CHAPTER_7_PLAYLIST.map((file) => ({ ...STORY_MEDIA_FIT_DEFAULTS, cropBottom: 0.1,
+      CHAPTER_7_PLAYLIST.map((file) => ({ ...STORY_MEDIA_FIT_DEFAULTS,
         file, type: 'gif', startFraction: 0, playbackRate: 1, loop: true }))
     ];
     const STORY_MEDIA_BLUR = 0.035;
@@ -332,7 +351,7 @@
       'Itachi Beneath the Blood Moon.png', 'itachi-uchiha-uchiha.gif', 'anime.gif',
       'itachi-uchiha-naruto-shippuden.gif', 'sasuke-itachi.gif', 'naruto-shippuden-itachi-uchiha.gif'
     ];
-    const storyMediaVideos = Array.from({ length: 3 }, () => {
+    const storyMediaVideos = Array.from({ length: 6 }, () => {
       const video = document.createElement('video');
       video.muted = true;
       video.playsInline = true;
@@ -1971,6 +1990,7 @@
           (genjutsu.theme ? 1 - THEME_AMBIENT_DUCK : 1);
         if (genjutsu?.throwEffects) genjutsu.throwEffects.master.gain.value = painAudioMuted ? 0 : 1;
         if (genjutsu?.theme) genjutsu.theme.mute.gain.value = painAudioMuted ? 0 : 1;
+        if (genjutsu?.world?.story?.audio) genjutsu.world.story.audio.master.gain.value = painAudioMuted ? 0 : 1;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
@@ -1985,6 +2005,9 @@
       }
       if (genjutsu) {
         if (event.code === 'Backspace' && !event.repeat) beginGenjutsuReturn();
+        if (genjutsu?.phase === 'world' && event.code === 'F2' && !event.repeat) {
+          genjutsu.world.story.polish.enabled = !genjutsu.world.story.polish.enabled;
+        }
         if (genjutsu?.phase === 'world' && !event.repeat && /^Numpad(?:[0-9]|Divide|Multiply|Subtract|Add|Decimal)$/.test(event.code)) handleStoryMediaKey(genjutsu.world.story, event.code, event.shiftKey);
         if (event.code === 'F3' && !event.repeat) {
           debugOverlayVisible = !debugOverlayVisible;
@@ -6349,7 +6372,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const now = context.currentTime;
       gain.gain.setValueCurveAtTime(curve, now, THEME_FADE_IN);
       source.start(now, 0);
-      storyGain.gain.value = state.world?.story?.active?.chapter.musicVolume ?? 1;
+      storyGain.gain.value = state.world?.story?.mediaActive?.chapter.musicVolume ?? 1;
       state.theme = { source, gain, storyGain, mute, fading: false };
       if (state.revealAudio) state.revealAudio.master.gain.value = painAudioMuted ? 0 : 1 - THEME_AMBIENT_DUCK;
       console.info(`[Itachi theme] Started looping; fade-in ${THEME_FADE_IN}s.`);
@@ -6994,7 +7017,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           }
         }
         if (!near) continue;
-        if (gate.previousSide !== null && dz * gate.previousSide < 0 && Math.abs(dx) < GATE_WIDTH / 2 - 0.3) gate.crossing = 1;
+        if (gate.previousSide !== null && dz * gate.previousSide < 0 && Math.abs(dx) < GATE_WIDTH / 2 - 0.3) {
+          gate.crossing = 1;
+          if (story.polish?.enabled) {
+            story.polish.pulseAt = time;
+            story.polish.pulseZ = gate.group.position.z;
+            storyAudioCue(story, 650, 0.8, 0.012, true);
+          }
+        }
         if (Math.abs(dz) > 0.001) gate.previousSide = dz;
         gate.crossing *= Math.exp(-delta * 1.2);
         const proximity = 1 - THREE.MathUtils.smoothstep(Math.hypot(dx, dz), 0, STATION_RADIUS * 2);
@@ -7011,9 +7041,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         gate.material.emissiveIntensity = 0.06 + gate.brightness * 0.28;
         gate.emblemMaterial.opacity = 0.35 + gate.brightness * 0.65;
         gate.glowMaterial.opacity = 0.05 + gate.brightness * 0.28;
+        if (gate.chapterIndex === 6 && story.mediaActive?.chapter.number === 7 && story.polish?.enabled) {
+          const gold = THREE.MathUtils.smoothstep((time - story.activeAt) / 1000, 0, 7);
+          gate.material.emissiveIntensity += gold * 0.15;
+          gate.glowMaterial.opacity += gold * 0.1;
+        }
         const appear = THREE.MathUtils.clamp((time - story.gateAppearedAt) / (GATE_APPEAR_TIME * 1000), 0, 1);
         gate.ringMaterial.opacity = appear * (0.12 + 0.04 * Math.sin(time * 0.0012));
-        if (gate.particles) gate.particles.visible = story.active === story.stations[gate.chapterIndex];
+        if (gate.particles) gate.particles.visible = story.mediaActive === story.stations[gate.chapterIndex];
         if (gate.particles?.visible) {
           const positions = gate.particles.geometry.attributes.position;
           const seconds = time * 0.001;
@@ -7027,6 +7062,461 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           positions.needsUpdate = true;
         }
       }
+    }
+
+    function createStoryAudio(story) {
+      const context = listener.context;
+      const master = context.createGain();
+      master.gain.value = painAudioMuted ? 0 : 1;
+      master.connect(context.destination);
+      const ambient = context.createGain(); ambient.gain.value = 0; ambient.connect(master);
+      const synth = context.createGain(); synth.gain.value = 1; synth.connect(ambient);
+      const toneGain = context.createGain(); toneGain.gain.value = 0.3; toneGain.connect(synth);
+      const tone = context.createOscillator(); tone.type = 'sine'; tone.frequency.value = 80; tone.connect(toneGain); tone.start();
+      const noiseGain = context.createGain(); noiseGain.gain.value = 0; noiseGain.connect(synth);
+      const filter = context.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 500; filter.connect(noiseGain);
+      const noise = context.createBufferSource(); noise.buffer = painNoise; noise.loop = true; noise.connect(filter); noise.start();
+      const echo = context.createDelay(); echo.delayTime.value = 0.16;
+      const echoGain = context.createGain(); echoGain.gain.value = 0.16; echo.connect(echoGain); echoGain.connect(master);
+      story.audio = { context, master, ambient, synth, tone, toneGain, noise, noiseGain, filter, echo, echoGain,
+        chapter: 0, fileSource: null, fileGain: null, abort: null, fileStatus: {}, transients: new Set(), retiring: new Set(), nextCue: 0, nextStep: 0 };
+    }
+
+    function storyAudioCue(story, frequency, duration, volume, noise = false) {
+      const audio = story.audio;
+      if (!audio || audio.context.state !== 'running') return;
+      const now = audio.context.currentTime;
+      const source = noise ? audio.context.createBufferSource() : audio.context.createOscillator();
+      if (noise) { source.buffer = painNoise; source.playbackRate.value = 0.7; }
+      else { source.type = 'sine'; source.frequency.setValueAtTime(frequency, now); source.frequency.exponentialRampToValueAtTime(Math.max(30, frequency * 0.6), now + duration); }
+      const gain = audio.context.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      let filter = null;
+      if (noise) {
+        filter = audio.context.createBiquadFilter(); filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(Math.max(250, frequency), now);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(100, frequency * 0.4), now + duration);
+        source.connect(filter); filter.connect(gain);
+      } else source.connect(gain);
+      gain.connect(audio.master); gain.connect(audio.echo);
+      const transient = { source, gain, filter };
+      audio.transients.add(transient);
+      source.onended = () => { source.disconnect(); filter?.disconnect(); gain.disconnect(); audio.transients.delete(transient); };
+      source.start(now); source.stop(now + duration + 0.02);
+    }
+
+    function updateStoryAudio(story, time) {
+      const audio = story.audio;
+      if (!audio) return;
+      const chapter = story.active?.chapter.number || 0;
+      const now = audio.context.currentTime;
+      if (chapter !== audio.chapter) {
+        audio.chapter = chapter;
+        audio.abort?.abort(); audio.abort = null;
+        if (audio.fileSource) {
+          const retired = { source: audio.fileSource, gain: audio.fileGain, chapter: audio.fileChapter };
+          audio.retiring.add(retired);
+          retired.gain.gain.setTargetAtTime(0, now, 0.35);
+          retired.source.onended = () => { retired.source.disconnect(); retired.gain.disconnect(); audio.retiring.delete(retired); };
+          try { retired.source.stop(now + 2); } catch (error) {}
+          audio.fileSource = null; audio.fileGain = null;
+        }
+        audio.synth.gain.setTargetAtTime(1, now, 0.15);
+        const frequencies = [0, 76, 105, 54, 72, 43, 62, 165];
+        const noiseLevels = [0, 0.4, 0.02, 0, 0.65, 0.08, 0.05, 0.02];
+        const toneLevels = [0, 0.1, 0.2, 0.015, 0.08, 0.4, 0.08, 0.2];
+        audio.tone.frequency.setTargetAtTime(frequencies[chapter] || 80, now, 0.3);
+        audio.toneGain.gain.setTargetAtTime(toneLevels[chapter], now, 0.3);
+        audio.noiseGain.gain.setTargetAtTime(noiseLevels[chapter], now, 0.3);
+        audio.filter.frequency.setTargetAtTime(chapter === 4 ? 1700 : 420, now, 0.3);
+        audio.ambient.gain.setTargetAtTime(chapter ? STORY_AMBIENT_VOLUME : 0, now, 0.67);
+        audio.nextCue = now + 1;
+        if (chapter) {
+          const abort = new AbortController(); audio.abort = abort;
+          const load = Object.hasOwn(audio.fileStatus, chapter) ? audio.fileStatus[chapter] : fetch(`./story_ambient_${chapter}.mp3`, { signal: abort.signal })
+            .then((response) => response.ok ? response.arrayBuffer() : null)
+            .then((buffer) => buffer ? audio.context.decodeAudioData(buffer) : null);
+          Promise.resolve(load).then((buffer) => {
+            if (abort.signal.aborted || story.stopped || audio.chapter !== chapter) return;
+            audio.fileStatus[chapter] = buffer;
+            if (!buffer) return;
+            for (const retired of audio.retiring) if (retired.chapter === chapter) {
+              try { retired.source.stop(); } catch (error) {}
+            }
+            const source = audio.context.createBufferSource(); source.buffer = buffer; source.loop = true;
+            const gain = audio.context.createGain(); gain.gain.value = 0;
+            source.connect(gain); gain.connect(audio.ambient); source.start();
+            gain.gain.setTargetAtTime(1, audio.context.currentTime, 0.67);
+            audio.synth.gain.setTargetAtTime(0, audio.context.currentTime, 0.67);
+            audio.fileSource = source; audio.fileGain = gain; audio.fileChapter = chapter;
+          }).catch((error) => { if (error.name !== 'AbortError') console.warn('[Story audio] Ambient unavailable:', error.message); });
+        }
+      }
+      const elapsed = chapter ? (time - story.activeAt) / 1000 : 0;
+      if (chapter === 6 && elapsed >= 7) audio.ambient.gain.setTargetAtTime(0, now, 0.67);
+      if (chapter && !audio.fileSource && now >= audio.nextCue) {
+        if (chapter === 1) storyAudioCue(story, 480, 1, 0.004);
+        if (chapter === 2) storyAudioCue(story, 800, 0.09, 0.004);
+        if (chapter === 3) storyAudioCue(story, 65, 0.32, 0.008);
+        if (chapter === 4) storyAudioCue(story, 46, 1.8, 0.003);
+        if (chapter === 6 && elapsed < 6) storyAudioCue(story, 640, 0.2, 0.004);
+        audio.nextCue = now + ([0, 5, 1.6, 2.8, 8, 8, 2.2, 8][chapter]);
+      }
+      if (story.polish.enabled && controls.isLocked && horizontalVelocity.length() > 0.5 && now >= audio.nextStep) {
+        storyAudioCue(story, 100, 0.14, STORY_FOOTSTEP_VOLUME, true);
+        audio.nextStep = now + 0.48 / Math.max(0.4, horizontalVelocity.length() / walkSpeed);
+      }
+    }
+
+    function stopStoryAudio(story) {
+      const audio = story.audio;
+      if (!audio) return;
+      audio.abort?.abort();
+      for (const source of [audio.tone, audio.noise, audio.fileSource, ...Array.from(audio.transients, (item) => item.source),
+        ...Array.from(audio.retiring, (item) => item.source)]) {
+        if (!source) continue;
+        try { source.stop(); } catch (error) {}
+        source.disconnect();
+      }
+      for (const transient of audio.transients) { transient.gain.disconnect(); transient.filter?.disconnect(); }
+      for (const retired of audio.retiring) retired.gain.disconnect();
+      for (const node of [audio.fileGain, audio.ambient, audio.synth, audio.toneGain, audio.noiseGain,
+        audio.filter, audio.echo, audio.echoGain, audio.master]) node?.disconnect();
+      audio.transients.clear(); audio.retiring.clear(); story.audio = null;
+    }
+
+    function createStoryPolish(story, worldState) {
+      const group = new THREE.Group();
+      const fog = [];
+      const fogGeometry = new THREE.PlaneGeometry(22, 16);
+      const fogMaterial = new THREE.MeshBasicMaterial({ map: itachiAuraTexture, color: 0x9a3037, transparent: true,
+        opacity: STORY_FOG_AMOUNT, depthWrite: false, side: THREE.DoubleSide });
+      for (let index = 0; index < 8; index++) {
+        const layer = new THREE.Mesh(fogGeometry, fogMaterial);
+        layer.rotation.x = -Math.PI / 2;
+        fog.push(layer); group.add(layer);
+      }
+      const particles = [];
+      for (const [color, size, texture] of [[0xb53c32, 0.18, itachiAuraTexture], [0x1c151a, 0.32, worldState.reveal.featherTexture]]) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_ROAD_PARTICLES * 3), 3));
+        geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+        const points = new THREE.Points(geometry, new THREE.PointsMaterial({ color, size, map: texture,
+          transparent: true, opacity: 0.4, depthWrite: false }));
+        points.frustumCulled = false; particles.push(points); group.add(points);
+      }
+      const rays = [];
+      const rayGeometry = new THREE.PlaneGeometry(9, 40);
+      const rayMaterial = new THREE.MeshBasicMaterial({ map: itachiAuraTexture, color: 0xa43c39, transparent: true,
+        opacity: 0.035, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      for (let index = 0; index < 3; index++) {
+        const ray = new THREE.Mesh(rayGeometry, rayMaterial);
+        rays.push(ray); group.add(ray);
+      }
+      const sigils = [];
+      const sigilGeometry = new THREE.CircleGeometry(0.65, 24);
+      for (let index = 0; index < 4; index++) {
+        const sigil = new THREE.Mesh(sigilGeometry, new THREE.MeshBasicMaterial({ map: worldState.reveal.eyeTexture, color: 0xb52a34,
+          transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+        sigils.push(sigil); group.add(sigil);
+      }
+      const chapterGroup = new THREE.Group();
+      const gatePulse = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), new THREE.MeshBasicMaterial({
+        color: 0xb83a36, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending }));
+      gatePulse.rotation.x = -Math.PI / 2; group.add(gatePulse);
+      const effectGeometry = new THREE.BufferGeometry();
+      effectGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_EFFECT_PARTICLES * 3), 3));
+      effectGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      const effectParticles = new THREE.Points(effectGeometry, new THREE.PointsMaterial({ map: itachiAuraTexture,
+        color: 0xffffff, size: 0.22, transparent: true, opacity: 0.5, depthWrite: false }));
+      effectParticles.frustumCulled = false; chapterGroup.add(effectParticles);
+      let kunaiGeometry = null;
+      const kunaiModel = characters.find((character) => character.kunai)?.model;
+      if (kunaiModel) {
+        kunaiModel.updateWorldMatrix(true, true);
+        const inverse = new THREE.Matrix4().copy(kunaiModel.matrixWorld).invert();
+        const pieces = [];
+        kunaiModel.traverse((object) => {
+          if (!object.isMesh || !object.geometry?.attributes.position) return;
+          const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry.clone();
+          for (const name of Object.keys(geometry.attributes)) if (name !== 'position') geometry.deleteAttribute(name);
+          geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld));
+          pieces.push(geometry);
+        });
+        if (pieces.length) kunaiGeometry = mergeGeometries(pieces);
+        for (const geometry of pieces) geometry.dispose();
+        if (kunaiGeometry) {
+          kunaiGeometry.computeBoundingBox();
+          const center = kunaiGeometry.boundingBox.getCenter(new THREE.Vector3());
+          const size = kunaiGeometry.boundingBox.getSize(new THREE.Vector3());
+          kunaiGeometry.translate(-center.x, -center.y, -center.z);
+          kunaiGeometry.scale(0.65 / Math.max(size.x, size.y, size.z), 0.65 / Math.max(size.x, size.y, size.z), 0.65 / Math.max(size.x, size.y, size.z));
+        }
+      }
+      const weapons = new THREE.InstancedMesh(kunaiGeometry || new THREE.ConeGeometry(0.13, 0.65, 4),
+        new THREE.MeshBasicMaterial({ color: 0x645d60, transparent: true, depthWrite: false }), 16);
+      weapons.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(weapons);
+      const starShape = new THREE.Shape();
+      for (let index = 0; index < 8; index++) {
+        const angle = index * Math.PI / 4;
+        const radius = index % 2 ? 0.12 : 0.48;
+        if (index === 0) starShape.moveTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+        else starShape.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+      }
+      starShape.closePath();
+      const stars = new THREE.InstancedMesh(new THREE.ShapeGeometry(starShape),
+        new THREE.MeshBasicMaterial({ color: 0x51474a, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 16);
+      stars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(stars);
+      const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.7, 0.025),
+        new THREE.MeshBasicMaterial({ color: 0x87a9c5, transparent: true, opacity: 0.38, depthWrite: false }), 48);
+      rain.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(rain);
+      const crestGroup = new THREE.Group();
+      for (let index = 0; index < 2; index++) {
+        const material = new THREE.SpriteMaterial({ map: story.gates[2 + index].emblemMaterial.map,
+          color: index ? 0xcf5558 : 0x91c3b0, transparent: true, opacity: 0.55, depthWrite: false,
+          blending: THREE.AdditiveBlending });
+        const crest = new THREE.Sprite(material); crest.scale.setScalar(2.2); crestGroup.add(crest);
+      }
+      chapterGroup.add(crestGroup);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: itachiAuraTexture, color: 0xb82b36,
+        transparent: true, opacity: 0.13, depthWrite: false, blending: THREE.AdditiveBlending }));
+      halo.scale.setScalar(10); chapterGroup.add(halo);
+      const eye = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), new THREE.MeshBasicMaterial({
+        map: worldState.reveal.eyeTexture, color: 0xaa2630, transparent: true, opacity: 0.2,
+        depthWrite: false, side: THREE.DoubleSide }));
+      chapterGroup.add(eye);
+      const shield = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.015, 5, 48), new THREE.MeshBasicMaterial({
+        color: 0xe7a15c, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending }));
+      chapterGroup.add(shield);
+      const silhouette = new THREE.Group();
+      const silhouetteMaterial = new THREE.MeshBasicMaterial({ color: 0x110b10, transparent: true, opacity: 0.25, depthWrite: false });
+      const silhouetteBody = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.7, 6), silhouetteMaterial);
+      silhouetteBody.position.y = 0.85;
+      const silhouetteHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), silhouetteMaterial);
+      silhouetteHead.position.y = 1.85;
+      silhouette.add(silhouetteBody, silhouetteHead); chapterGroup.add(silhouette);
+      const lanterns = [];
+      for (let index = 0; index < 4; index++) {
+        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.55, 0.35), new THREE.MeshBasicMaterial({
+          color: 0xe18b50, transparent: true, opacity: 0.55, depthWrite: false }));
+        lanterns.push(lantern); chapterGroup.add(lantern);
+      }
+      const ripples = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 24), new THREE.MeshBasicMaterial({
+        color: 0x789db4, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }), 8);
+      ripples.instanceMatrix.setUsage(THREE.DynamicDrawUsage); chapterGroup.add(ripples);
+      const linesGeometry = new THREE.BufferGeometry();
+      linesGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
+      linesGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      const lines = new THREE.LineSegments(linesGeometry, new THREE.LineBasicMaterial({ color: 0xb52a35,
+        transparent: true, opacity: 0.3, depthWrite: false }));
+      lines.frustumCulled = false; chapterGroup.add(lines);
+      const petalsGeometry = new THREE.BufferGeometry();
+      petalsGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(STORY_EFFECT_PARTICLES * 3), 3));
+      petalsGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+      const petals = new THREE.Points(petalsGeometry, new THREE.PointsMaterial({ color: 0xeeb0bd, size: 0.2,
+        map: worldState.reveal.featherTexture, transparent: true, opacity: 0.35, depthWrite: false }));
+      petals.frustumCulled = false; chapterGroup.add(petals);
+      const feathers = new THREE.Points(petalsGeometry, new THREE.PointsMaterial({ color: 0x171217, size: 0.25,
+        map: worldState.reveal.featherTexture, transparent: true, opacity: 0.35, depthWrite: false }));
+      feathers.frustumCulled = false; chapterGroup.add(feathers);
+      group.add(chapterGroup);
+      story.group.add(group);
+      story.polish = { group, fog, particles, rays, sigils, chapterGroup, enabled: true,
+        effectParticles, weapons, stars, rain, crestGroup, halo, eye, shield, silhouette, silhouetteMaterial, lanterns, ripples, lines, petals, feathers,
+        gatePulse, pulseAt: -Infinity, pulseZ: 0, dummy: new THREE.Object3D(),
+        crestBlendColor: new THREE.Color(0xc2747c), featherDark: new THREE.Color(0x171217), featherGold: new THREE.Color(0xe5ac61),
+        lowTime: 0, recoveryTime: 0, quality: 1, baseFov: camera.fov, chapter: -1 };
+    }
+
+    function updateStoryPolish(story, time, delta) {
+      const polish = story.polish;
+      if (!polish) return;
+      polish.group.visible = polish.enabled;
+      const elapsed = story.active ? Math.max(0, (time - story.activeAt) / 1000) : Infinity;
+      const wash = polish.enabled && elapsed < 0.8 ? Math.sin(Math.PI * elapsed / 0.8) * 0.14 : 0;
+      document.querySelector('#story-wash').style.opacity = String(wash);
+      const push = polish.enabled && elapsed < 4 ? Math.sin(Math.PI * elapsed / 4) * STORY_FOV_PUSH : 0;
+      if (Math.abs(camera.fov - (polish.baseFov - push)) > 0.001) {
+        camera.fov = polish.baseFov - push; camera.updateProjectionMatrix();
+      }
+      const uniforms = story.media.uniforms;
+      uniforms.ripple.value = polish.enabled && elapsed < 2 ? 0.006 * (1 - elapsed / 2) : 0;
+      uniforms.parallax.value.set(polish.enabled && story.active ?
+        THREE.MathUtils.clamp((player.feet.x - story.active.x) * 0.002, -0.02, 0.02) : 0, 0);
+      if (!polish.enabled) return;
+      if (displayedFps > 0 && displayedFps < 50) { polish.lowTime += delta; polish.recoveryTime = 0; }
+      else if (displayedFps >= 58) { polish.recoveryTime += delta; polish.lowTime = 0; }
+      else { polish.lowTime = 0; polish.recoveryTime = 0; }
+      if (polish.lowTime >= 2) polish.quality = 0.7;
+      if (polish.recoveryTime >= 2) polish.quality = 1;
+      const seconds = time * 0.001;
+      const roadZ = player.feet.z;
+      polish.fog.forEach((layer, index) => {
+        layer.position.set((index % 2 ? 1 : -1) * 4 + Math.sin(seconds * 0.12 + index) * 1.5,
+          0.06 + (index % 3) * 0.09, roadZ - (index - 2) * 9);
+      });
+      polish.particles.forEach((points, kind) => {
+        const positions = points.geometry.attributes.position;
+        const count = Math.floor(STORY_ROAD_PARTICLES * polish.quality);
+        points.geometry.setDrawRange(0, count);
+        for (let index = 0; index < count; index++) {
+          const phase = index * 2.39996;
+          const side = index % 2 ? 1 : -1;
+          const z = roadZ - ((index * 7.31 + seconds * (kind ? 0.28 : 0.55)) % 55) + 10;
+          const height = (index * 1.37 + seconds * (kind ? 0.13 : 0.36)) % 6;
+          positions.setXYZ(index, side * (6.4 + (index % 7) * 0.65) + Math.sin(phase + seconds * 0.3) * 0.4, height, z);
+        }
+        positions.needsUpdate = true;
+      });
+      polish.rays.forEach((ray, index) => {
+        ray.position.set((index - 1) * 12, 16, roadZ - 55 - index * 12);
+        ray.rotation.z = (index - 1) * 0.16;
+      });
+      polish.sigils.forEach((sigil, index) => {
+        sigil.position.set((index % 2 ? 1 : -1) * (8 + index * 2), 5 + index, roadZ - 32 - index * 8);
+        sigil.material.opacity = 0.025 + 0.025 * (0.5 + 0.5 * Math.sin(seconds * 0.28 + index));
+        sigil.rotation.z = seconds * 0.04;
+      });
+      const pulseTime = (time - polish.pulseAt) / 1000;
+      polish.gatePulse.visible = pulseTime >= 0 && pulseTime < 1.5;
+      if (polish.gatePulse.visible) {
+        polish.gatePulse.position.set(STORY_START_POINT.x, 0.05, polish.pulseZ);
+        polish.gatePulse.scale.setScalar(0.3 + pulseTime * 6);
+        polish.gatePulse.material.opacity = 0.25 * (1 - pulseTime / 1.5);
+      }
+      const station = story.active;
+      polish.chapterGroup.visible = !!station;
+      if (!station) return;
+      const chapter = station.chapter.number;
+      const setting = STORY_EFFECT_SETTINGS[chapter - 1];
+      const mirror = station.mirror || { x: station.x, z: station.z, ground: station.ground };
+      const mirrorSide = mirror.x < STORY_START_POINT.x ? -1 : 1;
+      const media = story.media;
+      if (media.stationIndex === chapter - 1) {
+        const width = station.mirror ? station.mirror.width : station.width * 2;
+        const height = station.mirror ? station.mirror.height : station.height * 2;
+        media.reflection.position.set(mirror.x, station.ground + 0.035, mirror.z + height * 0.3);
+        media.reflection.scale.set(width, height * 0.7, 1);
+        media.reflection.visible = media.fade > 0;
+        media.pool.position.set(mirror.x, station.ground + 0.025, mirror.z);
+        media.pool.scale.set(width * 1.4, width * 1.1, 1);
+        media.pool.material.color.setHex(setting.color);
+        media.pool.visible = true;
+      }
+      const strength = 1 - THREE.MathUtils.smoothstep(elapsed, setting.duration - 1, setting.duration + 1);
+      const effectTime = chapter === 6 ? Math.min(elapsed, 5) : elapsed;
+      polish.chapterGroup.position.set(mirror.x, mirror.ground, mirror.z);
+      polish.effectParticles.material.color.setHex(setting.color);
+      polish.effectParticles.material.opacity = 0.12 + strength * 0.38;
+      const positions = polish.effectParticles.geometry.attributes.position;
+      const count = Math.floor(STORY_EFFECT_PARTICLES * polish.quality);
+      polish.effectParticles.geometry.setDrawRange(0, count);
+      for (let index = 0; index < count; index++) {
+        const phase = index * 2.39996;
+        const motion = chapter === 3 ? 0.12 : 0.35;
+        const height = chapter === 3 || chapter === 7 ? 5 - ((index * 0.37 + effectTime * motion) % 5) :
+          (index * 0.37 + effectTime * motion) % 5;
+        const forward = 1.5 + ((index % 8) * 0.45 + effectTime * 0.22) % 4;
+        const toward = chapter === 7 ? Math.max(0, elapsed - setting.duration) * 0.08 : 0;
+        positions.setXYZ(index, mirrorSide * (2.8 + Math.abs(Math.sin(phase + effectTime * 0.2)) * (1.2 + (index % 4) * 0.4)) - toward,
+          height + 0.2, Math.max(1.5, forward - toward));
+      }
+      positions.needsUpdate = true;
+      polish.weapons.visible = chapter === 1;
+      polish.stars.visible = chapter === 1 || chapter === 6;
+      polish.weapons.material.opacity = 0.15 + strength * 0.85;
+      polish.stars.material.opacity = 0.15 + strength * 0.85;
+      polish.rain.visible = chapter === 4;
+      polish.rain.material.opacity = 0.12 + strength * 0.26;
+      polish.crestGroup.visible = chapter === 2;
+      polish.halo.visible = chapter === 3 || chapter === 7;
+      polish.eye.visible = chapter === 5;
+      polish.shield.visible = chapter === 6;
+      polish.silhouette.visible = chapter === 1 || chapter === 4;
+      polish.silhouette.position.set(chapter === 4 ? -mirror.x : 2, 0, chapter === 4 ? -18 : 4);
+      polish.silhouette.scale.setScalar(chapter === 4 ? 0.45 : 1);
+      polish.silhouetteMaterial.opacity = chapter === 1 ? 0.3 * (1 - THREE.MathUtils.smoothstep(elapsed, 4, 7)) : 0.13;
+      polish.lanterns.forEach((lantern, index) => {
+        lantern.visible = chapter === 3;
+        lantern.position.set(-mirror.x + (index % 2 ? 5 : -5), 1.1, 2 + index * 3);
+        lantern.material.opacity = 0.5 * (1 - THREE.MathUtils.smoothstep(elapsed, index * 1.4 + 0.5, index * 1.4 + 1.5));
+      });
+      polish.ripples.visible = chapter === 4;
+      polish.lines.visible = chapter === 2 || chapter === 5;
+      polish.petals.visible = chapter === 7;
+      polish.feathers.visible = chapter === 3 || chapter === 7;
+      polish.feathers.material.color.copy(polish.featherDark).lerp(polish.featherGold,
+        chapter === 7 ? THREE.MathUtils.smoothstep(elapsed, 2, 6) : 0);
+      polish.feathers.material.opacity = chapter === 7 ? 0.35 * (1 - THREE.MathUtils.smoothstep(elapsed, 5, 8)) : 0.3;
+      polish.petals.geometry.setDrawRange(0, Math.floor(count * 0.6));
+      const petals = polish.petals.geometry.attributes.position;
+      for (let index = 0; index < Math.floor(count * 0.6); index++) {
+        petals.setXYZ(index, mirrorSide * (2.8 + Math.abs(Math.sin(index * 2.4 + elapsed * 0.16)) * 2),
+          5 - ((index * 0.6 + elapsed * 0.22) % 5), 1.7 + (index % 7) * 0.6);
+      }
+      petals.needsUpdate = true;
+      const dummy = polish.dummy;
+      for (let index = 0; index < 16; index++) {
+        const phase = index * 2.39996;
+        const x = mirrorSide * (3 + Math.abs(Math.sin(phase)) * (1.5 + index % 3));
+        const depth = 1.5 + (index % 4) * 0.7;
+        dummy.position.set(x, Math.max(0.32, 7 - Math.max(0, elapsed - index * 0.15) * 1.6), depth);
+        dummy.rotation.set(0, phase, Math.PI); dummy.scale.setScalar(1);
+        dummy.updateMatrix(); polish.weapons.setMatrixAt(index, dummy.matrix);
+        const travel = chapter === 6 ? Math.min(Math.max(0, elapsed - index * 0.12), 4.5) : elapsed;
+        dummy.position.set(x, chapter === 6 ? 1 + (index % 5) * 0.7 : Math.max(0.12, 6 - elapsed * 1.2 - index * 0.1),
+          chapter === 6 ? Math.max(1.5, 10 - travel * 2) : depth);
+        dummy.rotation.set(0, 0, phase + travel * 2); dummy.scale.setScalar(0.75);
+        dummy.updateMatrix(); polish.stars.setMatrixAt(index, dummy.matrix);
+      }
+      polish.weapons.count = polish.stars.count = Math.floor(16 * polish.quality);
+      polish.weapons.instanceMatrix.needsUpdate = polish.stars.instanceMatrix.needsUpdate = true;
+      if (chapter === 4) {
+        for (let index = 0; index < 48; index++) {
+          dummy.position.set(mirrorSide * (2.8 + Math.abs(Math.sin(index * 2.4)) * 2), 0.3 + ((index * 0.7 - elapsed * 2 + 600) % 6), 1.5 + (index % 8) * 0.6);
+          dummy.rotation.set(0, 0, 0.04); dummy.scale.setScalar(1);
+          dummy.updateMatrix(); polish.rain.setMatrixAt(index, dummy.matrix);
+        }
+        polish.rain.count = Math.floor(48 * polish.quality); polish.rain.instanceMatrix.needsUpdate = true;
+        for (let index = 0; index < 8; index++) {
+          const progress = (elapsed * 0.45 + index * 0.17) % 1;
+          dummy.position.set(Math.sin(index * 2.4) * 2, 0.05, 2 + (index % 4));
+          dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.setScalar(0.15 + progress * 0.5);
+          dummy.updateMatrix(); polish.ripples.setMatrixAt(index, dummy.matrix);
+        }
+        polish.ripples.instanceMatrix.needsUpdate = true;
+      }
+      if (polish.lines.visible) {
+        const lines = polish.lines.geometry.attributes.position;
+        for (let index = 0; index < 12; index++) {
+          if (chapter === 2) {
+            lines.setXYZ(index * 2, -mirror.x - 5 + index * 0.8, 0.05, 4 + Math.sin(index * 2) * 0.2);
+            lines.setXYZ(index * 2 + 1, -mirror.x - 5 + (index + 1) * 0.8, 0.05, 4 + Math.sin((index + 1) * 2) * 0.2);
+          } else {
+            lines.setXYZ(index * 2, Math.sin(index * 2.4) * 4, 0.2 + (index % 4), 7);
+            lines.setXYZ(index * 2 + 1, Math.sin(index * 2.4) * 1.6, 1 + (index % 3), 1.5);
+          }
+        }
+        lines.needsUpdate = true;
+      }
+      const approach = THREE.MathUtils.smoothstep(elapsed, 0, setting.duration);
+      polish.crestGroup.children.forEach((crest, index) => {
+        crest.position.set((index ? 1 : -1) * (7 - approach * 4), 2.8, 3);
+        crest.material.opacity = 0.08 + strength * 0.47;
+        crest.material.color.setHex(index ? 0xcf5558 : 0x91c3b0).lerp(polish.crestBlendColor,
+          THREE.MathUtils.clamp((station.zone.start - player.feet.z) / Math.max(1, station.zone.start - station.zone.end), 0, 1) * 0.7);
+      });
+      polish.halo.position.set(0, chapter === 7 ? 0.3 : 3.5, chapter === 7 ? 3 : -0.5);
+      polish.halo.material.color.setHex(setting.color);
+      polish.halo.material.opacity = chapter === 3 ? 0.10 + 0.035 * Math.sin(elapsed * 1.1) : 0.12;
+      polish.eye.position.set(0, 7, 2); polish.eye.rotation.z = elapsed * 0.08;
+      polish.eye.material.opacity = 0.05 + strength * 0.15;
+      polish.shield.position.set(mirrorSide * 3.2, 2.3, 1.5);
+      polish.shield.material.opacity = chapter === 6 ? (0.03 + 0.12 * strength) : 0;
     }
 
     function unlockStoryMediaVideos() {
@@ -7060,6 +7550,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         fitA: { value: new THREE.Vector4() }, fitB: { value: new THREE.Vector4() },
         focusA: { value: new THREE.Vector2(0.5, 0.5) }, focusB: { value: new THREE.Vector2(0.5, 0.5) },
         opacity: { value: 1 }, holographic: { value: 0 },
+        ripple: { value: 0 }, parallax: { value: new THREE.Vector2() }, softness: { value: 0 },
         blurAmount: { value: STORY_MEDIA_BLUR },
         vignette: { value: STORY_MEDIA_VIGNETTE }, grain: { value: STORY_MEDIA_GRAIN },
         sheenSpeed: { value: STORY_MEDIA_SHEEN_SPEED }, aberration: { value: STORY_MEDIA_ABERRATION },
@@ -7073,7 +7564,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           uniform float vignette, grain, sheenSpeed, aberration, stillZoom;
           uniform vec4 fitA, fitB;
           uniform vec2 focusA, focusB;
-          uniform float blurAmount, opacity, holographic;
+          uniform float blurAmount, opacity, holographic, ripple, softness;
+          uniform vec2 parallax;
           uniform vec3 tint;
           varying vec2 vUv;
           vec2 croppedUv(vec2 uv, vec4 fit) {
@@ -7090,34 +7582,38 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             vec2 cover = croppedUv((uv - 0.5) * coverScale + center, fit);
             if (fit.x < 0.5) {
               vec2 size = croppedAspect > mirrorAspect ? vec2(1.0, mirrorAspect / croppedAspect) : vec2(croppedAspect / mirrorAspect, 1.0);
-              size *= inversesqrt(dot(size, size));
+              if (holographic < 0.5) size *= inversesqrt(dot(size, size));
               vec2 inside = (uv - 0.5) / (size * zoom) + 0.5;
               float valid = step(0.0, inside.x) * step(inside.x, 1.0) * step(0.0, inside.y) * step(inside.y, 1.0);
+              float softValid = smoothstep(0.0, 0.08, inside.x) * smoothstep(0.0, 0.08, 1.0 - inside.x) *
+                smoothstep(0.0, 0.08, inside.y) * smoothstep(0.0, 0.08, 1.0 - inside.y);
+              valid = mix(valid, softValid, holographic);
               vec3 background = vec3(0.0);
               for (int x = -1; x <= 1; x++) {
                 for (int y = -1; y <= 1; y++) {
                   vec2 offset = vec2(float(x), float(y)) * blurAmount;
                   vec2 sampleUv = vec2(clamp(cover.x + offset.x, 0.0, 1.0), clamp(cover.y + offset.y, fit.z, 1.0 - fit.y));
-                  background += texture2D(image, sampleUv).rgb;
+                  background += texture2D(image, sampleUv, softness).rgb;
                 }
               }
-              background = background / 9.0 * vec3(0.36, 0.18, 0.20);
+              background = background / 9.0 * mix(vec3(0.36, 0.18, 0.20), vec3(1.0, 0.5, 0.53), holographic);
               vec2 drift = still * vec2(sin(time * 0.07), cos(time * 0.05)) * 0.003;
               vec2 contained = croppedUv(inside + drift, fit);
               float shift = aberration * length(uv - 0.5);
-              vec3 foreground = vec3(texture2D(image, vec2(clamp(contained.x + shift, 0.0, 1.0), contained.y)).r,
-                texture2D(image, contained).g, texture2D(image, vec2(clamp(contained.x - shift, 0.0, 1.0), contained.y)).b);
+              vec3 foreground = vec3(texture2D(image, vec2(clamp(contained.x + shift, 0.0, 1.0), contained.y), softness).r,
+                texture2D(image, contained, softness).g, texture2D(image, vec2(clamp(contained.x - shift, 0.0, 1.0), contained.y), softness).b);
               return mix(background, foreground, valid);
             }
             vec2 p = cover;
             float shift = aberration * length(uv - 0.5);
-            return vec3(texture2D(image, vec2(clamp(p.x + shift, 0.0, 1.0), p.y)).r, texture2D(image, p).g, texture2D(image, vec2(clamp(p.x - shift, 0.0, 1.0), p.y)).b);
+            return vec3(texture2D(image, vec2(clamp(p.x + shift, 0.0, 1.0), p.y), softness).r, texture2D(image, p, softness).g, texture2D(image, vec2(clamp(p.x - shift, 0.0, 1.0), p.y), softness).b);
           }
           void main() {
             vec2 p = (vUv - 0.5) * 2.0;
             float radius = length(p);
             float mask = 1.0 - smoothstep(0.88, 0.995, radius);
-            vec3 color = mix(sampleMemory(imageA, vUv, aspectA, stillA, fitA, focusA), sampleMemory(imageB, vUv, aspectB, stillB, fitB, focusB), blend);
+            vec2 pictureUv = vUv + parallax + normalize(p + vec2(0.0001)) * ripple * sin(radius * 22.0 - time * 5.0);
+            vec3 color = mix(sampleMemory(imageA, pictureUv, aspectA, stillA, fitA, focusA), sampleMemory(imageB, pictureUv, aspectB, stillB, fitB, focusB), blend);
             float grey = dot(color, vec3(0.299, 0.587, 0.114));
             color = mix(color, vec3(grey), 0.22) * mix(vec3(1.0), tint * 1.5, 0.28);
             color *= 1.0 - vignette * smoothstep(0.15, 1.0, radius);
@@ -7125,10 +7621,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             color += noise * grain;
             float sheen = 1.0 - smoothstep(0.0, 0.13, abs(vUv.x + vUv.y * 0.35 - mod(time * sheenSpeed, 2.0) + 0.4));
             color += vec3(0.10, 0.035, 0.04) * sheen;
-            color += holographic * vec3(0.055, 0.03, 0.035) * (0.5 + 0.5 * sin(vUv.y * 28.0 + time * 0.7));
             float mist = (stillA * (1.0 - blend) + stillB * blend) * (0.5 + 0.5 * sin(vUv.x * 9.0 + vUv.y * 5.0 + time * 0.25));
             color += vec3(0.065, 0.008, 0.012) * mist;
             color *= 1.0 + (stillA * (1.0 - blend) + stillB * blend) * 0.04 * sin(time * 0.6);
+            color *= mix(1.0, 1.6, holographic);
             gl_FragColor = vec4(max(color, 0.0) * fade, mask * opacity);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -7169,11 +7665,22 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       finalGroup.visible = false;
       story.group.add(finalGroup);
       const reflectionMaterial = material.clone();
-      reflectionMaterial.uniforms = { ...uniforms, opacity: { value: 0.12 } };
+      reflectionMaterial.uniforms = { ...uniforms, opacity: { value: 0.12 }, softness: { value: 1.5 } };
       const reflection = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), reflectionMaterial);
       reflection.rotation.x = -Math.PI / 2;
       reflection.visible = false;
       story.group.add(reflection);
+      const preview = new THREE.Mesh(picture.geometry, material.clone());
+      const outgoing = new THREE.Mesh(picture.geometry, material.clone());
+      for (const mesh of [preview, outgoing]) {
+        mesh.material.uniforms.imageA.value.dispose();
+        mesh.material.uniforms.imageB.value.dispose();
+        mesh.material.uniforms.imageA.value = black;
+        mesh.material.uniforms.imageB.value = black;
+      }
+      preview.renderOrder = outgoing.renderOrder = 10;
+      preview.visible = outgoing.visible = false;
+      story.group.add(preview, outgoing);
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
         map: itachiAuraTexture, color: 0xe5a263, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide
       }));
@@ -7181,9 +7688,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       pool.visible = false;
       story.group.add(pool);
       let saved = null;
-      try { saved = JSON.parse(localStorage.getItem(STORY_MEDIA_STORAGE_KEY) || 'null'); }
+      let migrated = false;
+      try {
+        saved = JSON.parse(localStorage.getItem(STORY_MEDIA_STORAGE_KEY) || 'null');
+        migrated = !!localStorage.getItem(CHAPTER_7_MIRROR_STORAGE_KEY);
+      }
       catch (error) { console.warn('[Story media] Saved mapping could not be read:', error); }
       const mapping = STORY_MEDIA.map((playlist, chapterIndex) => playlist.map((entry, entryIndex) => {
+        if (chapterIndex === 6 && !migrated) return { ...entry };
         const value = chapterIndex === 6 && saved?.[chapterIndex]?.length !== playlist.length ? null : saved?.[chapterIndex]?.[entryIndex];
         if (!value || (!STORY_MEDIA_CATALOG.includes(value.file) && !(chapterIndex === 6 && CHAPTER_7_PLAYLIST.includes(value.file)))) return { ...entry };
         return { file: value.file, type: value.file.endsWith('.png') ? 'image' : value.file.endsWith('.mp4') ? 'video' : 'gif',
@@ -7197,15 +7709,22 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           cropTop: Number.isFinite(value.cropTop) ? THREE.MathUtils.clamp(value.cropTop, 0, 0.3) : entry.cropTop,
           zoom: Number.isFinite(value.zoom) ? THREE.MathUtils.clamp(value.zoom, 1, 3) : entry.zoom };
       }));
-      story.media = { group, material, uniforms, edge, black, mapping, finalGroup, finalPicture, finalEdge, reflection, pool, finalSlide: 0,
-        stationIndex: -1, sources: [],
-        current: 0, generation: 0, abort: null, fade: 0, transitionElapsed: null, chapter7Elapsed: 0, statusTimer: null };
+      if (!migrated && saved) {
+        try { localStorage.setItem(STORY_MEDIA_STORAGE_KEY, JSON.stringify(mapping)); }
+        catch (error) { console.warn('[Story media] Mapping could not be updated:', error); }
+      }
+      story.media = { group, material, uniforms, edge, black, mapping, finalGroup, finalPicture, finalEdge, reflection, pool, preview, outgoing, outgoingTextures: [], outgoingFade: 0, finalSlide: 0,
+        stationIndex: -1, sources: [], preload: null, activeLoad: null, videoOffset: 0,
+        current: 0, generation: 0, abort: null, fade: 0, playing: false, hasPlayed: false,
+        transitionElapsed: null, chapter7Elapsed: 0, statusTimer: null };
     }
 
     function releaseStoryMedia(story) {
       const media = story.media;
       if (!media) return;
       media.generation++;
+      if (media.activeLoad) media.activeLoad.valid = false;
+      media.activeLoad = null;
       media.abort?.abort();
       media.abort = null;
       for (const source of media.sources) {
@@ -7222,7 +7741,92 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       media.uniforms.imageA.value = media.black;
       media.uniforms.imageB.value = media.black;
       media.current = 0; media.transitionElapsed = null; media.chapter7Elapsed = 0;
+      media.playing = false; media.hasPlayed = false;
       media.fade = 0; media.uniforms.fade.value = 0; media.uniforms.time.value = 0;
+    }
+
+    function releaseStoryPreload(media) {
+      const preload = media.preload;
+      if (!preload) return;
+      preload.valid = false;
+      preload.abort.abort();
+      for (const source of preload.sources) {
+        if (!source) continue;
+        if (source.video?.storyMediaOwner === source) {
+          source.video.pause(); source.video.removeAttribute('src'); source.video.load(); source.video.storyMediaOwner = null;
+        }
+        source.texture?.dispose();
+        for (const frame of source.frames || []) frame.image?.close?.();
+        source.frames = null;
+        if (source.canvas) { source.canvas.width = 1; source.canvas.height = 1; }
+      }
+      media.preload = null;
+    }
+
+    function clearOutgoingStoryMedia(media) {
+      media.outgoing.visible = false;
+      for (const texture of media.outgoingTextures) texture.dispose();
+      media.outgoingTextures = [];
+      media.outgoingFade = 0;
+    }
+
+    function fadeOutgoingStoryMedia(media) {
+      clearOutgoingStoryMedia(media);
+      if (media.stationIndex < 0 || media.fade <= 0) return;
+      const outgoing = media.outgoing;
+      const original = media.stationIndex === 6 ? media.finalGroup : media.group;
+      outgoing.position.copy(original.position);
+      outgoing.rotation.copy(original.rotation);
+      outgoing.scale.copy(original.scale);
+      for (const key of Object.keys(media.uniforms)) {
+        const value = media.uniforms[key].value;
+        const target = outgoing.material.uniforms[key];
+        if (key === 'imageA' || key === 'imageB') {
+          const image = value?.image;
+          const width = image?.videoWidth || image?.width;
+          const height = image?.videoHeight || image?.height;
+          if (!width || !height) { target.value = media.black; continue; }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+          const texture = new THREE.CanvasTexture(canvas);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          media.outgoingTextures.push(texture);
+          target.value = texture;
+        } else if (target.value?.copy && (value?.isVector2 || value?.isVector4 || value?.isColor)) {
+          target.value.copy(value);
+        } else target.value = value;
+      }
+      media.outgoingFade = media.fade;
+      outgoing.visible = true;
+    }
+
+    function preloadStoryMedia(story, stationIndex) {
+      const media = story.media;
+      if (media.preload?.stationIndex === stationIndex) return;
+      releaseStoryPreload(media);
+      if (stationIndex < 0) return;
+      const preload = { stationIndex, valid: true, abort: new AbortController(),
+        videoOffset: media.videoOffset === 0 ? 3 : 0,
+        sources: media.mapping[stationIndex].map(() => undefined) };
+      media.preload = preload;
+      const isCurrent = () => preload.valid && !story.stopped;
+      media.mapping[stationIndex].forEach((entry, index) => {
+        loadStorySource(entry, preload.abort.signal, isCurrent, preload.videoOffset + index, (source) => {
+          if (isCurrent()) preload.sources[index] = source;
+        }).then((source) => {
+          if (isCurrent()) preload.sources[index] = source;
+          else {
+            source?.texture?.dispose();
+            for (const frame of source?.frames || []) frame.image?.close?.();
+          }
+        }).catch((error) => {
+          if (error.name !== 'AbortError' && isCurrent()) {
+            console.error(`[Story media] ${entry.file}: ${error.message}`);
+            preload.sources[index] = null;
+          }
+        });
+      });
     }
 
     async function fetchStoryMedia(file, signal, optional = false) {
@@ -7241,7 +7845,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       return null;
     }
 
-    async function loadStorySource(entry, signal, isCurrent, sourceIndex) {
+    async function loadStorySource(entry, signal, isCurrent, sourceIndex, onReady) {
       let file = entry.file;
       let type = entry.type;
       let located = null;
@@ -7287,6 +7891,26 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             return null;
           }
           video.currentTime = (Number.isFinite(video.duration) ? video.duration : 0) * entry.startFraction;
+          await new Promise((resolve, reject) => {
+            const finish = (error) => {
+              clearTimeout(timer);
+              video.removeEventListener('loadeddata', onReady);
+              video.removeEventListener('seeked', onReady);
+              video.removeEventListener('error', onError);
+              signal.removeEventListener('abort', onAbort);
+              if (error) reject(error); else resolve();
+            };
+            const onReady = () => { if (video.readyState >= 2 && !video.seeking) finish(); };
+            const onError = () => finish(new Error('video frame could not be loaded'));
+            const onAbort = () => finish(new DOMException('Aborted', 'AbortError'));
+            const timer = setTimeout(() => finish(new Error('video frame timed out')), 10000);
+            video.addEventListener('loadeddata', onReady);
+            video.addEventListener('seeked', onReady);
+            video.addEventListener('error', onError, { once: true });
+            signal.addEventListener('abort', onAbort, { once: true });
+            onReady();
+          });
+          if (!isCurrent()) return null;
           source.duration = video.duration * 1000;
           source.texture = new THREE.VideoTexture(video);
           source.aspect = video.videoWidth / video.videoHeight;
@@ -7314,12 +7938,23 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const canvas = document.createElement('canvas');
           canvas.width = Math.max(1, Math.round(gif.lsd.width * scale)); canvas.height = Math.max(1, Math.round(gif.lsd.height * scale));
           const context = canvas.getContext('2d', { willReadFrequently: true });
+          const displayCanvas = document.createElement('canvas');
+          displayCanvas.width = canvas.width; displayCanvas.height = canvas.height;
+          source.canvas = displayCanvas; source.texture = new THREE.CanvasTexture(displayCanvas);
+          source.texture.colorSpace = THREE.SRGBColorSpace;
+          source.aspect = canvas.width / canvas.height;
+          source.loading = true;
+          let published = false;
           const patchCanvas = document.createElement('canvas');
           const patchContext = patchCanvas.getContext('2d');
           let previous = null;
           let saved = null;
           for (let index = 0; index < rawFrames.length; index++) {
-            if (!isCurrent()) { for (const frame of source.frames) frame.image?.close?.(); return null; }
+            if (!isCurrent()) {
+              for (const frame of source.frames || []) frame.image?.close?.();
+              source.texture?.dispose();
+              return null;
+            }
             if (previous?.disposalType === 2) context.clearRect(previous.dims.left * scale, previous.dims.top * scale, previous.dims.width * scale, previous.dims.height * scale);
             else if (previous?.disposalType === 3 && saved) context.putImageData(saved, 0, 0);
             const frame = decoder.decompressFrame(rawFrames[index], gif.gct, true);
@@ -7329,23 +7964,43 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             context.drawImage(patchCanvas, frame.dims.left * scale, frame.dims.top * scale, frame.dims.width * scale, frame.dims.height * scale);
             const delay = Math.max(20, frame.delay || 100);
             source.duration += delay;
-            if (index % stride === 0) source.frames.push({ image: await createImageBitmap(canvas), delay });
-            else source.frames[source.frames.length - 1].delay += delay;
+            if (index % stride === 0) {
+              const image = await createImageBitmap(canvas);
+              if (!isCurrent()) {
+                image.close();
+                for (const frame of source.frames || []) frame.image?.close?.();
+                source.texture?.dispose();
+                return null;
+              }
+              source.frames.push({ image, delay });
+              if (!published && entry.startFraction === 0) {
+                advanceStorySource(source, 0, false);
+                onReady(source);
+                published = true;
+              }
+            } else source.frames[source.frames.length - 1].delay += delay;
             previous = frame;
             if (CHAPTER_7_PLAYLIST.includes(entry.file) || index % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 0));
           }
-          context.clearRect(0, 0, canvas.width, canvas.height);
-          source.canvas = canvas; source.texture = new THREE.CanvasTexture(canvas); source.aspect = canvas.width / canvas.height;
+          if (!isCurrent()) {
+            for (const frame of source.frames || []) frame.image?.close?.();
+            source.texture?.dispose();
+            return null;
+          }
+          source.loading = false;
           console.info(`[Story media] ${file}: ${rawFrames.length} frames, kept ${source.frames.length}${stride === 2 ? ' (every second frame; combined delays)' : ''}, ${canvas.width}x${canvas.height}, ${Math.round(buffer.byteLength / 1024)} KiB source, up to 24 MiB decoded.`);
         }
         source.texture.colorSpace = THREE.SRGBColorSpace;
-        source.elapsed = source.duration * entry.startFraction;
+        if (source.index < 0) source.elapsed = source.duration * entry.startFraction;
         console.info(`[Story media] Ready: ${file} (${type}).`);
         return source;
       } catch (error) {
         if (source.video?.storyMediaOwner === source) { source.video.pause(); source.video.removeAttribute('src'); source.video.load(); source.video.storyMediaOwner = null; }
         source.video = null;
-        for (const frame of source.frames) frame.image?.close?.();
+        for (const frame of source.frames || []) frame.image?.close?.();
+        source.texture?.dispose();
+        source.frames = [];
+        source.loading = false;
         if (error.name === 'AbortError' || !isCurrent()) return null;
         console.error(`[Story media] ${file}: ${error.message}. Trying the first frame as a still.`);
         try {
@@ -7379,16 +8034,28 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function startStoryMedia(story, stationIndex, initialIndex = 0, preserveFade = false) {
       const media = story.media;
       const previousFade = media.fade;
+      const preload = !preserveFade && initialIndex === 0 && media.preload?.stationIndex === stationIndex ? media.preload : null;
+      if (preload) media.preload = null;
       releaseStoryMedia(story);
       media.stationIndex = stationIndex;
       media.current = initialIndex;
       if (preserveFade) media.fade = media.uniforms.fade.value = previousFade;
+      if (preload) {
+        media.activeLoad = preload;
+        media.abort = preload.abort;
+        media.videoOffset = preload.videoOffset;
+        media.sources = preload.sources;
+        return;
+      }
+      media.videoOffset = media.preload?.videoOffset === 0 ? 3 : 0;
       media.abort = new AbortController();
       const generation = media.generation;
       const isCurrent = () => !story.stopped && media.generation === generation;
       media.sources = media.mapping[stationIndex].map(() => undefined);
       media.mapping[stationIndex].forEach((entry, index) => {
-        loadStorySource(entry, media.abort.signal, isCurrent, index).then((source) => {
+        loadStorySource(entry, media.abort.signal, isCurrent, media.videoOffset + index, (source) => {
+          if (isCurrent()) media.sources[index] = source;
+        }).then((source) => {
           if (!isCurrent()) {
             source?.texture?.dispose();
             for (const frame of source?.frames || []) frame.image?.close?.();
@@ -7419,7 +8086,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         return;
       }
       if (playing && !source.ended) source.elapsed += delta * 1000 * source.entry.playbackRate;
-      if (source.elapsed >= source.duration) {
+      if (!source.loading && source.elapsed >= source.duration) {
         if (source.entry.loop) source.elapsed %= source.duration;
         else { source.elapsed = Math.max(0, source.duration - 1); source.ended = true; }
       }
@@ -7436,51 +8103,95 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }
     }
 
+    function resetStorySource(source) {
+      if (!source) return;
+      source.ended = false;
+      source.elapsed = source.duration * source.entry.startFraction;
+      if (source.video) {
+        source.video.pause();
+        source.video.currentTime = source.elapsed / 1000;
+      } else {
+        source.index = -1;
+        advanceStorySource(source, 0, false);
+      }
+    }
+
     function updateStoryMedia(story, time, delta) {
       const media = story.media;
+      story.mediaActive = null;
+      if (media.outgoing.visible) {
+        media.outgoingFade = Math.max(0, media.outgoingFade - delta);
+        media.outgoing.material.uniforms.fade.value = media.outgoingFade;
+        if (media.outgoingFade === 0) clearOutgoingStoryMedia(media);
+      }
       const finalStation = story.stations[6];
       const finalDistance = Math.hypot(player.feet.x - finalStation.x, player.feet.z - finalStation.z);
-      const targetSlide = (1 - THREE.MathUtils.smoothstep(finalDistance, 9, 20)) * TSUKUYOMI_PATH_WIDTH * CHAPTER_7_SLIDE_DISTANCE;
+      const targetSlide = finalDistance < STATION_RADIUS ? CHAPTER_7_SLIDE_DISTANCE : 0;
       media.finalSlide += (targetSlide - media.finalSlide) * (1 - Math.exp(-delta * 1.2));
-      const finalWidth = finalStation.panelWidth * CHAPTER_7_MIRROR_SCALE;
-      const finalHeight = finalWidth * 9 / 16;
-      const itachi = genjutsu.world.reveal;
-      const faceY = itachi.top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 +
-        itachi.height * ITACHI_EYE_HEIGHT_RATIO + ITACHI_BOB_AMOUNT * darkItachiSettings.scale / 2;
-      const faceDistance = player.feet.z - itachi.center.z;
-      const faceSideZ = finalStation.z - Math.sign(faceDistance) * Math.sin(0.5) * finalWidth / 2;
-      const faceFraction = Math.abs(faceDistance) > 0.001 ?
-        THREE.MathUtils.clamp((player.feet.z - faceSideZ) / faceDistance, 0, 1) : 0;
-      const sightlineY = THREE.MathUtils.lerp(player.feet.y + eyeHeight, faceY, faceFraction);
-      const finalY = Math.max(finalStation.ground + CHAPTER_7_MIRROR_HEIGHT,
-        finalStation.ground + finalStation.height + 0.2 + finalHeight / 2, sightlineY + 0.3 + finalHeight / 2);
-      media.finalGroup.position.set(finalStation.x + media.finalSlide, finalY, finalStation.z + 0.08);
+      const mirror = finalStation.mirror;
+      const finalWidth = mirror.width;
+      const finalHeight = mirror.height;
+      media.finalGroup.position.set(mirror.x + media.finalSlide, mirror.y, mirror.z);
       media.finalGroup.scale.set(finalWidth, finalHeight, 1);
       const yaw = Math.atan2(player.feet.x - media.finalGroup.position.x, player.feet.z - media.finalGroup.position.z);
-      const targetYaw = finalDistance < 20 ? THREE.MathUtils.clamp(yaw, -0.5, 0.5) : 0;
+      const targetYaw = finalDistance < 20 ? THREE.MathUtils.clamp(yaw, -CHAPTER_7_MIRROR_MAX_TURN, CHAPTER_7_MIRROR_MAX_TURN) : 0;
       media.finalGroup.rotation.y += (targetYaw - media.finalGroup.rotation.y) * (1 - Math.exp(-delta * 1.2));
       media.finalGroup.visible = finalDistance < 100;
       media.finalPicture.visible = media.stationIndex === 6;
       media.finalEdge.material.opacity = 0.3 + 0.08 * Math.sin(time * 0.001);
-      media.reflection.position.set(finalStation.x + media.finalSlide, finalStation.ground + 0.035, finalStation.z + 2.2);
+      media.reflection.position.set(mirror.x + media.finalSlide, finalStation.ground + 0.035, mirror.z + 2.2);
       media.reflection.scale.set(finalWidth, finalHeight * 1.2, 1);
-      media.reflection.visible = media.stationIndex === 6 && story.active?.chapter === finalStation.chapter;
-      media.pool.position.set(finalStation.x + media.finalSlide, finalStation.ground + 0.025, finalStation.z);
+      media.pool.position.set(mirror.x + media.finalSlide, finalStation.ground + 0.025, mirror.z);
       media.pool.scale.set(finalWidth * 1.4, finalWidth * 1.1, 1);
       media.pool.visible = finalDistance < 60;
       let nearestIndex = -1;
-      let nearestDistance = (STATION_RADIUS * 2) ** 2;
+      let nearestDistance = MEDIA_PRELOAD_DISTANCE;
       story.stations.forEach((station, index) => {
-        const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
-        if (distance < nearestDistance) { nearestDistance = distance; nearestIndex = index; }
+        const distance = player.feet.z - station.z;
+        if (distance >= 0 && distance < nearestDistance) { nearestDistance = distance; nearestIndex = index; }
       });
+      if (story.active) nearestIndex = story.stations.indexOf(story.active);
+      const withinPreload = nearestIndex >= 0;
+      if (!withinPreload && media.stationIndex >= 0 && media.fade > 0) nearestIndex = media.stationIndex;
       if (nearestIndex !== media.stationIndex) {
+        fadeOutgoingStoryMedia(media);
         if (nearestIndex < 0) { releaseStoryMedia(story); media.stationIndex = -1; }
         else startStoryMedia(story, nearestIndex);
       }
+      const nextStationIndex = nearestIndex + 1;
+      const nextStation = story.stations[nextStationIndex];
+      const nextDistance = nextStation ? player.feet.z - nextStation.z : Infinity;
+      preloadStoryMedia(story, nextDistance >= 0 && nextDistance <= MEDIA_PRELOAD_DISTANCE ? nextStationIndex : -1);
+      let preloadIndex = 0;
+      while (media.preload?.sources[preloadIndex] === null) preloadIndex++;
+      const preloaded = media.preload?.sources[preloadIndex];
+      media.preview.visible = !!preloaded && !!nextStation;
+      if (media.preview.visible) {
+        advanceStorySource(preloaded, 0, false);
+        const previewUniforms = media.preview.material.uniforms;
+        const isFinal = nextStationIndex === 6;
+        const width = isFinal ? nextStation.mirror.width : nextStation.width * 2;
+        const height = isFinal ? nextStation.mirror.height : nextStation.height * 2;
+        media.preview.position.set(isFinal ? nextStation.mirror.x : nextStation.x,
+          isFinal ? nextStation.mirror.y : nextStation.panelY, isFinal ? nextStation.mirror.z : nextStation.z + 0.08);
+        media.preview.rotation.set(0, isFinal ? media.finalGroup.rotation.y : 0, 0);
+        media.preview.scale.set(width, height, 1);
+        previewUniforms.imageA.value = preloaded.texture;
+        previewUniforms.imageB.value = media.black;
+        previewUniforms.aspectA.value = preloaded.aspect;
+        previewUniforms.mirrorAspect.value = width / height;
+        previewUniforms.fitA.value.set(['contain', 'cover', 'focus'].indexOf(preloaded.entry.fitMode),
+          preloaded.entry.cropTop, preloaded.entry.cropBottom, preloaded.entry.zoom);
+        previewUniforms.focusA.value.set(preloaded.entry.focusX, preloaded.entry.focusY);
+        previewUniforms.stillA.value = preloaded.type === 'image' ? 1 : 0;
+        previewUniforms.blend.value = 0;
+        previewUniforms.fade.value = 0.1;
+        previewUniforms.opacity.value = isFinal ? CHAPTER_7_MIRROR_OPACITY : 1;
+        previewUniforms.holographic.value = isFinal ? 1 : 0;
+      }
       media.group.visible = nearestIndex >= 0 && nearestIndex !== 6;
       media.finalPicture.visible = nearestIndex === 6;
-      media.reflection.visible = nearestIndex === 6 && story.active?.chapter === finalStation.chapter;
+      media.reflection.visible = nearestIndex === 6 && (media.playing || media.fade > 0);
       if (nearestIndex < 0) return;
       const station = story.stations[nearestIndex];
       const width = nearestIndex === 6 ? finalWidth : station.width * 2;
@@ -7490,15 +8201,23 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       media.uniforms.mirrorAspect.value = width / height;
       media.uniforms.opacity.value = nearestIndex === 6 ? CHAPTER_7_MIRROR_OPACITY : 1;
       media.uniforms.holographic.value = nearestIndex === 6 ? 1 : 0;
-      const playing = story.active?.chapter === station.chapter;
-      media.fade += ((playing ? 1 : 0) - media.fade) * (1 - Math.exp(-delta * 1.5));
-      media.uniforms.fade.value = media.fade;
-      media.uniforms.time.value += delta;
-      media.edge.material.opacity = 0.32 + 0.12 * Math.sin(time * 0.0012);
+      const playing = story.active === station;
+      if (playing) story.mediaActive = station;
+      if (playing && !media.playing && media.hasPlayed) {
+        media.current = 0; media.transitionElapsed = null; media.chapter7Elapsed = 0;
+        for (const item of media.sources) resetStorySource(item);
+      }
+      media.playing = playing;
+      if (playing) media.hasPlayed = true;
       let source = media.sources[media.current];
       if (source === null && media.current + 1 < media.sources.length) source = media.sources[++media.current];
       let next = media.sources[media.current + 1];
-      advanceStorySource(source, delta, playing);
+      const targetFade = playing && source ? 1 : !media.hasPlayed && withinPreload && source ? 0.1 : 0;
+      media.fade = THREE.MathUtils.clamp(media.fade + Math.sign(targetFade - media.fade) * Math.min(delta, Math.abs(targetFade - media.fade)), 0, 1);
+      media.uniforms.fade.value = media.fade;
+      media.uniforms.time.value += delta;
+      media.edge.material.opacity = 0.32 + 0.12 * Math.sin(time * 0.0012);
+      advanceStorySource(source, delta, playing && media.transitionElapsed === null);
       if (playing && nearestIndex === 6 && source && media.transitionElapsed === null) media.chapter7Elapsed += delta;
       const chapter7Ready = nearestIndex === 6 && media.chapter7Elapsed >= CHAPTER_7_CLIP_DURATION;
       if (playing && chapter7Ready && next === null && media.current + 1 < media.sources.length) {
@@ -7508,6 +8227,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (playing && next && media.transitionElapsed === null && (chapter7Ready || (nearestIndex !== 6 && source?.ended))) media.transitionElapsed = 0;
       if (playing && media.transitionElapsed !== null) media.transitionElapsed += delta;
       const blend = media.transitionElapsed === null ? 0 : THREE.MathUtils.clamp(media.transitionElapsed / (nearestIndex === 6 ? CHAPTER_7_CROSSFADE : STORY_MEDIA_CROSSFADE), 0, 1);
+      if (media.transitionElapsed !== null) advanceStorySource(source, 0, false);
       advanceStorySource(next, delta, playing && blend > 0);
       if (blend >= 1) {
         media.current++; media.transitionElapsed = null; media.chapter7Elapsed = 0;
@@ -7618,6 +8338,22 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         const panelHeight = chapter.side === 'center' ? 1.2 : 4.2;
         const panelY = chapter.side === 'center' ? ground + 4.4 : centerY;
         story.stations[index] = { chapter, x, z, ground, width, height, centerY, panelWidth, panelHeight, panelY };
+        if (index === 6) {
+          const mirrorX = STORY_START_POINT.x + CHAPTER_7_MIRROR_SIDE_DISTANCE;
+          const mirrorZ = z + 9;
+          origin.set(mirrorX, FALL_HEIGHT, mirrorZ);
+          ray.set(origin, down);
+          const mirrorHit = ray.intersectObjects([worldState.path, worldState.floor])[0];
+          const mirrorGround = mirrorHit ? mirrorHit.point.y : worldState.landing.y;
+          const itachi = worldState.reveal;
+          const faceY = itachi.top + ITACHI_HOVER_HEIGHT * darkItachiSettings.scale / 2 + itachi.height * ITACHI_EYE_HEIGHT_RATIO;
+          const mirrorHeight = Math.min(story.stations[5].height * 2 * CHAPTER_7_MIRROR_SCALE, Math.max(0.1, (faceY - mirrorGround - 0.5) / 1.049));
+          const mirrorWidth = mirrorHeight * story.stations[5].width / story.stations[5].height;
+          story.stations[index].mirror = { x: mirrorX, y: mirrorGround + mirrorHeight * 0.509, z: mirrorZ,
+            ground: mirrorGround, width: mirrorWidth, height: mirrorHeight, yaw: 0 };
+          try { localStorage.setItem(CHAPTER_7_MIRROR_STORAGE_KEY, JSON.stringify(story.stations[index].mirror)); }
+          catch (error) { console.warn('[Story media] Mirror placement could not be saved:', error); }
+        }
         dummy.position.set(x, centerY, z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(width, height, 1);
@@ -7651,13 +8387,26 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       for (const mesh of [story.frames, story.panels, story.numbers, story.groundRings, story.pillars]) mesh.instanceMatrix.needsUpdate = true;
       worldState.world.updateMatrixWorld(true);
       for (const gate of story.gates) {
-        const fraction = STORY_CHAPTERS[gate.chapterIndex].position + (gate.gateIndex ? GATE_OFFSET : -GATE_OFFSET);
-        const z = THREE.MathUtils.lerp(STORY_START_POINT.z, endZ, fraction);
-        origin.set(worldState.path.position.x, FALL_HEIGHT, z);
+        let fraction = STORY_CHAPTERS[gate.chapterIndex].position + (gate.gateIndex ? GATE_OFFSET : -GATE_OFFSET);
+        if (gate.chapterIndex === 6 && !gate.gateIndex) {
+          fraction = (story.stations[6].mirror.z - STORY_START_POINT.z) / (endZ - STORY_START_POINT.z) - GATE_OFFSET;
+        }
+        const z = gate.chapterIndex === 6 && gate.gateIndex ? endZ + 0.65 :
+          THREE.MathUtils.lerp(STORY_START_POINT.z, endZ, fraction);
+        fraction = (z - STORY_START_POINT.z) / (endZ - STORY_START_POINT.z);
+        origin.set(STORY_START_POINT.x, FALL_HEIGHT, z);
         ray.set(origin, down);
         const hit = ray.intersectObjects([worldState.path, worldState.floor, worldState.platform])[0];
-        gate.group.position.set(worldState.path.position.x, hit ? hit.point.y : worldState.landing.y, z);
+        gate.group.position.set(STORY_START_POINT.x, hit ? hit.point.y : worldState.landing.y, z);
+        gate.group.rotation.set(0, 0, 0);
         gate.previousSide = null;
+        console.info(`[Story gate] Chapter ${gate.chapterIndex + 1}.${gate.gateIndex + 1}: fraction ${fraction.toFixed(4)}, position ${gate.group.position.toArray().map((value) => value.toFixed(2)).join(', ')}, rotation ${gate.group.rotation.toArray().slice(0, 3).map((value) => value.toFixed(2)).join(', ')}.`);
+      }
+      for (let index = 0; index < story.stations.length; index++) {
+        const start = story.gates[index * 2].group.position.z + ZONE_LEAD;
+        const end = story.gates[index * 2 + 1].group.position.z - ZONE_TAIL;
+        story.stations[index].zone = { start, end };
+        console.info(`[Story zone] Chapter ${index + 1}: start ${((start - STORY_START_POINT.z) / (endZ - STORY_START_POINT.z)).toFixed(4)}, end ${((end - STORY_START_POINT.z) / (endZ - STORY_START_POINT.z)).toFixed(4)}.`);
       }
       const fightStation = story.stations.find((station) => station.chapter.photos.includes(FIGHT_SCENE_FILE));
       if (fightStation && story.fight) story.fight.group.position.set(fightStation.x, fightStation.panelY, fightStation.z + 0.05);
@@ -7746,6 +8495,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       createStoryMedia(story);
       worldState.storyTextures.push(story.media.black);
       repositionStory(worldState);
+      createStoryPolish(story, worldState);
+      createStoryAudio(story);
       document.querySelector('#story-counter').hidden = false;
       document.querySelector('#story-counter').textContent = `Memories 0 / ${count}`;
       try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [] })); }
@@ -7785,7 +8536,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (!fight.frames) return;
       const station = story.stations.find((entry) => entry.chapter.photos.includes(FIGHT_SCENE_FILE));
       if (!station) return;
-      const active = story.active?.chapter === station.chapter;
+      const active = story.mediaActive?.chapter === station.chapter;
       fight.image.material.opacity = active ? 1 : 0.65;
       fight.border.material.opacity = active ? 0.95 : 0.55;
       const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
@@ -7819,6 +8570,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       state.world.storyTextures = state.world.storyTextures.filter((texture) => !gateTextures.has(texture));
       for (const gate of state.world.story.gates) disposeGenjutsuObject(gate.group);
       releaseStoryMedia(state.world.story);
+      releaseStoryPreload(state.world.story.media);
+      clearOutgoingStoryMedia(state.world.story.media);
+      stopStoryAudio(state.world.story);
+      document.querySelector('#story-wash').style.opacity = '0';
+      camera.fov = state.world.story.polish.baseFov;
+      camera.updateProjectionMatrix();
+      state.world.story.polish.group.visible = false;
       clearTimeout(state.world.story.media.statusTimer);
       document.querySelector('#story-media-status').hidden = true;
       document.querySelector('#story-title').style.opacity = '0';
@@ -7831,13 +8589,17 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const worldState = state.world;
       const story = worldState.story;
       if (!story) return;
-      updateStoryGates(story, time, delta);
       let nearest = null;
-      let nearestDistance = STATION_RADIUS * STATION_RADIUS;
+      let nearestDistance = Infinity;
       for (const station of story.stations) {
-        const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
-        if (distance < nearestDistance) { nearest = station; nearestDistance = distance; }
+        const zone = station.zone;
+        const distance = Math.abs(player.feet.z - (zone.start + zone.end) / 2);
+        if (player.feet.z <= zone.start && player.feet.z >= zone.end && distance < nearestDistance) {
+          nearest = station; nearestDistance = distance;
+        }
       }
+      if (story.active?.chapter.number === 7 && player.feet.z < story.active.zone.end && (time - story.activeAt) / 1000 <
+          story.active.chapter.lines.length * (story.active.chapter.lineSeconds + 0.35)) nearest = story.active;
       if (nearest !== story.active) {
         story.active = nearest;
         story.activeAt = time;
@@ -7855,29 +8617,39 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           catch (error) { console.warn('[Story] Could not save story progress:', error); }
           console.info(`[Story] Chapter ${nearest.chapter.number}: ${nearest.chapter.title}.`);
         }
-        if (state.theme) {
-          const gain = state.theme.storyGain.gain;
-          const now = listener.context.currentTime;
-          gain.cancelScheduledValues(now);
-          gain.setTargetAtTime(nearest?.chapter.musicVolume ?? 1, now, STORY_MUSIC_BLEND_TIME / 3);
-        }
       }
+      const previousMediaActive = story.mediaActive;
       updateStoryMedia(story, time, delta);
+      updateStoryGates(story, time, delta);
+      updateStoryAudio(story, time);
+      if (state.theme && previousMediaActive !== story.mediaActive) {
+        const gain = state.theme.storyGain.gain;
+        const now = listener.context.currentTime;
+        gain.cancelScheduledValues(now);
+        gain.setTargetAtTime(story.mediaActive?.chapter.musicVolume ?? 1, now, STORY_MUSIC_BLEND_TIME / 3);
+      }
       const active = story.active;
       story.activeStrength += ((active ? 1 : 0) - story.activeStrength) * (1 - Math.exp(-delta * 3));
-      if (active) {
-        const chapter = active.chapter;
+      const effectActive = story.mediaActive;
+      if (effectActive) story.lastMediaActive = effectActive;
+      story.effectStrength = (story.effectStrength || 0) + ((effectActive ? 1 : 0) - (story.effectStrength || 0)) * (1 - Math.exp(-delta * 3));
+      const effectStation = effectActive || story.lastMediaActive;
+      if (effectStation) {
+        const chapter = effectStation.chapter;
         story.activeFrame.geometry = chapter.side === 'center' ? story.archGeometry : story.frameGeometry;
-        story.activeFrame.position.set(active.x, chapter.side === 'center' ? active.ground + 0.1 : active.centerY, active.z + 0.025);
-        story.activeFrame.scale.set(active.width, active.height, 1);
-        story.activeFrame.material.opacity = story.activeStrength * (0.25 + chapter.intensity * 0.14);
-        story.activePanel.position.set(active.x, active.panelY, active.z + 0.015);
-        story.activePanel.scale.set(chapter.side === 'center' ? 0 : active.panelWidth, chapter.side === 'center' ? 0 : active.panelHeight, 1);
-        story.activePanel.material.opacity = story.activeStrength * 0.18;
-        story.activeGround.position.set(active.x, active.ground + 0.04, active.z);
+        story.activeFrame.position.set(effectStation.x, chapter.side === 'center' ? effectStation.ground + 0.1 : effectStation.centerY, effectStation.z + 0.025);
+        story.activeFrame.scale.set(effectStation.width, effectStation.height, 1);
+        story.activeFrame.material.opacity = story.effectStrength * (0.25 + chapter.intensity * 0.14);
+        story.activePanel.position.set(effectStation.x, effectStation.panelY, effectStation.z + 0.015);
+        story.activePanel.scale.set(chapter.side === 'center' ? 0 : effectStation.panelWidth, chapter.side === 'center' ? 0 : effectStation.panelHeight, 1);
+        story.activePanel.material.opacity = story.effectStrength * 0.18;
+        story.activeGround.position.set(effectStation.x, effectStation.ground + 0.04, effectStation.z);
         story.activeGround.rotation.x = -Math.PI / 2;
         story.activeGround.scale.setScalar(chapter.side === 'center' ? 4 : 2.3);
-        story.activeGround.material.opacity = story.activeStrength * (0.25 + chapter.intensity * 0.1);
+        story.activeGround.material.opacity = story.effectStrength * (0.25 + chapter.intensity * 0.1);
+      }
+      if (active) {
+        const chapter = active.chapter;
         const elapsed = (time - story.activeAt) / 1000;
         const titleTime = chapter.number === 3 ? 1.8 : 0.65;
         document.querySelector('#story-title').style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0, titleTime));
@@ -7892,24 +8664,20 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           (1 - THREE.MathUtils.smoothstep(lineTime, chapter.lineSeconds - 0.35, chapter.lineSeconds)) : 0;
         document.querySelector('#story-subtitle').style.opacity = String(opacity);
       } else {
-        const intensity = story.lastActive?.chapter.intensity ?? 1;
-        story.activeFrame.material.opacity = story.activeStrength * (0.25 + intensity * 0.14);
-        story.activePanel.material.opacity = story.activeStrength * 0.18;
-        story.activeGround.material.opacity = story.activeStrength * (0.25 + intensity * 0.1);
         document.querySelector('#story-title').style.opacity = String(story.activeStrength);
         document.querySelector('#story-subtitle').style.opacity = '0';
       }
-      const chapterIndex = active ? active.chapter.number - 1 : -1;
-      const mood = active?.chapter.mood;
+      const chapterIndex = effectActive ? effectActive.chapter.number - 1 : -1;
+      const mood = effectActive?.chapter.mood;
       const blend = 1 - Math.exp(-delta * 3 / STORY_MOOD_BLEND_TIME);
-      story.sky.lerp(active ? story.moods[chapterIndex].sky : worldState.darkSkyColor, blend);
-      story.fog.lerp(active ? story.moods[chapterIndex].fog : story.baseFog, blend);
+      story.sky.lerp(effectActive ? story.moods[chapterIndex].sky : worldState.darkSkyColor, blend);
+      story.fog.lerp(effectActive ? story.moods[chapterIndex].fog : story.baseFog, blend);
       story.density = THREE.MathUtils.lerp(story.density, mood?.density ?? story.baseDensity, blend);
       story.moonGlow = THREE.MathUtils.lerp(story.moonGlow, mood?.moonGlow ?? 1, blend);
       worldState.world.background.copy(story.sky);
       worldState.world.fog.color.copy(story.fog);
       worldState.world.fog.density = story.density;
-      story.edgeStrength = THREE.MathUtils.lerp(story.edgeStrength, active?.chapter.number === 7 ? 0.65 : 0, blend);
+      story.edgeStrength = THREE.MathUtils.lerp(story.edgeStrength, effectActive?.chapter.number === 7 ? 0.65 : 0, blend);
       document.querySelector('#story-edge').style.opacity = String(story.edgeStrength);
       const targetProgress = THREE.MathUtils.clamp((STORY_START_POINT.z - player.feet.z) / Math.max(1, STORY_START_POINT.z - story.endZ), 0, 1);
       story.progress += (targetProgress - story.progress) * (1 - Math.exp(-delta * 1.5));
@@ -7929,6 +8697,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }
       for (const mist of itachi.mist) mist.material.opacity *= 1 + story.progress * STORY_AURA_GROWTH;
       story.roadGlow.material.opacity = story.progress * 0.06;
+      updateStoryPolish(story, time, delta);
       const dummy = story.dummy;
       const distance = Math.max(1, STORY_START_POINT.z - story.endZ);
       for (let index = 0; index < story.guides.count; index++) {
@@ -8384,7 +9153,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       player.feet.y = Math.hypot(player.feet.x - genjutsu.world.reveal.center.x,
         player.feet.z - genjutsu.world.reveal.center.z) <= PLATFORM_RADIUS ? genjutsu.world.platformTop : genjutsu.world.landing.y;
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
-      if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5) beginGenjutsuReturn();
+      const story = genjutsu.world.story;
+      const finalLinesPlaying = story?.active?.chapter.number === 7 &&
+        (performance.now() - story.activeAt) / 1000 < story.active.chapter.lines.length * (story.active.chapter.lineSeconds + 0.35);
+      if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5 && !finalLinesPlaying) beginGenjutsuReturn();
     }
 
     function updateGenjutsu(time, delta) {
