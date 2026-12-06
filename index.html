@@ -286,26 +286,59 @@
     const STORY_FOOTSTEP_VOLUME = 0.018;
     const STORY_FOV_PUSH = 3;
     const KUNAI_LENGTH = 1.4;
+    const KUNAI_NARUTO_LENGTH = 1.4;
     const SHURIKEN_DIAMETER = 0.9;
     const FEATHER_LENGTH = 1.6;
     const LANTERN_HEIGHT = 1.8;
+    const STUCK_LIFETIME = 3.5;
+    const SKY_LANDING_BEHIND = 3;
+    const SKY_LANDING_AHEAD = 28;
+    const SHURIKEN_LANDING_AHEAD = 28;
+    const SHURIKEN_LANDING_BEHIND = 12;
+    const SHURIKEN_LANDING_SIDE = 5.2;
+    const SHURIKEN_TILT_MIN = THREE.MathUtils.degToRad(20);
+    const SHURIKEN_TILT_MAX = THREE.MathUtils.degToRad(60);
     const SKY_FALL_SPEED = 80;
+    const SKY_MIN_FALL_SPEED = 70;
+    const SKY_MAX_FALL_SPEED = 90;
+    const SKY_FEATHER_FALL_SPEED = 5;
+    const SKY_LANTERN_FALL_SPEED = 3.8;
     const SKY_SPIN_SPEED = 20;
+    const SKY_MIN_SPIN_SPEED = 15;
+    const SKY_MAX_SPIN_SPEED = 25;
     const SKY_WAVE_DURATION = 6;
+    const SKY_THIN_WAVE_SECONDS = 1.4;
+    const SKY_HEAVY_WAVE_SECONDS = 4.8;
     const SKY_WEAPON_COUNT = 72;
     const SKY_FEATHER_COUNT = 72;
     const SKY_LANTERN_COUNT = 12;
+    const SKY_CHAPTER3_LANTERN_COUNT = 60;
+    const SKY_CHAPTER7_LANTERN_COUNT = 50;
+    const SKY_LANTERN_HEIGHT_MIN = 2;
+    const SKY_LANTERN_HEIGHT_MAX = 14;
+    const SKY_LANTERN_SIDE_MIN = 2;
+    const SKY_LANTERN_SIDE_MAX = 20;
+    const SKY_LANTERN_HANG_TIME = 8;
+    const LANTERN_REST_TIME = 2.5;
+    const SKY_LANTERN_RISE_MIN = 3;
+    const SKY_LANTERN_RISE_MAX = 5;
+    const KUNAI_SHAKE_STRENGTH = 0.03;
+    const KUNAI_SHOCKWAVE_DURATION = 0.5;
+    const KUNAI_SHOCKWAVE_RADIUS = 1.6;
+    const KUNAI_CRACK_DURATION = 3.5;
+    const SKY_RESTING_LIMIT = 60;
     const SKY_RAIN_COUNT = 600;
     const SKY_RAIN_BOX = Object.freeze({ width: 60, height: 40, depth: 60 });
     const SKY_GLOW_STRENGTH = 0.22;
+    const SKY_LANTERN_GLOW_STRENGTH = 1.6;
     const STORY_EFFECT_SETTINGS = Object.freeze([
       { color: 0xb4a9a0, duration: 7, weapons: 48, feathers: 0, lanterns: 0 },
-      { color: 0xb74e57, duration: 7, weapons: 8, feathers: 0, lanterns: 0 },
-      { color: 0x8d252c, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT },
+      { color: 0xb74e57, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: 0 },
+      { color: 0x8d252c, duration: 7, weapons: 0, feathers: 48, lanterns: 0 },
       { color: 0x729fc2, duration: 7, weapons: 0, feathers: 18, lanterns: 0 },
-      { color: 0xc92236, duration: 7, weapons: 4, feathers: 18, lanterns: 0 },
+      { color: 0xc92236, duration: 7, weapons: 4, feathers: 48, lanterns: 0 },
       { color: 0xcf3a32, duration: 7, weapons: SKY_WEAPON_COUNT, feathers: 0, lanterns: 0 },
-      { color: 0xf3bd6c, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT }
+      { color: 0xf3bd6c, duration: 7, weapons: 0, feathers: SKY_FEATHER_COUNT, lanterns: 0 }
     ]);
     const GATE_OFFSET = 0.03;
     const GATE_WIDTH = 13.2;
@@ -1633,7 +1666,7 @@
     const keys = new Set();
     const loader = new GLTFLoader();
     const SKY_MODEL_FILES = Object.freeze([
-      'minato_kunai.glb', 'shuriken.glb', 'shuriken_2_-_weapon.glb', '3_great_feathers_pack.glb',
+      'minato_kunai.glb', 'kunai_naruto.glb', 'shuriken.glb', 'shuriken_2_-_weapon.glb', '3_great_feathers_pack.glb',
       'japanese_paper_lantern.glb', 'spherical_japanese_paper_lantern.glb'
     ]);
     const skyModelAssets = new Map();
@@ -1650,14 +1683,19 @@
           triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3;
         });
         skyModelAssets.set(file, { gltf, bounds, size, triangles });
-        console.info(`[Sky model] ${file}: ${triangles} triangles; size ${size.toArray().map((value) => value.toFixed(3)).join(', ')}; meshes ${names.join(', ')}${triangles > 8000 ? '; heavy model' : ''}.`);
+        const boundsText = `min ${bounds.min.toArray().map((value) => value.toFixed(3)).join(', ')}; max ${bounds.max.toArray().map((value) => value.toFixed(3)).join(', ')}`;
+        console.info(`[Sky model] ${file}: ${triangles} triangles; bounds ${boundsText}; size ${size.toArray().map((value) => value.toFixed(3)).join(', ')}; meshes ${names.join(', ')}${triangles > 8000 ? '; heavy model' : ''}.`);
+        if (file === 'kunai_naruto.glb') console.info('[Sky model] kunai_naruto.glb found.');
         const info = gltf.parser.json.asset?.extras || {};
-        document.querySelector('#credits').append(document.createElement('br'),
-          `${info.title || file} by ${info.author || '[CREATOR]'}, ${info.license || '[LICENSE]'} (Sketchfab)`);
+        const credit = file === 'kunai_naruto.glb' ?
+          `Naruto kunai model by ${info.author || '[CREATOR]'}, ${info.license || '[LICENSE]'} (Sketchfab)` :
+          `${info.title || file} by ${info.author || '[CREATOR]'}, ${info.license || '[LICENSE]'} (Sketchfab)`;
+        document.querySelector('#credits').append(document.createElement('br'), credit);
       } catch (error) {
         skyModelAssets.set(file, null);
         console.warn(`[Sky model] ${file} unavailable; using fallback:`, error.message);
-        document.querySelector('#credits').append(document.createElement('br'), `${file} by [CREATOR AND LICENSE] (Sketchfab)`);
+        document.querySelector('#credits').append(document.createElement('br'), file === 'kunai_naruto.glb' ?
+          'Naruto kunai model by [CREATOR AND LICENSE] (Sketchfab)' : `${file} by [CREATOR AND LICENSE] (Sketchfab)`);
       }
     }));
     let edoItachiAsset = null;
@@ -7120,7 +7158,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       source.start(now); source.stop(now + duration + 0.02);
     }
 
-    function storyImpactCue(story, x) {
+    function storyImpactCue(story, x, metal = false) {
       const audio = story.audio;
       if (!audio || audio.context.state !== 'running') return;
       const now = audio.context.currentTime;
@@ -7138,6 +7176,22 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         audio.transients.add(transient);
         source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); audio.transients.delete(transient); };
         source.start(now); source.stop(now + 0.18);
+      }
+      if (metal) {
+        const source = audio.context.createOscillator();
+        const gain = audio.context.createGain();
+        const pan = audio.context.createStereoPanner();
+        source.type = 'triangle';
+        source.frequency.setValueAtTime(112 + Math.random() * 36, now);
+        source.frequency.exponentialRampToValueAtTime(58, now + 0.22);
+        gain.gain.setValueAtTime(0.0025, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        pan.pan.value = THREE.MathUtils.clamp((x - player.feet.x) / 18, -1, 1);
+        source.connect(gain); gain.connect(pan); pan.connect(audio.master);
+        const transient = { source, gain, filter: pan };
+        audio.transients.add(transient);
+        source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); audio.transients.delete(transient); };
+        source.start(now); source.stop(now + 0.23);
       }
     }
 
@@ -8296,11 +8350,27 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       skyModelsReady.then(() => {
         if (story.stopped || worldState.disposed) return;
         story.polish.sky = createSkyEffects({ renderer, assets: skyModelAssets, world: worldState, story, camera,
-          getPlayer: () => player.feet, impact: (x) => storyImpactCue(story, x),
+          getPlayer: () => player.feet, impact: (x, metal) => storyImpactCue(story, x, metal),
+          getFps: () => displayedFps,
           rumble: () => storyAudioCue(story, 48, 1.8, 0.006),
-          sizes: { kunai: KUNAI_LENGTH, shuriken: SHURIKEN_DIAMETER, feather: FEATHER_LENGTH, lantern: LANTERN_HEIGHT },
-          settings: { weapons: SKY_WEAPON_COUNT, feathers: SKY_FEATHER_COUNT, lanterns: SKY_LANTERN_COUNT,
+          sizes: { kunai: KUNAI_LENGTH, kunaiNaruto: KUNAI_NARUTO_LENGTH, shuriken: SHURIKEN_DIAMETER, feather: FEATHER_LENGTH, lantern: LANTERN_HEIGHT },
+          settings: { weapons: SKY_WEAPON_COUNT, feathers: SKY_FEATHER_COUNT, lanterns: SKY_CHAPTER3_LANTERN_COUNT,
+            chapter7Lanterns: SKY_CHAPTER7_LANTERN_COUNT,
             rain: SKY_RAIN_COUNT, fallSpeed: SKY_FALL_SPEED, spinSpeed: SKY_SPIN_SPEED, waveDuration: SKY_WAVE_DURATION,
+            stuckLifetime: STUCK_LIFETIME, landingBehind: SKY_LANDING_BEHIND, landingAhead: SKY_LANDING_AHEAD,
+            shurikenAhead: SHURIKEN_LANDING_AHEAD, shurikenBehind: SHURIKEN_LANDING_BEHIND,
+            shurikenSide: SHURIKEN_LANDING_SIDE, shurikenTiltMin: SHURIKEN_TILT_MIN, shurikenTiltMax: SHURIKEN_TILT_MAX,
+            minFallSpeed: SKY_MIN_FALL_SPEED, maxFallSpeed: SKY_MAX_FALL_SPEED,
+            featherFallSpeed: SKY_FEATHER_FALL_SPEED, lanternFallSpeed: SKY_LANTERN_FALL_SPEED,
+            minSpinSpeed: SKY_MIN_SPIN_SPEED, maxSpinSpeed: SKY_MAX_SPIN_SPEED,
+            thinWaveSeconds: SKY_THIN_WAVE_SECONDS, heavyWaveSeconds: SKY_HEAVY_WAVE_SECONDS,
+            restingLimit: SKY_RESTING_LIMIT, lanternGlow: SKY_LANTERN_GLOW_STRENGTH,
+            lanternHeightMin: SKY_LANTERN_HEIGHT_MIN, lanternHeightMax: SKY_LANTERN_HEIGHT_MAX,
+            lanternSideMin: SKY_LANTERN_SIDE_MIN, lanternSideMax: SKY_LANTERN_SIDE_MAX,
+            lanternHangTime: SKY_LANTERN_HANG_TIME, lanternRestTime: LANTERN_REST_TIME,
+            lanternRiseMin: SKY_LANTERN_RISE_MIN, lanternRiseMax: SKY_LANTERN_RISE_MAX,
+            kunaiShake: KUNAI_SHAKE_STRENGTH, shockwaveDuration: KUNAI_SHOCKWAVE_DURATION,
+            shockwaveRadius: KUNAI_SHOCKWAVE_RADIUS, crackDuration: KUNAI_CRACK_DURATION,
             rainBox: SKY_RAIN_BOX, glow: SKY_GLOW_STRENGTH, chapters: STORY_EFFECT_SETTINGS } });
         story.group.add(story.polish.sky.group);
       }).catch((error) => console.error('[Sky effects] Could not initialize:', error));

@@ -49,6 +49,53 @@ function fallbackGeometry(kind) {
   return new THREE.ConeGeometry(0.12, 1, 6);
 }
 
+function normalizedKunaiParts(scene, targetSize, environment) {
+  scene.updateWorldMatrix(true, true);
+  const inverse = new THREE.Matrix4().copy(scene.matrixWorld).invert();
+  const geometries = [];
+  let originalMaterial = null;
+  scene.traverse((object) => {
+    if (!object.isMesh || !object.geometry?.attributes.position) return;
+    const geometry = object.geometry.clone();
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld));
+    geometries.push(geometry);
+    if (!originalMaterial) originalMaterial = Array.isArray(object.material) ? object.material[0] : object.material;
+  });
+  const geometry = mergeGeometries(geometries);
+  for (const piece of geometries) piece.dispose();
+  if (!geometry) return [];
+  geometry.computeBoundingBox();
+  const originalSize = geometry.boundingBox.getSize(new THREE.Vector3());
+  if (originalSize.x > originalSize.y && originalSize.x > originalSize.z) geometry.rotateZ(Math.PI / 2);
+  else if (originalSize.z > originalSize.y && originalSize.z > originalSize.x) geometry.rotateX(-Math.PI / 2);
+  geometry.computeBoundingBox();
+  const center = geometry.boundingBox.getCenter(new THREE.Vector3());
+  geometry.translate(-center.x, -center.y, -center.z);
+  geometry.computeBoundingBox();
+  const minY = geometry.boundingBox.min.y;
+  const maxY = geometry.boundingBox.max.y;
+  const positions = geometry.attributes.position;
+  let lowRadius = 0, highRadius = 0, lowCount = 0, highCount = 0;
+  for (let index = 0; index < positions.count; index++) {
+    const height = positions.getY(index);
+    const radius = Math.hypot(positions.getX(index), positions.getZ(index));
+    if (height < minY + (maxY - minY) * 0.12) { lowRadius += radius; lowCount++; }
+    if (height > maxY - (maxY - minY) * 0.12) { highRadius += radius; highCount++; }
+  }
+  if (lowCount && highCount && highRadius / highCount < lowRadius / lowCount) geometry.rotateZ(Math.PI);
+  geometry.computeBoundingBox();
+  const length = geometry.boundingBox.max.y - geometry.boundingBox.min.y;
+  geometry.scale(targetSize / Math.max(length, 0.0001), targetSize / Math.max(length, 0.0001), targetSize / Math.max(length, 0.0001));
+  geometry.computeBoundingBox();
+  const material = originalMaterial?.clone() || new THREE.MeshStandardMaterial({ color: 0x555057 });
+  material.metalness = 0.85;
+  material.roughness = 0.3;
+  material.envMap = environment;
+  material.envMapIntensity = 0.9;
+  material.transparent = true;
+  return [{ geometry, material }];
+}
+
 function modelParts(asset, kind, targetSize, environment, split = false) {
   const scene = asset?.gltf.scene;
   if (!scene) {
@@ -61,6 +108,10 @@ function modelParts(asset, kind, targetSize, environment, split = false) {
       metalness: kind === 'shuriken' || kind === 'kunai' ? 0.8 : 0, roughness: 0.4, envMap: environment });
     console.warn(`[Sky model] Procedural ${kind} fallback in use.`);
     return [{ geometry, material }];
+  }
+  if (kind === 'kunai') {
+    const parts = normalizedKunaiParts(scene, targetSize, environment);
+    if (parts.length) return parts;
   }
   scene.updateWorldMatrix(true, true);
   const inverse = new THREE.Matrix4().copy(scene.matrixWorld).invert();
@@ -122,12 +173,18 @@ export function createSkyEffects(options) {
   generator.dispose(); glow.geometry.dispose(); glow.material.dispose();
   const parts = {
     kunai: modelParts(assets.get('minato_kunai.glb'), 'kunai', sizes.kunai, environment.texture),
+    kunaiNaruto: modelParts(assets.get('kunai_naruto.glb') || assets.get('minato_kunai.glb'), 'kunai', sizes.kunaiNaruto, environment.texture),
     starA: modelParts(assets.get('shuriken.glb'), 'shuriken', sizes.shuriken, environment.texture),
     starB: modelParts(assets.get('shuriken_2_-_weapon.glb'), 'shuriken', sizes.shuriken, environment.texture),
     feathers: modelParts(assets.get('3_great_feathers_pack.glb'), 'feather', sizes.feather, environment.texture, true),
     lanternA: modelParts(assets.get('japanese_paper_lantern.glb'), 'lantern', sizes.lantern, environment.texture),
     lanternB: modelParts(assets.get('spherical_japanese_paper_lantern.glb'), 'lantern', sizes.lantern, environment.texture)
   };
+  if (!assets.get('kunai_naruto.glb')) console.warn('[Sky model] kunai_naruto.glb missing; using minato_kunai.glb instead.');
+  else {
+    const bounds = parts.kunaiNaruto[0].geometry.boundingBox;
+    console.info(`[Sky model] Naruto kunai normalized to ${sizes.kunaiNaruto} units; point-down bounds ${bounds.min.toArray().map((value) => value.toFixed(3)).join(', ')} to ${bounds.max.toArray().map((value) => value.toFixed(3)).join(', ')}.`);
+  }
   const group = new THREE.Group();
   const freezeWash = document.createElement('div');
   Object.assign(freezeWash.style, { position: 'fixed', inset: '0', zIndex: '3', pointerEvents: 'none',
@@ -250,6 +307,616 @@ export function createSkyEffects(options) {
       station: null, records: [], feathersData: [], lanternData: [], retiredAt: null };
   }
   const pools = [createPool(), createPool()];
+  const landingKinds = new Set([1, 2, 3, 5, 6, 7]);
+  const landingCapacity = Math.max(settings.weapons, settings.feathers, settings.lanterns, settings.restingLimit) * 3;
+  const effectCapacity = Math.max(landingCapacity, 180);
+  const lanternLights = Array.from({ length: 3 }, () => {
+    const light = new THREE.PointLight(0xff4828, 0, 18, 2);
+    group.add(light);
+    return light;
+  });
+
+  function createLandingPool() {
+    const root = new THREE.Group();
+    group.add(root);
+    const shuriken = [parts.starA, parts.starB].map((part) => makeInstances(part[0], landingCapacity, root));
+    const kunai = makeInstances(parts.kunaiNaruto[0], landingCapacity, root);
+    const feathers = Array.from({ length: 3 }, (_, index) => {
+      const mesh = makeInstances(parts.feathers[index % parts.feathers.length], landingCapacity, root);
+      mesh.material.color.setHex(0x171317);
+      if (mesh.material.emissive) mesh.material.emissive.setHex(0x26090c);
+      if (mesh.material.emissiveIntensity !== undefined) mesh.material.emissiveIntensity = 0.18;
+      return mesh;
+    });
+    const lanterns = [parts.lanternA, parts.lanternB].map((part) => {
+      const mesh = makeInstances(part[0], landingCapacity, root);
+      if (mesh.material.emissive) mesh.material.emissive.setHex(0xff3519);
+      if (mesh.material.emissiveIntensity !== undefined) mesh.material.emissiveIntensity = settings.lanternGlow;
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;',
+          'vec3 totalEmissiveRadiance = emissive;\n#ifdef USE_INSTANCING_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif');
+      };
+      return mesh;
+    });
+    const ornamentCapacity = Math.max(settings.lanterns, settings.chapter7Lanterns || 0);
+    const ornamentLanterns = [parts.lanternA, parts.lanternB].map((part) => {
+      const mesh = makeInstances(part[0], ornamentCapacity, root);
+      if (mesh.material.emissive) mesh.material.emissive.setHex(0xff3519);
+      if (mesh.material.emissiveIntensity !== undefined) mesh.material.emissiveIntensity = settings.lanternGlow;
+      mesh.material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;',
+          'vec3 totalEmissiveRadiance = emissive;\n#ifdef USE_INSTANCING_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif');
+      };
+      return mesh;
+    });
+    const ornamentHalos = makePlaneInstances(plane, ornamentCapacity, 0xff3519, 0.44, root, true, glowTexture);
+    const ornamentGroundGlow = makePlaneInstances(plane, ornamentCapacity, 0xf04424, 0.25, root, true, glowTexture);
+    const impactRings = makePlaneInstances(ring, effectCapacity, 0xb83432, 0.24, root, true);
+    const impactCracks = makePlaneInstances(plane, effectCapacity, 0x9b2731, 0.28, root, true, crackTexture);
+    const bladeGlints = makePlaneInstances(plane, effectCapacity, 0xff7858, 0.34, root, true, glowTexture);
+    const shadows = makePlaneInstances(plane, effectCapacity, 0x090708, 0.22, root, false, glowTexture);
+    const streaks = makePlaneInstances(plane, effectCapacity, 0xe7a18b, 0.32, root, true, glowTexture);
+    const dust = makePlaneInstances(plane, effectCapacity, 0x9d6659, 0.25, root, false, glowTexture);
+    const sparks = makePlaneInstances(plane, effectCapacity, 0xf1a856, 0.5, root, true, glowTexture);
+    const ash = makePlaneInstances(plane, effectCapacity * 3, 0x9a8d88, 0.22, root, false, glowTexture);
+    const embers = makePlaneInstances(plane, effectCapacity, 0xd64b2e, 0.5, root, true, glowTexture);
+    const halos = makePlaneInstances(plane, effectCapacity, 0xff3519, 0.52, root, true, glowTexture);
+    const glowPools = makePlaneInstances(plane, effectCapacity, 0xf04424, 0.34, root, true, glowTexture);
+    const flames = makePlaneInstances(plane, effectCapacity, 0x53121c, 0.32, root, true, glowTexture);
+    const skyGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xc13e37,
+      transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    root.add(skyGlow);
+    return { root, shuriken, kunai, feathers, lanterns, ornamentLanterns, ornamentHalos, ornamentGroundGlow,
+      impactRings, impactCracks, bladeGlints, shadows, streaks, dust, sparks, ash, embers, halos, glowPools, flames, skyGlow,
+      records: [], lanternRecords: [], station: null, started: 0, retiredAt: null,
+      nextSpawn: 0, nextLanternSpawn: 0, nextChapter7Wave: 0, specialStars: 0, nextSpecial: 0, cycle: 0 };
+  }
+
+  const landingPools = [createLandingPool(), createLandingPool()];
+  const landingClock = { active: null, current: 0 };
+
+  function startLandingPool(pool, station, time) {
+    pool.station = station;
+    pool.started = time;
+    pool.retiredAt = null;
+    pool.records.length = 0;
+    pool.lanternRecords.length = 0;
+    pool.nextSpawn = 0;
+    pool.specialStars = 0;
+    pool.nextSpecial = 0.45;
+    pool.cycle = 0;
+    pool.totalSpawned = 0;
+    pool.nextLanternSpawn = 0;
+    pool.nextChapter7Wave = 0;
+      pool.shakeAt = -Infinity;
+    console.info(`[Sky effects] Chapter ${station.chapter.number} started; FPS ${Math.round(options.getFps?.() ?? 0)}.`);
+  }
+
+  function roadLanding(station, record, groundCheck = false) {
+    const player = getPlayer();
+    const halfWidth = (world.path.geometry.parameters.width || 12) * 0.5;
+    const minZ = station.zone.end + 4;
+    const maxZ = station.zone.start - 4;
+    let worldX = THREE.MathUtils.clamp(player.x + record.offsetX, -halfWidth + 0.45, halfWidth - 0.45);
+    let worldZ = THREE.MathUtils.clamp(player.z + record.offsetZ, minZ, maxZ);
+    if (Math.hypot(worldX - player.x, worldZ - player.z) < 2.15) {
+      worldZ = THREE.MathUtils.clamp(player.z - 2.3, minZ, maxZ);
+      if (Math.hypot(worldX - player.x, worldZ - player.z) < 2.05) {
+        worldX = THREE.MathUtils.clamp(player.x + (record.offsetX < 0 ? -2.2 : 2.2), -halfWidth + 0.45, halfWidth - 0.45);
+      }
+    }
+    for (const gate of story.gates) {
+      const gateZ = gate.group.position.z;
+      if (Math.abs(worldZ - gateZ) < 4 && Math.abs(worldX) < 6.5) {
+        worldZ = THREE.MathUtils.clamp(worldZ > gateZ ? gateZ + 4.2 : gateZ - 4.2, minZ, maxZ);
+      }
+    }
+    const mirror = station.mirror || { x: station.x, z: station.z };
+    if (Math.hypot(worldX - mirror.x, worldZ - mirror.z) < 4.5) {
+      worldX = THREE.MathUtils.clamp(mirror.x + (worldX < mirror.x ? -4.7 : 4.7), -halfWidth + 0.45, halfWidth - 0.45);
+    }
+    if (!groundCheck) return { x: worldX, z: worldZ, y: 0 };
+    rayOrigin.set(worldX, 120, worldZ);
+    ray.set(rayOrigin, down);
+    ray.far = 150;
+    const hit = ray.intersectObject(world.path, false)[0];
+    return hit ? { x: worldX, z: worldZ, y: hit.point.y } : null;
+  }
+
+  function landingCount(pool, kind) {
+    return pool.records.filter((record) => record.kind === kind && !record.removed).length;
+  }
+
+  function ornamentLocation(station, record, chapter) {
+    const player = getPlayer();
+    const side = record.side;
+    let x = player.x + side * record.sideDistance;
+    let z = player.z + record.zOffset;
+    const clearRadius = chapter === 3 ? 4.5 : 4.2;
+    if (Math.hypot(x - player.x, z - player.z) < clearRadius) z = player.z + (record.zOffset < 0 ? -5 : 5);
+    if (station.mirror && Math.abs(x - station.mirror.x) < (station.mirror.width || 5) * 0.5 + 4.5 &&
+        Math.abs(z - station.mirror.z) < 8) {
+      const outward = x < station.mirror.x ? -1 : 1;
+      x = outward * Math.max(Math.abs(station.mirror.x) + (station.mirror.width || 5) * 0.5 + 4.5, 10.5);
+    }
+    if (Math.hypot(x - station.x, z - station.z) < 4.5) z = station.z + (record.zOffset < 0 ? -5 : 5);
+    for (const gate of story.gates) {
+      if (Math.hypot(x - gate.group.position.x, z - gate.group.position.z) < 4.5) {
+        z = gate.group.position.z + (record.zOffset < 0 ? -5 : 5);
+      }
+    }
+    if (chapter === 7 && world.platform) {
+      const radius = world.platform.geometry.parameters.radiusTop || 14;
+      if (Math.hypot(x - world.platform.position.x, z - world.platform.position.z) < radius + 2.5) {
+        x = world.platform.position.x + side * (radius + 3.2);
+      }
+    }
+    if (Math.hypot(x - player.x, z - player.z) < clearRadius) z = player.z + (record.zOffset < 0 ? -5 : 5);
+    rayOrigin.set(x, 120, z);
+    ray.set(rayOrigin, down);
+    ray.far = 150;
+    const hits = ray.intersectObjects([world.path, world.floor], false);
+    return { x, z, groundY: hits[0]?.point.y ?? world.landing.y };
+  }
+
+  function spawnOrnamentLantern(pool, elapsed, chapter, sideDistance = null, zOffset = null, stagger = 0) {
+    const record = {
+      chapter, side: Math.random() < 0.5 ? -1 : 1,
+      sideDistance: sideDistance ?? (chapter === 3 ? 6 + settings.lanternSideMin + Math.random() * (settings.lanternSideMax - settings.lanternSideMin) :
+        Math.random() < 0.24 ? 4.8 + Math.random() * 0.9 : 6 + settings.lanternSideMin + Math.random() * (settings.lanternSideMax - settings.lanternSideMin)),
+      zOffset: zOffset ?? (chapter === 3 ? 3 + Math.random() * 22 : -30 + Math.random() * 40),
+      start: elapsed + stagger, variant: chapter === 7 ? (Math.random() < 0.72 ? 1 : 0) : Math.floor(Math.random() * 2),
+      phase: Math.random() * Math.PI * 2, scale: 0.78 + Math.random() * 0.38,
+      removed: false, landedAt: 0
+    };
+    const position = ornamentLocation(pool.station, record, chapter);
+    record.groundY = position.groundY;
+    if (chapter === 3) {
+      record.startY = record.groundY + 40 + Math.random() * 40;
+      record.targetY = record.groundY + settings.lanternHeightMin + Math.random() *
+        (settings.lanternHeightMax - settings.lanternHeightMin);
+      record.speed = settings.lanternFallSpeed * (0.85 + Math.random() * 0.3);
+      record.hangTime = settings.lanternHangTime;
+    } else {
+      record.targetY = record.groundY + 0.12;
+      record.speed = THREE.MathUtils.lerp(settings.lanternRiseMin, settings.lanternRiseMax, Math.random());
+      record.restTime = settings.lanternRestTime + stagger;
+    }
+    pool.lanternRecords.push(record);
+  }
+
+  function spawnOrnamentWaves(pool, elapsed, quality, chapter, active) {
+    if (!active || pool.retiredAt !== null) return;
+    pool.lanternRecords = pool.lanternRecords.filter((record) => !record.removed);
+    const count = pool.lanternRecords.length;
+    const cap = Math.floor((chapter === 3 ? settings.lanterns : settings.chapter7Lanterns) * quality);
+    if (chapter === 3) {
+      if (count < cap && elapsed >= pool.nextLanternSpawn) {
+        spawnOrnamentLantern(pool, elapsed, chapter);
+        pool.nextLanternSpawn = elapsed + 0.2;
+      }
+      return;
+    }
+    if (count >= cap || elapsed < pool.nextChapter7Wave) return;
+    const batch = Math.min(cap - count, 6 + Math.floor(Math.random() * 5));
+    for (let index = 0; index < batch; index++) {
+      spawnOrnamentLantern(pool, elapsed, chapter, null, null, index * 0.14);
+    }
+    pool.nextChapter7Wave = elapsed + 1.65;
+  }
+
+  function updateOrnamentLanterns(pool, time, quality, chapter, active) {
+    const elapsed = Math.max(0, (time - pool.started) / 1000);
+    spawnOrnamentWaves(pool, elapsed, quality, chapter, active);
+    const retireFade = chapter === 7 || pool.retiredAt === null ? 1 :
+      1 - THREE.MathUtils.smoothstep((time - pool.retiredAt) / 1000, 0, 2.2);
+    const player = getPlayer();
+    const counts = [0, 0];
+    let haloCount = 0;
+    let glowCount = 0;
+    const lights = [];
+    pool.lanternRecords = pool.lanternRecords.filter((record) => !record.removed);
+    for (const record of pool.lanternRecords) {
+      const local = Math.max(0, elapsed - record.start);
+      const position = ornamentLocation(pool.station, record, chapter);
+      let y = record.targetY;
+      let fade = retireFade;
+      let groundGlowFade = retireFade;
+      if (chapter === 3) {
+        const fallTime = Math.max(0, (record.startY - record.targetY) / record.speed);
+        const falling = Math.min(local, fallTime);
+        y = Math.max(record.targetY, record.startY - falling * record.speed);
+        const hangAge = Math.max(0, local - fallTime);
+        fade *= 1 - THREE.MathUtils.smoothstep(hangAge, record.hangTime, record.hangTime + 2.2);
+        groundGlowFade *= 0.42;
+        if (hangAge >= record.hangTime + 2.2) record.removed = true;
+      } else {
+        const riseAge = Math.max(0, local - record.restTime);
+        y = record.targetY + riseAge * record.speed;
+        const heightFade = THREE.MathUtils.smoothstep(y, 56, 60);
+        fade *= 1 - heightFade;
+        groundGlowFade *= 1 - THREE.MathUtils.smoothstep(riseAge, 0.8, 2.1);
+        if (y >= 60 && heightFade >= 0.98) record.removed = true;
+      }
+      const sway = Math.sin(local * 0.55 + record.phase) * (chapter === 3 ? 0.35 : 0.22);
+      const x = position.x + sway;
+      const lanternIndex = counts[record.variant]++;
+      const flicker = 0.94 + Math.sin(local * 2.4 + record.phase) * 0.035 + Math.sin(local * 0.8 + record.phase * 2) * 0.025;
+      const color = chapter === 7 ? 0xffd886 : 0xff8051;
+      const mesh = pool.ornamentLanterns[record.variant];
+      mesh.material.color.setHex(color);
+      if (mesh.material.emissive) mesh.material.emissive.setHex(chapter === 7 ? 0xffb93f : 0xff3519);
+      mesh.material.opacity = 1;
+      transform(mesh, lanternIndex, x, y, position.z, record.scale, record.scale, record.scale,
+        Math.sin(local * 0.38 + record.phase) * 0.05, record.phase + sway * 0.08, Math.sin(local * 0.26 + record.phase) * 0.06);
+      mesh.setColorAt(lanternIndex, instanceColor.setScalar(Math.max(0, flicker * fade)));
+      const haloIndex = haloCount++;
+      transform(pool.ornamentHalos, haloIndex, x, y, position.z,
+        record.scale * (chapter === 7 ? 2.6 : 2.8), record.scale * (chapter === 7 ? 2.6 : 2.8), 1,
+        0, camera.rotation.y, record.phase);
+      pool.ornamentHalos.setColorAt(haloIndex, instanceColor.setHex(color).multiplyScalar(Math.max(0, flicker * fade)));
+      const sideOnly = chapter !== 3 || Math.abs(position.x) > (world.path.geometry.parameters.width || 12) * 0.5 + 0.25;
+      const groundIndex = glowCount++;
+      transform(pool.ornamentGroundGlow, groundIndex, position.x, position.groundY + 0.035, position.z,
+        sideOnly ? record.scale * (chapter === 7 ? 1.55 : 1.15) * groundGlowFade : 0,
+        sideOnly ? record.scale * (chapter === 7 ? 1.55 : 1.15) * groundGlowFade : 0, 1, -Math.PI / 2);
+      pool.ornamentGroundGlow.setColorAt(groundIndex, instanceColor.setHex(color).multiplyScalar(0.42 * groundGlowFade));
+      if (fade > 0.01) lights.push({ x, y, z: position.z, intensity: flicker * fade });
+    }
+    pool.ornamentLanterns.forEach((mesh, index) => {
+      mesh.count = counts[index]; mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    });
+    pool.ornamentHalos.count = haloCount;
+    pool.ornamentHalos.instanceMatrix.needsUpdate = true;
+    if (pool.ornamentHalos.instanceColor) pool.ornamentHalos.instanceColor.needsUpdate = true;
+    pool.ornamentGroundGlow.count = glowCount;
+    pool.ornamentGroundGlow.instanceMatrix.needsUpdate = true;
+    if (pool.ornamentGroundGlow.instanceColor) pool.ornamentGroundGlow.instanceColor.needsUpdate = true;
+    lights.sort((first, second) => second.intensity - first.intensity);
+    lanternLights.forEach((light, index) => {
+      const source = lights[index];
+      light.visible = Boolean(source && retireFade > 0.02);
+      light.color.setHex(chapter === 7 ? 0xffbf55 : 0xff4828);
+      light.intensity = source ? source.intensity * settings.lanternGlow * 0.55 : 0;
+      if (source) light.position.set(source.x, source.y, source.z);
+    });
+    if (chapter === 7 && pool.retiredAt !== null && pool.lanternRecords.length === 0) {
+      pool.station = null;
+      pool.root.visible = false;
+    }
+  }
+
+  function spawnLanding(pool, elapsed, quality) {
+    const chapter = pool.station.chapter.number;
+    const limits = settings.chapters?.[chapter - 1] || {};
+    const capacities = {
+      shuriken: limits.weapons ?? settings.weapons,
+      kunai: chapter === 6 ? (limits.weapons ?? settings.weapons) : 0,
+      feather: limits.feathers ?? settings.feathers,
+      lantern: limits.lanterns ?? settings.lanterns,
+      ember: chapter === 5 ? settings.feathers : 0
+    };
+    if (chapter === 6 && pool.totalSpawned >= Math.floor(settings.weapons * quality)) return false;
+    let kind = 'feather';
+    if (chapter === 1) kind = 'shuriken';
+    else if (chapter === 2) kind = 'feather';
+    else if (chapter === 3) kind = 'feather';
+    else if (chapter === 5) {
+      const activeStars = pool.records.some((record) => record.kind === 'shuriken' && !record.removed);
+      if (pool.specialStars < 4 && elapsed >= pool.nextSpecial && !activeStars) {
+        kind = 'shuriken';
+        pool.specialStars++;
+        pool.nextSpecial = elapsed + 1.35;
+      } else kind = Math.random() < 0.7 ? 'feather' : 'ember';
+    } else if (chapter === 6) kind = pool.cycle++ % 6 === 0 ? 'shuriken' : 'kunai';
+    const capacity = Math.floor((capacities[kind] || 0) * quality);
+    if (landingCount(pool, kind) >= capacity || pool.records.length >= effectCapacity) return false;
+    let offsetX = (Math.random() - 0.5) * ((world.path.geometry.parameters.width || 12) - 1.2);
+    let offsetZ = Math.random() * (settings.landingBehind + settings.landingAhead) - settings.landingAhead;
+    const ordinal = pool.totalSpawned;
+    if (kind === 'shuriken' && chapter !== 6) {
+      const angle = ordinal * 2.399963229728653 + Math.random() * 0.16;
+      const radius = 0.68 + (ordinal % 7) * 0.045;
+      const forward = Math.cos(angle);
+      offsetX = Math.sin(angle) * settings.shurikenSide * radius;
+      offsetZ = forward >= 0 ? -forward * settings.shurikenAhead * radius : -forward * settings.shurikenBehind * radius;
+    } else if (chapter === 6) {
+      const ringIndex = Math.floor(ordinal / 12);
+      const angle = (ordinal % 12) * Math.PI / 6 + ringIndex * 0.31;
+      const radius = 3.2 + ringIndex * 1.35;
+      offsetX = Math.sin(angle) * Math.min(settings.shurikenSide * 0.9, radius * 0.48);
+      offsetZ = -Math.cos(angle) * radius;
+    }
+    const record = { kind, offsetX, offsetZ, height: 40 + Math.random() * 40, start: elapsed,
+      scale: 0.65 + Math.random() * 0.7, phase: Math.random() * Math.PI * 2,
+      spin: THREE.MathUtils.clamp(settings.spinSpeed * (0.75 + Math.random() * 0.5), settings.minSpinSpeed, settings.maxSpinSpeed),
+      speed: settings.fallSpeed, landed: false, landX: 0, landZ: 0, groundY: 0,
+      landedAt: 0, lifetime: settings.stuckLifetime, removed: false, variant: Math.floor(Math.random() * 3), ordinal };
+    if (kind === 'shuriken' || kind === 'kunai') record.speed = THREE.MathUtils.lerp(settings.minFallSpeed, settings.maxFallSpeed, Math.random());
+    if (kind === 'feather') record.speed = settings.featherFallSpeed * (0.75 + Math.random() * 0.55);
+    if (kind === 'lantern') { record.speed = settings.lanternFallSpeed * (0.85 + Math.random() * 0.3); record.lifetime = 8; }
+    if (kind === 'ember') { record.speed = 8 + Math.random() * 5; record.scale *= 0.16; }
+    if (chapter === 6) { record.offsetX = THREE.MathUtils.clamp(record.offsetX, -4.8, 4.8); record.tiltX = -0.55 + Math.random() * 1.1; record.tiltZ = -0.75 + Math.random() * 1.5; }
+    if (chapter === 1) record.spin = THREE.MathUtils.clamp(settings.spinSpeed * (0.75 + Math.random() * 0.5), settings.minSpinSpeed, settings.maxSpinSpeed);
+    if (chapter === 5 && kind === 'shuriken') record.speed *= 0.62;
+    const point = roadLanding(pool.station, record, true);
+    if (!point) return false;
+    record.landX = point.x; record.landZ = point.z; record.groundY = point.y;
+    if (chapter === 6) {
+      const halfRoad = (world.path.geometry.parameters.width || 12) * 0.5 - 0.3;
+      const startX = THREE.MathUtils.clamp(record.landX + (Math.random() - 0.5) * 5.2, -halfRoad, halfRoad);
+      record.driftX = startX - record.landX;
+      record.driftZ = (Math.random() - 0.5) * 8;
+    }
+    pool.records.push(record);
+    pool.totalSpawned++;
+    return true;
+  }
+
+  function updateLandingBackdrop(pool, time) {
+    const station = pool.station;
+    const chapter = station.chapter.number;
+    const elapsed = Math.max(0, (time - pool.started) / 1000);
+    const retired = pool.retiredAt === null ? 0 : THREE.MathUtils.clamp((time - pool.retiredAt) / 1100, 0, 1);
+    const fade = 1 - retired;
+    const middleZ = (station.zone.start + station.zone.end) * 0.5;
+    for (const mesh of [...pool.weapons, ...pool.feathers, ...pool.lanterns, pool.streaks, pool.shadows, pool.dust,
+      pool.sparks, pool.cracks, pool.rain, pool.splashes, pool.motes, pool.ash, pool.petals, pool.flames, pool.beams, pool.mist]) mesh.count = 0;
+    pool.leaf.visible = pool.fan.visible = pool.crackLine.visible = false;
+    pool.cloud.visible = pool.silhouette.visible = false;
+    pool.moon.visible = chapter === 1 || chapter === 3;
+    pool.eye.visible = chapter === 5;
+    pool.moon.material.opacity = 0;
+    pool.eye.material.opacity = 0;
+    pool.beams.material.opacity = 0;
+    pool.mist.material.opacity = 0;
+    if (chapter === 1 || chapter === 3) {
+      pool.moon.position.set(0, 38, middleZ - 15);
+      pool.moon.scale.setScalar(50);
+      pool.moon.material.color.setHex(chapter === 1 ? 0x7d6464 : 0xa52931);
+      pool.moon.material.opacity = fade * (chapter === 1 ? 0.05 : 0.06 + 0.025 * Math.sin(elapsed * 1.1));
+    }
+    if (chapter === 5) {
+      pool.eye.position.set(0, 48, middleZ);
+      pool.eye.rotation.z = elapsed * 0.06;
+      pool.eye.material.opacity = fade * 0.17;
+      pool.beams.count = 4;
+      pool.beams.material.color.setHex(0xa52931);
+      pool.beams.material.opacity = fade * settings.glow * 0.34;
+      for (let index = 0; index < pool.beams.count; index++) {
+        const record = pool.feathersData[index + 10];
+        transform(pool.beams, index, THREE.MathUtils.clamp(record.x, -5.7, 5.7), 25, record.z, 3, 50, 1, 0, camera.rotation.y, 0);
+      }
+      pool.beams.instanceMatrix.needsUpdate = true;
+      pool.mist.count = 6;
+      for (let index = 0; index < pool.mist.count; index++) {
+        const record = pool.feathersData[index];
+        transform(pool.mist, index, THREE.MathUtils.clamp(record.x + Math.sin(elapsed * 0.12 + index), -5.7, 5.7), record.ground + 0.06,
+          record.z, 14, 8, 1, -Math.PI / 2);
+      }
+      pool.mist.material.opacity = fade * (0.03 + 0.04 * (1 - THREE.MathUtils.smoothstep(elapsed, 6, 8)));
+      pool.mist.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  function updateLandingPool(pool, time, quality, active) {
+    if (!pool.station) { pool.root.visible = false; return; }
+    pool.root.visible = true;
+    const chapter = pool.station.chapter.number;
+    const elapsed = Math.max(0, (time - pool.started) / 1000);
+    if (chapter === 7) {
+      updateOrnamentLanterns(pool, time, quality, chapter, active);
+      if (pool.retiredAt !== null && pool.lanternRecords.length === 0) {
+        pool.station = null;
+        pool.root.visible = false;
+      }
+      return;
+    }
+    const retired = pool.retiredAt === null ? 0 : THREE.MathUtils.clamp((time - pool.retiredAt) / 1100, 0, 1);
+    const poolFade = active ? 1 : 1 - retired;
+    const simulationTime = chapter === 6 ? (elapsed >= 6 ? elapsed - 1 : Math.min(elapsed, 5)) : elapsed;
+    const player = getPlayer();
+    if (active && pool.retiredAt === null) {
+      let interval = chapter === 1 ? (elapsed < settings.thinWaveSeconds ? 0.46 : elapsed < settings.heavyWaveSeconds ? 0.09 :
+        elapsed < settings.waveDuration ? 0.56 : 0.82) :
+        chapter === 2 ? 0.17 : chapter === 3 ? 0.22 : chapter === 5 ? 0.16 : 0.075;
+      if (elapsed >= pool.nextSpawn && (chapter !== 1 || elapsed < settings.waveDuration)) {
+        spawnLanding(pool, elapsed, quality);
+        pool.nextSpawn = elapsed + interval / Math.max(quality, 0.7);
+      }
+    }
+    pool.records = pool.records.filter((record) => !record.removed);
+    const used = { starA: 0, starB: 0, kunai: 0, feather: [0, 0, 0], lantern: [0, 0], effect: 0 };
+    const totals = { starA: 0, starB: 0, kunai: 0, feather: [0, 0, 0], lantern: [0, 0], effects: 0, ash: 0 };
+    const brightestLanterns = [];
+    for (const record of pool.records) {
+      const local = Math.max(0, simulationTime - record.start);
+      const fallDuration = record.height / record.speed;
+      if (!record.landed && local >= fallDuration) {
+        const point = roadLanding(pool.station, record, true);
+        if (point) {
+          record.landX = point.x; record.landZ = point.z; record.groundY = point.y;
+          record.landed = true; record.landedAt = simulationTime;
+          record.velocity = 0;
+          if (record.kind === 'shuriken') {
+            record.impactRotationX = chapter === 6 ? record.tiltX : 0;
+            record.impactRotationY = (record.spin * Math.PI * 2 * local) % (Math.PI * 2);
+            record.impactRotationZ = chapter === 6 ? record.tiltZ : 0;
+            const tilt = THREE.MathUtils.lerp(settings.shurikenTiltMin, settings.shurikenTiltMax, Math.random());
+            const tiltDirection = Math.random() * Math.PI * 2;
+            record.finalRotationX = -Math.PI / 2 + tilt * Math.cos(tiltDirection);
+            record.finalRotationY = record.impactRotationY;
+            record.finalRotationZ = tilt * Math.sin(tiltDirection);
+            record.spin = 0;
+          }
+          if (chapter === 6 && (record.kind === 'kunai' || record.kind === 'shuriken') && record.ordinal % 12 === 0) {
+            pool.shakeAt = simulationTime;
+            pool.shakePhase = record.phase;
+          }
+          if (time - clock.lastImpact >= 125) {
+            impact(record.landX, chapter === 6 && record.kind === 'kunai'); clock.lastImpact = time;
+          }
+          const resting = pool.records.filter((item) => item.landed && !item.removed);
+          if (resting.length >= settings.restingLimit) {
+            const oldest = resting.reduce((first, item) => item.landedAt < first.landedAt ? item : first);
+            oldest.lifetime = Math.min(oldest.lifetime, simulationTime - oldest.landedAt + 0.35);
+          }
+        } else record.removed = true;
+      }
+      const landedAge = record.landed ? Math.max(0, simulationTime - record.landedAt) : 0;
+      if (record.landed && landedAge > record.lifetime + 0.8) { record.removed = true; continue; }
+      let fadeAge = record.landed ? THREE.MathUtils.smoothstep(landedAge, Math.max(0, record.lifetime - 0.65), record.lifetime + 0.2) : 0;
+      let fade = poolFade * (1 - fadeAge);
+      let worldX = record.landX;
+      let worldZ = record.landZ;
+      let worldY = record.groundY;
+      let falling = !record.landed;
+      if (falling) {
+        const point = roadLanding(pool.station, record, false);
+        worldX = point.x; worldZ = point.z;
+        const fallProgress = THREE.MathUtils.clamp(local / fallDuration, 0, 1);
+        if (chapter === 6) {
+          worldX += record.driftX * (1 - fallProgress);
+          worldZ += record.driftZ * (1 - fallProgress);
+        }
+        worldY += Math.max(0, record.height - local * record.speed);
+        if (record.kind === 'feather') worldX += Math.sin(local * 1.3 + record.phase) * 0.45;
+        if (record.kind === 'lantern') worldX += Math.sin(local * 0.55 + record.phase) * 0.32;
+      } else if (record.kind === 'kunai') worldY += 0.58 - fadeAge * 0.12;
+      else if (record.kind === 'shuriken') worldY += 0.02 - fadeAge * 0.12;
+      else if (record.kind === 'feather') worldY += 0.035 - fadeAge * 0.1;
+      else if (record.kind === 'lantern') worldY += 0.62 - fadeAge * 0.12;
+      else worldY += falling ? 0 : 0.05;
+      const cameraClear = Math.hypot(worldX - player.x, worldZ - player.z) >= 2.05;
+      if (record.landed && !cameraClear) {
+        record.lifetime = Math.min(record.lifetime, landedAge + 0.2);
+        fadeAge = THREE.MathUtils.smoothstep(landedAge, Math.max(0, record.lifetime - 0.65), record.lifetime + 0.2);
+        fade = poolFade * (1 - fadeAge);
+      }
+      const scale = cameraClear ? record.scale * fade : 0;
+      const effectSlot = used.effect++;
+      if (record.kind === 'shuriken') {
+        const index = record.phase < Math.PI ? used.starA++ : used.starB++;
+        const spin = falling ? (record.spin * 2 * Math.PI * local) % (2 * Math.PI) : record.impactRotationY;
+        const settle = record.landed ? THREE.MathUtils.clamp(landedAge / 0.15, 0, 1) : 0;
+        const wobble = record.landed ? Math.sin(landedAge * 58 + record.phase) * 0.035 * (1 - settle) : 0;
+        const rotationX = falling ? (chapter === 6 ? record.tiltX : 0) :
+          THREE.MathUtils.lerp(record.impactRotationX, record.finalRotationX, settle) + wobble;
+        const rotationY = falling ? spin : record.finalRotationY + Math.sin(landedAge * 43 + record.phase) * 0.025 * (1 - settle);
+        const rotationZ = falling ? (chapter === 6 ? record.tiltZ : 0) :
+          THREE.MathUtils.lerp(record.impactRotationZ, record.finalRotationZ, settle) - wobble * 0.6;
+        transform(pool.shuriken[record.phase < Math.PI ? 0 : 1], index, worldX, worldY, worldZ,
+          scale, scale, scale, rotationX, rotationY, rotationZ);
+      } else if (record.kind === 'kunai') {
+        transform(pool.kunai, used.kunai++, worldX, worldY, worldZ, scale, scale, scale,
+          falling ? record.tiltX : record.tiltX * 0.15, falling ? record.phase + local * 2 : record.phase, falling ? record.tiltZ : record.tiltZ * 0.15);
+      } else if (record.kind === 'feather') {
+        const variant = record.variant;
+        const index = used.feather[variant]++;
+        transform(pool.feathers[variant], index, worldX, worldY, worldZ, scale, scale, scale,
+          record.landed ? -Math.PI / 2 : Math.sin(local * 2.2 + record.phase) * 0.65,
+          record.phase + local * (record.landed ? 0.1 : 0.75), record.landed ? 0 : Math.sin(local * 1.4 + record.phase) * 0.5);
+      } else if (record.kind === 'lantern') {
+        const variant = Math.floor(record.phase * 10) % 2;
+        const index = used.lantern[variant]++;
+        const flicker = 0.92 + 0.08 * Math.sin(elapsed * 2.1 + record.phase);
+        transform(pool.lanterns[variant], index, worldX, worldY, worldZ, scale, scale, scale,
+          Math.sin(local * 0.4 + record.phase) * 0.06, record.phase + Math.sin(local * 0.32) * 0.08, 0);
+        pool.lanterns[variant].setColorAt(index, instanceColor.setScalar(flicker * fade));
+        brightestLanterns.push({ x: worldX, y: worldY, z: worldZ, brightness: flicker * fade });
+      }
+      transform(pool.shadows, effectSlot, worldX, record.groundY + 0.025, worldZ,
+        falling && cameraClear ? 0.75 * scale : 0, falling && cameraClear ? 0.75 * scale : 0, 1, -Math.PI / 2);
+      transform(pool.streaks, effectSlot, worldX, worldY + 1.5, worldZ,
+        falling && (record.kind === 'shuriken' || record.kind === 'kunai') ? 0.1 * scale : 0,
+        falling && (record.kind === 'shuriken' || record.kind === 'kunai') ? Math.min(7, record.speed * 0.075) * scale : 0,
+        1, 0, camera.rotation.y, record.phase);
+      transform(pool.bladeGlints, effectSlot, worldX + Math.sin(record.phase + local * record.spin) * 0.12,
+        worldY + 0.12, worldZ, chapter === 6 && falling && (record.kind === 'kunai' || record.kind === 'shuriken') ? 0.035 * scale : 0,
+        chapter === 6 && falling && (record.kind === 'kunai' || record.kind === 'shuriken') ? 0.48 * scale : 0,
+        1, 0, camera.rotation.y, record.phase + local * (record.kind === 'shuriken' ? record.spin : 2));
+      const impactAge = record.landed ? simulationTime - record.landedAt : Infinity;
+      const puff = record.landed ? Math.max(0, 1 - impactAge / 0.55) * poolFade : 0;
+      transform(pool.dust, effectSlot, worldX, record.groundY + 0.2, worldZ, puff * 1.5, puff, 1);
+      transform(pool.sparks, effectSlot, worldX, record.groundY + 0.45, worldZ,
+        record.landed && (record.kind === 'shuriken' || record.kind === 'kunai') ? puff * 0.7 : 0,
+        record.landed && (record.kind === 'shuriken' || record.kind === 'kunai') ? puff * 1.4 : 0, 1);
+      transform(pool.embers, effectSlot, worldX, falling ? worldY : worldY + 0.06, worldZ,
+        record.kind === 'ember' ? scale : 0, record.kind === 'ember' ? scale * 1.4 : 0, 1, 0, camera.rotation.y, record.phase + local);
+      transform(pool.halos, effectSlot, worldX, worldY, worldZ,
+        record.kind === 'lantern' ? scale * 2.8 * (0.92 + 0.08 * Math.sin(elapsed * 2.1 + record.phase)) : 0,
+        record.kind === 'lantern' ? scale * 2.8 : 0, 1, 0, camera.rotation.y, 0);
+      transform(pool.glowPools, effectSlot, worldX, record.groundY + 0.04, worldZ,
+        record.kind === 'lantern' ? scale * 1.5 : 0, record.kind === 'lantern' ? scale * 1.5 : 0, 1, -Math.PI / 2);
+      transform(pool.flames, effectSlot, worldX, record.groundY + 0.48, worldZ,
+        chapter === 6 && record.landed && record.kind === 'kunai' && record.ordinal % 3 !== 1 ? scale * 0.8 : 0,
+        chapter === 6 && record.landed && record.kind === 'kunai' && record.ordinal % 3 !== 1 ? scale * (1.1 + Math.sin(elapsed * 7 + record.phase) * 0.12) : 0,
+        1, 0, camera.rotation.y, record.phase);
+      const ringProgress = record.landed && chapter === 6 ? THREE.MathUtils.clamp(impactAge / settings.shockwaveDuration, 0, 1) : 1;
+      const ringRadius = record.landed && chapter === 6 && ringProgress < 1 ?
+        0.08 + ringProgress * settings.shockwaveRadius : 0;
+      transform(pool.impactRings, effectSlot, worldX, record.groundY + 0.045, worldZ,
+        ringRadius, ringRadius, 1, -Math.PI / 2);
+      if (chapter === 6) pool.impactRings.setColorAt(effectSlot,
+        instanceColor.setHex(0xc03c35).multiplyScalar(1 - ringProgress));
+      const crackFade = record.landed && chapter === 6 && record.ordinal % 3 === 0 ?
+        1 - THREE.MathUtils.smoothstep(landedAge, settings.crackDuration - 0.4, settings.crackDuration) : 0;
+      transform(pool.impactCracks, effectSlot, worldX, record.groundY + 0.04, worldZ,
+        crackFade * 0.72, crackFade * 0.72, 1, -Math.PI / 2, 0, record.phase);
+      if (chapter === 6) pool.impactCracks.setColorAt(effectSlot,
+        instanceColor.setHex(0xb22d36).multiplyScalar(crackFade));
+      for (let ashIndex = 0; ashIndex < 3; ashIndex++) {
+        const dissolving = record.landed ? THREE.MathUtils.smoothstep(landedAge, record.lifetime - 0.7, record.lifetime + 0.15) : 0;
+        const ashScale = dissolving * poolFade * (0.12 + ashIndex * 0.04);
+        transform(pool.ash, totals.ash++, worldX + Math.sin(record.phase + ashIndex * 2.1) * 0.24,
+          record.groundY + 0.12 - dissolving * (0.2 + ashIndex * 0.12), worldZ + Math.cos(record.phase + ashIndex) * 0.2,
+          ashScale, ashScale * 0.7, 1, 0, camera.rotation.y, record.phase + ashIndex);
+      }
+      totals.effects = Math.max(totals.effects, used.effect);
+    }
+    for (const [mesh, count] of [[pool.shuriken[0], used.starA], [pool.shuriken[1], used.starB], [pool.kunai, used.kunai],
+      [pool.feathers[0], used.feather[0]], [pool.feathers[1], used.feather[1]], [pool.feathers[2], used.feather[2]],
+      [pool.lanterns[0], used.lantern[0]], [pool.lanterns[1], used.lantern[1]]]) {
+      mesh.count = count; mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    for (const mesh of [pool.shadows, pool.streaks, pool.dust, pool.sparks, pool.embers, pool.halos, pool.glowPools,
+      pool.flames, pool.impactRings, pool.impactCracks, pool.bladeGlints]) {
+      mesh.count = totals.effects; mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    pool.ash.count = totals.ash; pool.ash.instanceMatrix.needsUpdate = true;
+    for (const [mesh, opacity] of [[pool.shadows, 0.2], [pool.streaks, 0.3], [pool.dust, 0.24],
+      [pool.sparks, 0.46], [pool.ash, 0.22], [pool.embers, 0.5], [pool.halos, 0.54], [pool.glowPools, 0.36],
+      [pool.flames, 0.28], [pool.impactRings, 0.24], [pool.impactCracks, 0.28], [pool.bladeGlints, 0.34]]) {
+      mesh.material.opacity = opacity * poolFade;
+    }
+    brightestLanterns.sort((first, second) => second.brightness - first.brightness);
+    lanternLights.forEach((light, index) => {
+      const lantern = brightestLanterns[index];
+      light.visible = Boolean(active && chapter === 3 && lantern);
+      light.intensity = lantern ? lantern.brightness * settings.lanternGlow * 0.7 : 0;
+      if (lantern) light.position.set(lantern.x, lantern.y, lantern.z);
+    });
+    if (chapter === 6 && Number.isFinite(pool.shakeAt)) {
+      const shakeAge = simulationTime - pool.shakeAt;
+      if (shakeAge >= 0 && shakeAge < 0.15) {
+        const envelope = 1 - shakeAge / 0.15;
+        camera.position.x += Math.sin(shakeAge * 68 + pool.shakePhase) * settings.kunaiShake * envelope;
+        camera.position.y += Math.cos(shakeAge * 54 + pool.shakePhase) * settings.kunaiShake * 0.45 * envelope;
+      } else if (shakeAge >= 0.15) pool.shakeAt = -Infinity;
+    }
+    if (chapter === 2 || chapter === 3) {
+      const falling = pool.records.filter((record) => !record.landed && !record.removed).length;
+      pool.skyGlow.position.set(0, chapter === 2 ? 18 : 20, player.z - 19);
+      pool.skyGlow.scale.set(chapter === 2 ? 28 : 18, chapter === 2 ? 19 : 14, 1);
+      pool.skyGlow.material.color.setHex(chapter === 2 ? 0xc77a43 : 0xb5412c);
+      pool.skyGlow.material.opacity = poolFade * (chapter === 2 ? settings.glow * (0.08 + Math.min(0.18, falling * 0.003)) : 0.045);
+    } else pool.skyGlow.material.opacity = 0;
+    if (chapter === 3) updateOrnamentLanterns(pool, time, quality, chapter, active);
+    if (retired >= 1) { pool.station = null; pool.records.length = 0; pool.root.visible = false; }
+  }
 
   function safePosition(station, index, road = false) {
     const length = station.zone.start - station.zone.end;
@@ -513,7 +1180,9 @@ export function createSkyEffects(options) {
 
   function update(time, delta, active, quality, enabled) {
     if (!enabled) {
-      group.visible = false; freezeWash.style.opacity = '0'; world.path.material.color.copy(baseRoadColor); return;
+      group.visible = false; freezeWash.style.opacity = '0'; world.path.material.color.copy(baseRoadColor);
+      lanternLights.forEach((light) => { light.visible = false; light.intensity = 0; });
+      return;
     }
     group.visible = true;
     if (clock.active !== active) {
@@ -522,7 +1191,26 @@ export function createSkyEffects(options) {
       clock.active = active;
       if (active) { clock.current = 1 - clock.current; startPool(pools[clock.current], active, time); }
     }
-    for (const pool of pools) updatePool(pool, time, quality);
+    if (landingClock.active !== active) {
+      const previous = landingPools[landingClock.current];
+      if (previous.station) previous.retiredAt = time;
+      landingClock.active = active;
+      if (active && landingKinds.has(active.chapter.number)) {
+        landingClock.current = 1 - landingClock.current;
+        startLandingPool(landingPools[landingClock.current], active, time);
+      }
+    }
+    for (const pool of pools) {
+      if (pool.station && landingKinds.has(pool.station.chapter.number) && pool.station.chapter.number !== 7) {
+        pool.root.visible = true;
+        updateLandingBackdrop(pool, time);
+        if (pool.retiredAt !== null && time - pool.retiredAt >= 3000) {
+          pool.station = null;
+          pool.root.visible = false;
+        }
+      } else updatePool(pool, time, quality);
+    }
+    for (const pool of landingPools) updateLandingPool(pool, time, quality, pool.station === active && pool.retiredAt === null);
     const current = pools[clock.current];
     const elapsed = current.station ? (time - current.started) / 1000 : 0;
     const freeze = active?.chapter.number === 6 && elapsed >= 5 && elapsed <= 6 ? Math.sin((elapsed - 5) * Math.PI) : 0;
@@ -538,6 +1226,12 @@ export function createSkyEffects(options) {
       if (object.geometry && object.geometry !== plane && object.geometry !== ring && !Object.values(parts).flat().some((part) => part.geometry === object.geometry)) object.geometry.dispose();
       if (object.isInstancedMesh) object.dispose();
     });
+    for (const pool of landingPools) pool.root.traverse((object) => {
+      if (object.material) for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
+      if (object.geometry && object.geometry !== plane && object.geometry !== ring && !Object.values(parts).flat().some((part) => part.geometry === object.geometry)) object.geometry.dispose();
+      if (object.isInstancedMesh) object.dispose();
+    });
+    lanternLights.forEach((light) => light.removeFromParent());
     plane.dispose(); ring.dispose(); glowTexture.dispose(); leafTexture.dispose(); fanTexture.dispose(); crackTexture.dispose(); petalTexture.dispose();
     for (const list of Object.values(parts)) for (const part of list) { part.geometry.dispose(); part.material.dispose(); }
     environment.dispose(); group.removeFromParent();
