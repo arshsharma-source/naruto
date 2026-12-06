@@ -30,6 +30,10 @@
     #dark-world-help { position: fixed; bottom: 12px; left: 12px; z-index: 2; max-width: calc(100vw - 24px);
       padding: 6px 9px; color: #fff; background: #101820bf; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       pointer-events: none; }
+    #story-media-status { position: fixed; bottom: 75px; left: 12px; z-index: 5; max-width: calc(100vw - 24px);
+      padding: 6px 9px; color: #f1d8d6; background: #210c0cdd; font: 12px/1.5 ui-monospace, monospace;
+      pointer-events: none; overflow-wrap: anywhere; }
+    #story-media-status[hidden] { display: none; }
     #credits { top: 12px; right: 12px; padding: 6px 9px; pointer-events: auto; }
     #credits a { color: inherit; }
     #credits[hidden] { display: none; }
@@ -100,7 +104,8 @@
     <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
-  <div id="dark-world-help" hidden>F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return</div>
+  <div id="dark-world-help" hidden>F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping</div>
+  <div id="story-media-status" hidden aria-live="polite"></div>
   <div id="story-title" aria-live="polite"><span id="story-title-label"></span><span id="story-title-name"></span></div>
   <div id="story-subtitle" aria-live="polite"></div>
   <div id="story-counter" hidden></div><div id="story-edge"></div>
@@ -114,6 +119,7 @@
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
+  <script>document.querySelector('#credits').append(document.createElement('br'), 'Animated clips: Naruto Shippuden (Studio Pierrot), via Google Images, and clips generated with ChatGPT', document.createElement('br'), 'Itachi Beneath the Blood Moon image: [SOURCE]');</script>
   <script type="importmap">
     {
       "imports": {
@@ -269,12 +275,58 @@
     const LANDING_POINT = ROAD_START;
     const STORY_START_POINT = LANDING_POINT;
     const STATION_RADIUS = 9;
+    const GATE_OFFSET = 0.03;
+    const GATE_WIDTH = 13.2;
+    const GATE_HEIGHT = 5.4;
+    const GATE_GLOW_STRENGTH = 0.8;
+    const GATE_STYLES = [
+      { color: 0x665457, grain: '#b59a9b', glow: 0xa64049, detail: 'war' },
+      { color: 0x555d58, grain: '#9aaca1', glow: 0x7ab5a8, detail: 'choice' },
+      { color: 0x292426, grain: '#665052', glow: 0x9a333e, detail: 'burnt' },
+      { color: 0x515e5a, grain: '#849a92', glow: 0x719cb8, detail: 'stone' },
+      { color: 0x171719, grain: '#494044', glow: 0xc52c39, detail: 'eye' },
+      { color: 0x352727, grain: '#735252', glow: 0xe45a42, detail: 'broken' },
+      { color: 0xb09a68, grain: '#eed7a3', glow: 0xffc681, detail: 'petals' }
+    ];
     const STORY_WALK_SPEED = 0.6;
     const STORY_MOOD_BLEND_TIME = 3;
     const STORY_MUSIC_BLEND_TIME = 2;
     const STORY_AURA_GROWTH = 0.7;
     const STORY_MOON_GROWTH = 0.15;
     const FIGHT_SCENE_FILE = 'Moonlit Uchiha Clash_ Animated Battle Boards.gif';
+    const STORY_MEDIA = [
+      [{ file: 'itacsshi.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'itachi-uchiha-symbol.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: false },
+        { file: 'itachi-uchiha-symbol-2.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'Itachi Beneath the Blood Moon.png', type: 'image', startFraction: 0, playbackRate: 1, loop: false },
+        { file: 'itachi-uchiha-uchiha.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'anime.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'itachi-uchiha-naruto-shippuden.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'sasuke-itachi.gif', type: 'gif', startFraction: 0, playbackRate: 1, loop: true }],
+      [{ file: 'sasuke-itachi.gif', type: 'gif', startFraction: 0.6, playbackRate: 0.5, loop: false }]
+    ];
+    const STORY_MEDIA_MAX_WIDTH = 960;
+    const STORY_MEDIA_FRAME_CAP = 150;
+    const STORY_MEDIA_TINT = 0x7d343e;
+    const STORY_MEDIA_VIGNETTE = 0.38;
+    const STORY_MEDIA_GRAIN = 0.035;
+    const STORY_MEDIA_SHEEN_SPEED = 0.12;
+    const STORY_MEDIA_ABERRATION = 0.002;
+    const STORY_MEDIA_STILL_ZOOM = 0.06;
+    const STORY_MEDIA_CROSSFADE = 1.2;
+    const STORY_MEDIA_STORAGE_KEY = 'genjutsu.storyMedia.v1';
+    const STORY_MEDIA_CATALOG = [
+      'itacsshi.gif', 'ch1_war.mp4', 'itachi-uchiha-symbol.gif', 'itachi-uchiha-symbol-2.gif',
+      'Itachi Beneath the Blood Moon.png', 'itachi-uchiha-uchiha.gif', 'anime.gif',
+      'itachi-uchiha-naruto-shippuden.gif', 'sasuke-itachi.gif', 'naruto-shippuden-itachi-uchiha.gif'
+    ];
+    const storyMediaVideos = Array.from({ length: 2 }, () => {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      return video;
+    });
     const STORY_CHAPTERS = [
       { id: 'child-of-war', number: 1, title: 'The Child of War', position: 0.10, side: 'left', lineSeconds: 3.6, musicVolume: 1.0, intensity: 2,
         mood: { sky: 0x321b20, fog: 0x302126, density: 0.005, moonGlow: 0.7 }, photos: [], lines: [
@@ -1921,6 +1973,7 @@
       }
       if (genjutsu) {
         if (event.code === 'Backspace' && !event.repeat) beginGenjutsuReturn();
+        if (genjutsu?.phase === 'world' && !event.repeat && /^Numpad[0123468]$/.test(event.code)) handleStoryMediaKey(genjutsu.world.story, event.code);
         if (event.code === 'F3' && !event.repeat) {
           debugOverlayVisible = !debugOverlayVisible;
           debugOverlay.classList.toggle('hidden', !debugOverlayVisible);
@@ -1944,6 +1997,7 @@
       if (event.code === 'Enter' && !event.repeat && controls.isLocked && modelPanel.hidden && isLookingAtItachi()) {
         event.preventDefault();
         if (startGenjutsu()) {
+          unlockStoryMediaVideos();
           listener.context.resume().catch((error) => console.warn('[Itachi theme] Audio unlock failed:', error.message));
           eyeAudio.currentTime = 0;
           eyeAudio.muted = painAudioMuted;
@@ -5883,6 +5937,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         new THREE.MeshStandardMaterial({ color: 0x201c1e, roughness: 1 }));
       platform.position.set(center.x, top - 0.1, center.z);
       world.add(platform);
+      worldState.platform = platform;
       const ringMaterial = new THREE.MeshBasicMaterial({ color: 0xa91828, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
       const edge = new THREE.Mesh(new THREE.RingGeometry(PLATFORM_RADIUS - 0.09, PLATFORM_RADIUS, 96), ringMaterial);
       edge.rotation.x = -Math.PI / 2;
@@ -6698,6 +6753,679 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }
     }
 
+    function createStoryGates(story) {
+      const gates = [];
+      const textures = [];
+      const box = new THREE.BoxGeometry(1, 1, 1);
+      const emblemGeometry = new THREE.PlaneGeometry(1.05, 1.05);
+      const dummy = new THREE.Object3D();
+      const textureFor = (style) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, 128, 128);
+        context.strokeStyle = style.grain;
+        context.globalAlpha = 0.4;
+        for (let index = 0; index < 38; index++) {
+          const x = (index * 47) % 128;
+          context.lineWidth = index % 5 === 0 ? 2 : 1;
+          context.beginPath();
+          context.moveTo(x, 0);
+          context.lineTo(x + Math.sin(index * 3) * 7, 128);
+          context.stroke();
+          if (style.detail === 'stone' && index % 5 === 0) {
+            context.beginPath(); context.moveTo(0, x); context.lineTo(128, x); context.stroke();
+          }
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        textures.push(texture);
+        return texture;
+      };
+      const emblemFor = (kind) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 128;
+        const context = canvas.getContext('2d');
+        context.lineWidth = 6;
+        context.strokeStyle = '#ffffff';
+        context.fillStyle = '#ffffff';
+        context.lineCap = 'round';
+        if (kind === 'leaf') {
+          context.beginPath();
+          context.arc(59, 65, 27, 0.2, Math.PI * 1.85);
+          context.arc(59, 65, 12, Math.PI * 1.85, 0.2, true);
+          context.stroke();
+          context.beginPath(); context.moveTo(81, 50); context.lineTo(101, 34); context.lineTo(92, 56); context.stroke();
+        } else if (kind === 'fan' || kind === 'burnt') {
+          context.beginPath(); context.arc(64, 51, 31, Math.PI, 0); context.lineTo(83, 82); context.lineTo(45, 82); context.closePath(); context.stroke();
+          context.beginPath(); context.moveTo(34, 54); context.lineTo(94, 54); context.moveTo(64, 82); context.lineTo(64, 108); context.stroke();
+          if (kind === 'burnt') {
+            context.globalCompositeOperation = 'destination-out'; context.lineWidth = 5;
+            context.beginPath(); context.moveTo(72, 22); context.lineTo(59, 46); context.lineTo(69, 58); context.lineTo(53, 78); context.stroke();
+          }
+        } else if (kind === 'eye') {
+          context.beginPath(); context.ellipse(64, 64, 43, 26, 0, 0, Math.PI * 2); context.stroke();
+          context.beginPath(); context.arc(64, 64, 16, 0, Math.PI * 2); context.stroke();
+          for (let index = 0; index < 3; index++) {
+            const angle = index * Math.PI * 2 / 3;
+            context.beginPath(); context.arc(64 + Math.cos(angle) * 24, 64 + Math.sin(angle) * 19, 5, 0, Math.PI * 2); context.fill();
+          }
+        } else {
+          context.beginPath(); context.arc(64, 64, 24, 0, Math.PI * 2); context.stroke();
+          context.beginPath(); context.moveTo(64, 28); context.lineTo(64, 100); context.moveTo(28, 64); context.lineTo(100, 64); context.stroke();
+        }
+        const texture = new THREE.CanvasTexture(canvas);
+        textures.push(texture);
+        return texture;
+      };
+      GATE_STYLES.forEach((style, chapterIndex) => {
+        const grain = textureFor(style);
+        for (let gateIndex = 0; gateIndex < 2; gateIndex++) {
+          const group = new THREE.Group();
+          group.visible = false;
+          story.group.add(group);
+          const baseGlow = style.detail === 'choice' && gateIndex === 1 ? 0xb54a55 : style.glow;
+          const material = new THREE.MeshStandardMaterial({ color: style.color, map: grain, roughness: 1,
+            emissive: baseGlow, emissiveIntensity: 0.08 });
+          const pieces = new THREE.InstancedMesh(box, material, 3);
+          const dimensions = [[-GATE_WIDTH / 2, GATE_HEIGHT / 2, 0, 0.55, GATE_HEIGHT, 0.65],
+            [GATE_WIDTH / 2, GATE_HEIGHT / 2, 0, 0.55, GATE_HEIGHT, 0.65],
+            [0, GATE_HEIGHT, 0, GATE_WIDTH + 1.2, 0.55, 0.8]];
+          dimensions.forEach(([x, y, z, width, height, depth], index) => {
+            dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(width, height, depth);
+            if (style.detail === 'broken' && index === 2) { dummy.position.x = -0.5; dummy.scale.x -= 1; }
+            dummy.updateMatrix(); pieces.setMatrixAt(index, dummy.matrix);
+          });
+          group.add(pieces);
+          const roof = new THREE.InstancedMesh(box, material, 16);
+          for (let index = 0; index < 16; index++) {
+            const x = (index - 7.5) * (GATE_WIDTH + 1.6) / 16;
+            const curve = 0.55 * (x / (GATE_WIDTH / 2)) ** 2;
+            dummy.position.set(x, GATE_HEIGHT + 0.48 + curve, 0);
+            dummy.rotation.set(0, 0, Math.atan(1.1 * x / (GATE_WIDTH / 2) ** 2));
+            dummy.scale.set(style.detail === 'broken' && index === 2 ? 0.05 : (GATE_WIDTH + 1.6) / 16 + 0.06, 0.3, 1.1);
+            dummy.updateMatrix(); roof.setMatrixAt(index, dummy.matrix);
+          }
+          group.add(roof);
+          const kind = style.detail === 'choice' ? (gateIndex === 0 ? 'leaf' : 'fan') : style.detail;
+          const emblemMaterial = new THREE.MeshBasicMaterial({ map: emblemFor(kind), color: baseGlow,
+            transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+          for (const side of [-1, 1]) {
+            const emblem = new THREE.Mesh(emblemGeometry, emblemMaterial);
+            emblem.position.set(0, GATE_HEIGHT, side * 0.42);
+            if (side < 0) emblem.rotation.y = Math.PI;
+            group.add(emblem);
+          }
+          const glowMaterial = new THREE.SpriteMaterial({ map: itachiAuraTexture, color: baseGlow,
+            transparent: true, opacity: 0.1, depthWrite: false });
+          const glow = new THREE.Sprite(glowMaterial);
+          glow.position.set(0, GATE_HEIGHT, 0); glow.scale.set(3.2, 3.2, 1); group.add(glow);
+          const detailMaterial = new THREE.MeshBasicMaterial({ color: style.detail === 'stone' ? 0x729392 :
+            style.detail === 'war' ? 0x8a434b : style.detail === 'broken' ? 0xc64a32 : 0x53494a });
+          if (style.detail === 'choice') {
+            const trim = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: gateIndex ? 0x772d38 : 0x618476 }), 2);
+            for (let index = 0; index < 2; index++) {
+              dummy.position.set((index ? 1 : -1) * GATE_WIDTH / 2, gateIndex ? 3.9 : 4.65, 0.37);
+              dummy.rotation.set(0, 0, 0); dummy.scale.set(gateIndex ? 0.42 : 0.75, gateIndex ? 1.2 : 0.22, 0.08);
+              dummy.updateMatrix(); trim.setMatrixAt(index, dummy.matrix);
+            }
+            group.add(trim);
+          }
+          if (style.detail === 'war') {
+            const bannerShape = new THREE.Shape();
+            bannerShape.moveTo(-1.5, 0); bannerShape.lineTo(1.5, 0); bannerShape.lineTo(1.35, -0.9);
+            bannerShape.lineTo(0.7, -0.65); bannerShape.lineTo(0.25, -1.05); bannerShape.lineTo(-0.2, -0.7);
+            bannerShape.lineTo(-0.85, -1); bannerShape.lineTo(-1.5, -0.75); bannerShape.closePath();
+            const banner = new THREE.Mesh(new THREE.ShapeGeometry(bannerShape), new THREE.MeshBasicMaterial({ color: 0x743c43, side: THREE.DoubleSide }));
+            banner.position.set(0, GATE_HEIGHT - 0.3, 0.1); group.add(banner);
+            const kunai = new THREE.InstancedMesh(box, detailMaterial, 4);
+            const blades = new THREE.InstancedMesh(new THREE.ConeGeometry(0.13, 0.38, 4), detailMaterial, 4);
+            for (let index = 0; index < 4; index++) {
+              const angle = index % 2 ? 0.65 : -0.65;
+              const x = (index % 2 ? 1 : -1) * GATE_WIDTH / 2;
+              const y = 1.6 + Math.floor(index / 2) * 1.1;
+              dummy.position.set(x, y, 0.4);
+              dummy.rotation.set(0, 0, angle); dummy.scale.set(0.07, 0.45, 0.07);
+              dummy.updateMatrix(); kunai.setMatrixAt(index, dummy.matrix);
+              dummy.position.set(x - Math.sin(angle) * 0.35, y + Math.cos(angle) * 0.35, 0.4);
+              dummy.scale.set(1, 1, 0.35); dummy.updateMatrix(); blades.setMatrixAt(index, dummy.matrix);
+            }
+            group.add(kunai, blades);
+          }
+          if (style.detail === 'burnt' || style.detail === 'stone') {
+            const count = style.detail === 'burnt' ? 2 : 1;
+            const lanterns = new THREE.InstancedMesh(box, detailMaterial, count);
+            const cords = new THREE.InstancedMesh(box, detailMaterial, count);
+            for (let index = 0; index < count; index++) {
+              dummy.position.set(count === 1 ? GATE_WIDTH * 0.3 : (index ? 1 : -1) * GATE_WIDTH * 0.3, GATE_HEIGHT - 0.65, 0);
+              dummy.rotation.set(0, 0, 0); dummy.scale.set(0.34, 0.55, 0.34);
+              dummy.updateMatrix(); lanterns.setMatrixAt(index, dummy.matrix);
+              dummy.position.y = GATE_HEIGHT - 0.32; dummy.scale.set(0.035, 0.25, 0.035);
+              dummy.updateMatrix(); cords.setMatrixAt(index, dummy.matrix);
+            }
+            group.add(lanterns, cords);
+          }
+          if (style.detail === 'stone' || style.detail === 'broken' || style.detail === 'war') {
+            const marks = new THREE.InstancedMesh(box, detailMaterial, 12);
+            for (let index = 0; index < 12; index++) {
+              dummy.position.set((index % 2 ? 1 : -1) * (GATE_WIDTH / 2 + (index % 3 - 1) * 0.12),
+                0.5 + (index * 0.67) % (GATE_HEIGHT - 0.8), 0.335);
+              dummy.rotation.set(0, 0, style.detail === 'stone' ? 0 : (index % 2 ? 0.6 : -0.6));
+              dummy.scale.set(0.045, style.detail === 'stone' ? 0.8 : 0.55, 0.025);
+              dummy.updateMatrix(); marks.setMatrixAt(index, dummy.matrix);
+            }
+            group.add(marks);
+          }
+          if (style.detail === 'stone') {
+            const moss = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0x536d50 }), 8);
+            for (let index = 0; index < 8; index++) {
+              dummy.position.set((index % 2 ? 1 : -1) * (GATE_WIDTH / 2 + (index % 3 - 1) * 0.13),
+                0.45 + Math.floor(index / 2) * 1.2, 0.35);
+              dummy.rotation.set(0, 0, 0.3); dummy.scale.set(0.2, 0.38, 0.04);
+              dummy.updateMatrix(); moss.setMatrixAt(index, dummy.matrix);
+            }
+            group.add(moss);
+            const redAccent = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x813948 }));
+            redAccent.position.set(0, GATE_HEIGHT - 0.26, 0.41); redAccent.scale.set(1.5, 0.06, 0.04);
+            group.add(redAccent);
+          }
+          let particles = null;
+          if (style.detail === 'broken' || style.detail === 'petals') {
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
+            let particleTexture = null;
+            if (style.detail === 'petals') {
+              const canvas = document.createElement('canvas');
+              canvas.width = canvas.height = 32;
+              const context = canvas.getContext('2d');
+              context.fillStyle = '#ffffff';
+              context.beginPath(); context.ellipse(16, 16, 7, 13, Math.PI / 4, 0, Math.PI * 2); context.fill();
+              particleTexture = new THREE.CanvasTexture(canvas);
+              textures.push(particleTexture);
+            }
+            particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: style.detail === 'petals' ? 0xf3b5c3 : 0xf47445,
+              map: particleTexture, size: style.detail === 'petals' ? 0.2 : 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
+            particles.frustumCulled = false; group.add(particles);
+          }
+          gates.push({ group, material, emblemMaterial, glowMaterial, baseColor: new THREE.Color(baseGlow),
+            style, chapterIndex, gateIndex, particles, brightness: 0, crossing: 0, previousSide: null });
+        }
+      });
+      story.gates = gates;
+      story.gateTextures = textures;
+    }
+
+    function updateStoryGates(story, time, delta) {
+      let nearestIndex = -1;
+      let nearestDistance = (STATION_RADIUS * 2) ** 2;
+      story.stations.forEach((station, index) => {
+        const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
+        if (distance < nearestDistance) { nearestIndex = index; nearestDistance = distance; }
+      });
+      for (const gate of story.gates) {
+        gate.group.visible = gate.chapterIndex === nearestIndex;
+        if (!gate.group.visible) { gate.previousSide = null; continue; }
+        const dx = player.feet.x - gate.group.position.x;
+        const dz = player.feet.z - gate.group.position.z;
+        if (gate.previousSide !== null && dz * gate.previousSide < 0 && Math.abs(dx) < GATE_WIDTH / 2 - 0.3) gate.crossing = 1;
+        if (Math.abs(dz) > 0.001) gate.previousSide = dz;
+        gate.crossing *= Math.exp(-delta * 1.2);
+        const proximity = 1 - THREE.MathUtils.smoothstep(Math.hypot(dx, dz), 0, STATION_RADIUS * 2);
+        const target = Math.min(1, proximity * GATE_GLOW_STRENGTH + gate.crossing * 0.5);
+        gate.brightness += (target - gate.brightness) * (1 - Math.exp(-delta * 4));
+        if (gate.style.detail === 'choice') {
+          const other = story.gates[gate.chapterIndex * 2 + (1 - gate.gateIndex)];
+          const span = other.group.position.z - gate.group.position.z;
+          const blend = span ? THREE.MathUtils.clamp(dz / span, 0, 1) * 0.5 : 0;
+          gate.emblemMaterial.color.copy(gate.baseColor).lerp(other.baseColor, blend);
+          gate.glowMaterial.color.copy(gate.emblemMaterial.color);
+          gate.material.emissive.copy(gate.emblemMaterial.color);
+        }
+        gate.material.emissiveIntensity = 0.06 + gate.brightness * 0.28;
+        gate.emblemMaterial.opacity = 0.35 + gate.brightness * 0.65;
+        gate.glowMaterial.opacity = 0.05 + gate.brightness * 0.28;
+        if (gate.particles) {
+          const positions = gate.particles.geometry.attributes.position;
+          const seconds = time * 0.001;
+          const falling = gate.style.detail === 'petals';
+          for (let index = 0; index < positions.count; index++) {
+            const phase = index * 2.39996;
+            const height = (index * 0.73 + seconds * (falling ? -0.5 : 0.7)) % (GATE_HEIGHT + 1);
+            positions.setXYZ(index, Math.sin(phase + seconds * 0.35) * 2 + (index % 5 - 2) * 1.1,
+              (height + GATE_HEIGHT + 1) % (GATE_HEIGHT + 1), Math.cos(phase + seconds * 0.25) * 1.2);
+          }
+          positions.needsUpdate = true;
+        }
+      }
+    }
+
+    function unlockStoryMediaVideos() {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 2;
+      if (!canvas.captureStream) return;
+      for (const video of storyMediaVideos) {
+        try {
+          const stream = canvas.captureStream(1);
+          video.storyMediaStream = stream;
+          video.srcObject = stream;
+          video.play().catch(() => {}).finally(() => {
+            if (video.srcObject === stream) { video.pause(); video.srcObject = null; }
+            if (video.storyMediaStream === stream) video.storyMediaStream = null;
+            stream.getTracks().forEach((track) => track.stop());
+          });
+        } catch (error) {
+          console.warn('[Story media] Video unlock unavailable:', error.message);
+        }
+      }
+    }
+
+    function createStoryMedia(story) {
+      const blackCanvas = document.createElement('canvas');
+      blackCanvas.width = blackCanvas.height = 1;
+      const black = new THREE.CanvasTexture(blackCanvas);
+      const uniforms = {
+        imageA: { value: black }, imageB: { value: black }, aspectA: { value: 1 }, aspectB: { value: 1 },
+        mirrorAspect: { value: 1 }, blend: { value: 0 }, fade: { value: 0 }, time: { value: 0 },
+        stillA: { value: 0 }, stillB: { value: 0 }, tint: { value: new THREE.Color(STORY_MEDIA_TINT) },
+        vignette: { value: STORY_MEDIA_VIGNETTE }, grain: { value: STORY_MEDIA_GRAIN },
+        sheenSpeed: { value: STORY_MEDIA_SHEEN_SPEED }, aberration: { value: STORY_MEDIA_ABERRATION },
+        stillZoom: { value: STORY_MEDIA_STILL_ZOOM }
+      };
+      const material = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader: `
+          uniform sampler2D imageA, imageB;
+          uniform float aspectA, aspectB, mirrorAspect, blend, fade, time, stillA, stillB;
+          uniform float vignette, grain, sheenSpeed, aberration, stillZoom;
+          uniform vec3 tint;
+          varying vec2 vUv;
+          vec2 crop(vec2 uv, float aspect, float still) {
+            vec2 scale = aspect > mirrorAspect ? vec2(mirrorAspect / aspect, 1.0) : vec2(1.0, aspect / mirrorAspect);
+            float zoom = 1.0 + still * stillZoom * min(time / 20.0, 1.0);
+            return (uv - 0.5) * scale / zoom + 0.5 + still * vec2(sin(time * 0.07), cos(time * 0.05)) * 0.008;
+          }
+          vec3 sampleMemory(sampler2D image, vec2 uv, float aspect, float still) {
+            vec2 p = crop(uv, aspect, still);
+            float shift = aberration * length(uv - 0.5);
+            return vec3(texture2D(image, p + vec2(shift, 0.0)).r, texture2D(image, p).g, texture2D(image, p - vec2(shift, 0.0)).b);
+          }
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float radius = length(p);
+            float mask = 1.0 - smoothstep(0.88, 0.995, radius);
+            vec3 color = mix(sampleMemory(imageA, vUv, aspectA, stillA), sampleMemory(imageB, vUv, aspectB, stillB), blend);
+            float grey = dot(color, vec3(0.299, 0.587, 0.114));
+            color = mix(color, vec3(grey), 0.22) * mix(vec3(1.0), tint * 1.5, 0.28);
+            color *= 1.0 - vignette * smoothstep(0.15, 1.0, radius);
+            float noise = fract(sin(dot(floor(vUv * 300.0) + floor(time * 3.0), vec2(12.9898,78.233))) * 43758.5453) - 0.5;
+            color += noise * grain;
+            float sheen = 1.0 - smoothstep(0.0, 0.13, abs(vUv.x + vUv.y * 0.35 - mod(time * sheenSpeed, 2.0) + 0.4));
+            color += vec3(0.10, 0.035, 0.04) * sheen;
+            float mist = (stillA * (1.0 - blend) + stillB * blend) * (0.5 + 0.5 * sin(vUv.x * 9.0 + vUv.y * 5.0 + time * 0.25));
+            color += vec3(0.065, 0.008, 0.012) * mist;
+            color *= 1.0 + (stillA * (1.0 - blend) + stillB * blend) * 0.04 * sin(time * 0.6);
+            gl_FragColor = vec4(max(color, 0.0) * fade, mask);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }` });
+      const group = new THREE.Group();
+      const picture = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+      picture.renderOrder = 10;
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 80), new THREE.MeshBasicMaterial({ color: 0x210c12 }));
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.004, 6, 80), new THREE.MeshBasicMaterial({ color: 0x8e2635, transparent: true, opacity: 0.5 }));
+      const bevel = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.003, 6, 80), new THREE.MeshBasicMaterial({ color: 0x83535a, transparent: true, opacity: 0.3 }));
+      outer.position.z = 0.01; edge.position.z = 0.02; bevel.position.z = 0.025;
+      outer.renderOrder = 11; edge.renderOrder = 11; bevel.renderOrder = 11;
+      group.add(picture, outer, edge, bevel);
+      for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+        const ornament = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), new THREE.MeshBasicMaterial({ color: 0x52242d }));
+        ornament.renderOrder = 11;
+        ornament.position.set(Math.cos(angle) * 0.5, Math.sin(angle) * 0.5, 0.02);
+        group.add(ornament);
+      }
+      const beads = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.012, 0), new THREE.MeshBasicMaterial({ color: 0x79333f }), 16);
+      const beadDummy = new THREE.Object3D();
+      for (let index = 0; index < beads.count; index++) {
+        const angle = (index + 0.5) * Math.PI * 2 / beads.count;
+        beadDummy.position.set(Math.cos(angle) * 0.5, Math.sin(angle) * 0.5, 0.025);
+        beadDummy.rotation.z = angle;
+        beadDummy.updateMatrix(); beads.setMatrixAt(index, beadDummy.matrix);
+      }
+      beads.renderOrder = 11; group.add(beads);
+      group.visible = false;
+      story.group.add(group);
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(STORY_MEDIA_STORAGE_KEY) || 'null'); }
+      catch (error) { console.warn('[Story media] Saved mapping could not be read:', error); }
+      const mapping = STORY_MEDIA.map((playlist, chapterIndex) => playlist.map((entry, entryIndex) => {
+        const value = saved?.[chapterIndex]?.[entryIndex];
+        if (!value || !STORY_MEDIA_CATALOG.includes(value.file)) return { ...entry };
+        return { file: value.file, type: value.file.endsWith('.png') ? 'image' : value.file.endsWith('.mp4') ? 'video' : 'gif',
+          startFraction: Number.isFinite(value.startFraction) ? THREE.MathUtils.clamp(value.startFraction, 0, 0.95) : entry.startFraction,
+          playbackRate: Number.isFinite(value.playbackRate) ? THREE.MathUtils.clamp(value.playbackRate, 0.1, 3) : entry.playbackRate,
+          loop: typeof value.loop === 'boolean' ? value.loop : entry.loop };
+      }));
+      story.media = { group, material, uniforms, edge, black, mapping, stationIndex: -1, sources: [],
+        current: 0, generation: 0, abort: null, fade: 0, transitionElapsed: null, statusTimer: null };
+    }
+
+    function releaseStoryMedia(story) {
+      const media = story.media;
+      if (!media) return;
+      media.generation++;
+      media.abort?.abort();
+      media.abort = null;
+      for (const source of media.sources) {
+        if (!source) continue;
+        if (source.video?.storyMediaOwner === source) {
+          source.video.pause(); source.video.removeAttribute('src'); source.video.load(); source.video.storyMediaOwner = null;
+        }
+        source.texture?.dispose();
+        for (const frame of source.frames || []) frame.image?.close?.();
+        source.frames = null;
+        if (source.canvas) { source.canvas.width = 1; source.canvas.height = 1; }
+      }
+      media.sources = [];
+      media.uniforms.imageA.value = media.black;
+      media.uniforms.imageB.value = media.black;
+      media.current = 0; media.transitionElapsed = null;
+      media.fade = 0; media.uniforms.fade.value = 0; media.uniforms.time.value = 0;
+    }
+
+    async function fetchStoryMedia(file, signal, optional = false) {
+      for (const prefix of ['./story_clips/', './']) {
+        const url = prefix + encodeURIComponent(file);
+        try {
+          const response = await fetch(url, { signal });
+          if (response.ok) return { response, url };
+          if (response.status !== 404) throw new Error(`HTTP ${response.status}`);
+        } catch (error) {
+          if (error.name === 'AbortError') throw error;
+          if (!optional) console.warn(`[Story media] ${file} at ${url}: ${error.message}`);
+        }
+      }
+      if (!optional) console.error(`[Story media] ${file}: file not found in story_clips or the project root.`);
+      return null;
+    }
+
+    async function loadStorySource(entry, signal, isCurrent, sourceIndex) {
+      let file = entry.file;
+      let type = entry.type;
+      let located = null;
+      if (type !== 'image' && type !== 'video') {
+        const videoFile = file.replace(/\.gif$/i, '.mp4');
+        located = await fetchStoryMedia(videoFile, signal, true);
+        if (located) { file = videoFile; type = 'video'; }
+      }
+      if (!located) located = await fetchStoryMedia(file, signal);
+      if (!located || !isCurrent()) return null;
+      const source = { entry, file, type, texture: null, frames: [], index: -1, elapsed: 0, duration: 0, ended: false };
+      try {
+        if (type === 'video') {
+          located.response.body?.cancel();
+          const video = storyMediaVideos[sourceIndex];
+          if (video.storyMediaStream) {
+            video.storyMediaStream.getTracks().forEach((track) => track.stop());
+            video.storyMediaStream = null; video.srcObject = null;
+          }
+          video.storyMediaOwner = source;
+          source.video = video;
+          video.muted = true; video.playsInline = true; video.preload = 'auto'; video.loop = entry.loop;
+          video.playbackRate = entry.playbackRate; video.src = located.url;
+          await new Promise((resolve, reject) => {
+            const finish = (error) => {
+              clearTimeout(timer);
+              video.removeEventListener('loadedmetadata', onLoad);
+              video.removeEventListener('error', onError);
+              signal.removeEventListener('abort', onAbort);
+              if (error) reject(error); else resolve();
+            };
+            const onLoad = () => finish();
+            const onError = () => finish(new Error('video metadata or codec could not be loaded'));
+            const onAbort = () => finish(new DOMException('Aborted', 'AbortError'));
+            const timer = setTimeout(() => finish(new Error('video metadata timed out')), 10000);
+            video.addEventListener('loadedmetadata', onLoad, { once: true });
+            video.addEventListener('error', onError, { once: true });
+            signal.addEventListener('abort', onAbort, { once: true });
+            video.load();
+          });
+          if (!isCurrent()) {
+            if (video.storyMediaOwner === source) { video.removeAttribute('src'); video.load(); video.storyMediaOwner = null; }
+            return null;
+          }
+          video.currentTime = (Number.isFinite(video.duration) ? video.duration : 0) * entry.startFraction;
+          source.duration = video.duration * 1000;
+          source.texture = new THREE.VideoTexture(video);
+          source.aspect = video.videoWidth / video.videoHeight;
+        } else if (type === 'image') {
+          const blob = await located.response.blob();
+          const image = await createImageBitmap(blob);
+          if (!isCurrent()) { image.close(); return null; }
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, STORY_MEDIA_MAX_WIDTH / image.width);
+          canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height); image.close();
+          source.canvas = canvas; source.texture = new THREE.CanvasTexture(canvas); source.aspect = canvas.width / canvas.height;
+          source.duration = 4000;
+        } else {
+          const buffer = await located.response.arrayBuffer();
+          const decoder = await import('https://cdn.jsdelivr.net/npm/gifuct-js@2.1.2/+esm');
+          if (!isCurrent()) return null;
+          const gif = decoder.parseGIF(buffer);
+          const rawFrames = gif.frames.filter((frame) => frame.image);
+          if (!rawFrames.length) throw new Error('GIF contains no image frames');
+          const stride = rawFrames.length > STORY_MEDIA_FRAME_CAP || buffer.byteLength > 3 * 1024 * 1024 ? 2 : 1;
+          const kept = Math.ceil(rawFrames.length / stride);
+          const budgetScale = Math.sqrt((24 * 1024 * 1024) / (kept * gif.lsd.width * gif.lsd.height * 4));
+          const scale = Math.min(1, STORY_MEDIA_MAX_WIDTH / gif.lsd.width, budgetScale);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(gif.lsd.width * scale)); canvas.height = Math.max(1, Math.round(gif.lsd.height * scale));
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          const patchCanvas = document.createElement('canvas');
+          const patchContext = patchCanvas.getContext('2d');
+          let previous = null;
+          let saved = null;
+          for (let index = 0; index < rawFrames.length; index++) {
+            if (!isCurrent()) { for (const frame of source.frames) frame.image?.close?.(); return null; }
+            if (previous?.disposalType === 2) context.clearRect(previous.dims.left * scale, previous.dims.top * scale, previous.dims.width * scale, previous.dims.height * scale);
+            else if (previous?.disposalType === 3 && saved) context.putImageData(saved, 0, 0);
+            const frame = decoder.decompressFrame(rawFrames[index], gif.gct, true);
+            saved = frame.disposalType === 3 ? context.getImageData(0, 0, canvas.width, canvas.height) : null;
+            patchCanvas.width = frame.dims.width; patchCanvas.height = frame.dims.height;
+            patchContext.putImageData(new ImageData(frame.patch, frame.dims.width, frame.dims.height), 0, 0);
+            context.drawImage(patchCanvas, frame.dims.left * scale, frame.dims.top * scale, frame.dims.width * scale, frame.dims.height * scale);
+            const delay = Math.max(20, frame.delay || 100);
+            source.duration += delay;
+            if (index % stride === 0) source.frames.push({ image: await createImageBitmap(canvas), delay });
+            else source.frames[source.frames.length - 1].delay += delay;
+            previous = frame;
+            if (index % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          source.canvas = canvas; source.texture = new THREE.CanvasTexture(canvas); source.aspect = canvas.width / canvas.height;
+          console.info(`[Story media] ${file}: ${rawFrames.length} frames, kept ${source.frames.length}${stride === 2 ? ' (every second frame; combined delays)' : ''}, ${canvas.width}x${canvas.height}, ${Math.round(buffer.byteLength / 1024)} KiB source, up to 24 MiB decoded.`);
+        }
+        source.texture.colorSpace = THREE.SRGBColorSpace;
+        source.elapsed = source.duration * entry.startFraction;
+        console.info(`[Story media] Ready: ${file} (${type}).`);
+        return source;
+      } catch (error) {
+        if (source.video?.storyMediaOwner === source) { source.video.pause(); source.video.removeAttribute('src'); source.video.load(); source.video.storyMediaOwner = null; }
+        source.video = null;
+        for (const frame of source.frames) frame.image?.close?.();
+        if (error.name === 'AbortError' || !isCurrent()) return null;
+        console.error(`[Story media] ${file}: ${error.message}. Trying the first frame as a still.`);
+        try {
+          let stillUrl = located.url;
+          if (type === 'video') {
+            const stillFile = entry.file.replace(/\.mp4$/i, '.gif');
+            const still = await fetchStoryMedia(stillFile, signal, true);
+            if (!still) throw new Error(`no still image available for ${stillFile}`);
+            still.response.body?.cancel();
+            stillUrl = still.url;
+          }
+          const image = new Image();
+          image.src = stillUrl;
+          await image.decode();
+          if (!isCurrent()) return null;
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, STORY_MEDIA_MAX_WIDTH / image.naturalWidth);
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          source.type = 'image'; source.frames = []; source.canvas = canvas; source.duration = 4000;
+          source.aspect = canvas.width / canvas.height; source.texture = new THREE.CanvasTexture(canvas);
+          source.texture.colorSpace = THREE.SRGBColorSpace;
+          return source;
+        } catch (fallbackError) {
+          console.error(`[Story media] ${file}: first-frame fallback failed: ${fallbackError.message}.`);
+          return null;
+        }
+      }
+    }
+
+    function startStoryMedia(story, stationIndex, initialIndex = 0, preserveFade = false) {
+      const media = story.media;
+      const previousFade = media.fade;
+      releaseStoryMedia(story);
+      media.stationIndex = stationIndex;
+      media.current = initialIndex;
+      if (preserveFade) media.fade = media.uniforms.fade.value = previousFade;
+      media.abort = new AbortController();
+      const generation = media.generation;
+      const isCurrent = () => !story.stopped && media.generation === generation;
+      media.sources = media.mapping[stationIndex].map(() => undefined);
+      media.mapping[stationIndex].forEach((entry, index) => {
+        loadStorySource(entry, media.abort.signal, isCurrent, index).then((source) => {
+          if (!isCurrent()) {
+            source?.texture?.dispose();
+            for (const frame of source?.frames || []) frame.image?.close?.();
+            return;
+          }
+          media.sources[index] = source;
+        }).catch((error) => {
+          if (error.name !== 'AbortError' && isCurrent()) {
+            console.error(`[Story media] ${entry.file}: ${error.message}`);
+            media.sources[index] = null;
+          }
+        });
+      });
+    }
+
+    function advanceStorySource(source, delta, playing) {
+      if (!source) return;
+      if (source.video) {
+        if (playing && source.video.paused && !source.ended && !source.videoPlayPending) {
+          source.videoPlayPending = true;
+          source.video.play().catch((error) => {
+            source.ended = true;
+            console.error(`[Story media] ${source.file}: video playback failed: ${error.message}; holding the available frame.`);
+          }).finally(() => { source.videoPlayPending = false; });
+        }
+        if (!playing && !source.video.paused) source.video.pause();
+        if (source.video.ended && !source.entry.loop) source.ended = true;
+        return;
+      }
+      if (playing && !source.ended) source.elapsed += delta * 1000 * source.entry.playbackRate;
+      if (source.elapsed >= source.duration) {
+        if (source.entry.loop) source.elapsed %= source.duration;
+        else { source.elapsed = Math.max(0, source.duration - 1); source.ended = true; }
+      }
+      if (!source.frames?.length) return;
+      let remaining = source.elapsed;
+      let index = 0;
+      while (index < source.frames.length - 1 && remaining >= source.frames[index].delay) remaining -= source.frames[index++].delay;
+      if (index !== source.index) {
+        source.index = index;
+        const context = source.canvas.getContext('2d');
+        context.clearRect(0, 0, source.canvas.width, source.canvas.height);
+        context.drawImage(source.frames[index].image, 0, 0);
+        source.texture.needsUpdate = true;
+      }
+    }
+
+    function updateStoryMedia(story, time, delta) {
+      const media = story.media;
+      let nearestIndex = -1;
+      let nearestDistance = (STATION_RADIUS * 2) ** 2;
+      story.stations.forEach((station, index) => {
+        const distance = (player.feet.x - station.x) ** 2 + (player.feet.z - station.z) ** 2;
+        if (distance < nearestDistance) { nearestDistance = distance; nearestIndex = index; }
+      });
+      if (nearestIndex !== media.stationIndex) {
+        if (nearestIndex < 0) { releaseStoryMedia(story); media.stationIndex = -1; }
+        else startStoryMedia(story, nearestIndex);
+      }
+      media.group.visible = nearestIndex >= 0;
+      if (nearestIndex < 0) return;
+      const station = story.stations[nearestIndex];
+      const width = station.chapter.side === 'center' ? station.panelWidth : station.width * 2;
+      const height = station.chapter.side === 'center' ? station.panelHeight : station.height * 2;
+      media.group.position.set(station.x, station.panelY, station.z + 0.08);
+      media.group.scale.set(width, height, 1);
+      media.uniforms.mirrorAspect.value = width / height;
+      const playing = story.active?.chapter === station.chapter;
+      media.fade += ((playing ? 1 : 0) - media.fade) * (1 - Math.exp(-delta * 1.5));
+      media.uniforms.fade.value = media.fade;
+      media.uniforms.time.value += delta;
+      media.edge.material.opacity = 0.32 + 0.12 * Math.sin(time * 0.0012);
+      let source = media.sources[media.current];
+      if (source === null && media.current + 1 < media.sources.length) source = media.sources[++media.current];
+      const next = media.sources[media.current + 1];
+      advanceStorySource(source, delta, playing);
+      if (playing && source?.ended && next && media.transitionElapsed === null) media.transitionElapsed = 0;
+      if (playing && media.transitionElapsed !== null) media.transitionElapsed += delta;
+      const blend = media.transitionElapsed === null ? 0 : THREE.MathUtils.clamp(media.transitionElapsed / STORY_MEDIA_CROSSFADE, 0, 1);
+      advanceStorySource(next, delta, playing && blend > 0);
+      if (blend >= 1) {
+        media.current++; media.transitionElapsed = null;
+        if (source?.video) source.video.pause();
+        source = next;
+      }
+      media.uniforms.imageA.value = source?.texture || media.black;
+      media.uniforms.imageB.value = blend < 1 ? next?.texture || media.black : media.black;
+      media.uniforms.aspectA.value = source?.aspect || 1;
+      media.uniforms.aspectB.value = next?.aspect || 1;
+      media.uniforms.stillA.value = source?.type === 'image' ? 1 : 0;
+      media.uniforms.stillB.value = next?.type === 'image' ? 1 : 0;
+      media.uniforms.blend.value = blend < 1 ? blend : 0;
+    }
+
+    function handleStoryMediaKey(story, code) {
+      if (!story?.media) return;
+      const media = story.media;
+      if (code === 'Numpad0') {
+        if (!navigator.clipboard?.writeText) { console.error('[Story media] Clipboard is unavailable.'); return; }
+        navigator.clipboard.writeText(JSON.stringify(media.mapping, null, 2)).then(() => showStoryMediaStatus(media, 'Mapping copied')).catch((error) => console.error('[Story media] Clipboard:', error));
+        return;
+      }
+      const stationIndex = media.stationIndex;
+      if (stationIndex < 0) return;
+      const entryIndex = Math.min(media.current, media.mapping[stationIndex].length - 1);
+      const entry = media.mapping[stationIndex][entryIndex];
+      if (code === 'Numpad1' || code === 'Numpad3') {
+        const direction = code === 'Numpad3' ? 1 : -1;
+        const index = (STORY_MEDIA_CATALOG.indexOf(entry.file) + direction + STORY_MEDIA_CATALOG.length) % STORY_MEDIA_CATALOG.length;
+        entry.file = STORY_MEDIA_CATALOG[index];
+        entry.type = entry.file.endsWith('.png') ? 'image' : entry.file.endsWith('.mp4') ? 'video' : 'gif';
+      } else if (code === 'Numpad4' || code === 'Numpad6') {
+        entry.startFraction = Math.round(THREE.MathUtils.clamp(entry.startFraction + (code === 'Numpad6' ? 0.05 : -0.05), 0, 0.95) * 100) / 100;
+      } else if (code === 'Numpad2' || code === 'Numpad8') {
+        entry.playbackRate = Math.round(THREE.MathUtils.clamp(entry.playbackRate + (code === 'Numpad8' ? 0.1 : -0.1), 0.1, 3) * 10) / 10;
+      }
+      try { localStorage.setItem(STORY_MEDIA_STORAGE_KEY, JSON.stringify(media.mapping)); }
+      catch (error) { console.error('[Story media] Could not save mapping:', error); }
+      showStoryMediaStatus(media, `${entry.file} | start ${entry.startFraction.toFixed(2)} | speed ${entry.playbackRate.toFixed(1)}x`);
+      startStoryMedia(story, stationIndex, entryIndex, true);
+    }
+
+    function showStoryMediaStatus(media, message) {
+      const status = document.querySelector('#story-media-status');
+      status.textContent = message; status.hidden = false;
+      clearTimeout(media.statusTimer);
+      media.statusTimer = setTimeout(() => { status.hidden = true; }, 3500);
+    }
+
     function repositionStory(worldState) {
       const story = worldState.story;
       if (!story) return;
@@ -6751,6 +7479,16 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
       }
       for (const mesh of [story.frames, story.panels, story.numbers, story.groundRings, story.pillars]) mesh.instanceMatrix.needsUpdate = true;
+      worldState.world.updateMatrixWorld(true);
+      for (const gate of story.gates) {
+        const fraction = STORY_CHAPTERS[gate.chapterIndex].position + (gate.gateIndex ? GATE_OFFSET : -GATE_OFFSET);
+        const z = THREE.MathUtils.lerp(STORY_START_POINT.z, endZ, fraction);
+        origin.set(worldState.path.position.x, FALL_HEIGHT, z);
+        ray.set(origin, down);
+        const hit = ray.intersectObjects([worldState.path, worldState.floor, worldState.platform])[0];
+        gate.group.position.set(worldState.path.position.x, hit ? hit.point.y : worldState.landing.y, z);
+        gate.previousSide = null;
+      }
       const fightStation = story.stations.find((station) => station.chapter.photos.includes(FIGHT_SCENE_FILE));
       if (fightStation && story.fight) story.fight.group.position.set(fightStation.x, fightStation.panelY, fightStation.z + 0.05);
       story.roadGlow.position.set(STORY_START_POINT.x, worldState.landing.y + 0.025, (STORY_START_POINT.z + endZ) / 2);
@@ -6833,8 +7571,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         moods: STORY_CHAPTERS.map((chapter) => ({ sky: new THREE.Color(chapter.mood.sky), fog: new THREE.Color(chapter.mood.fog) })) };
       worldState.story = story;
       worldState.storyTextures = [numberTexture, fightTexture];
+      createStoryGates(story);
+      worldState.storyTextures.push(...story.gateTextures);
+      createStoryMedia(story);
+      worldState.storyTextures.push(story.media.black);
       repositionStory(worldState);
-      loadFightScene(worldState);
       document.querySelector('#story-counter').hidden = false;
       document.querySelector('#story-counter').textContent = `Memories 0 / ${count}`;
       try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [] })); }
@@ -6903,6 +7644,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       state.world.story.stopped = true;
       state.world.story.fight.abort.abort();
       state.world.story.fight.frames = null;
+      releaseStoryMedia(state.world.story);
+      clearTimeout(state.world.story.media.statusTimer);
+      document.querySelector('#story-media-status').hidden = true;
       document.querySelector('#story-title').style.opacity = '0';
       document.querySelector('#story-subtitle').style.opacity = '0';
       document.querySelector('#story-counter').hidden = true;
@@ -6913,7 +7657,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const worldState = state.world;
       const story = worldState.story;
       if (!story) return;
-      updateFightScene(story, time);
+      updateStoryGates(story, time, delta);
       let nearest = null;
       let nearestDistance = STATION_RADIUS * STATION_RADIUS;
       for (const station of story.stations) {
@@ -6944,6 +7688,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           gain.setTargetAtTime(nearest?.chapter.musicVolume ?? 1, now, STORY_MUSIC_BLEND_TIME / 3);
         }
       }
+      updateStoryMedia(story, time, delta);
       const active = story.active;
       story.activeStrength += ((active ? 1 : 0) - story.activeStrength) * (1 - Math.exp(-delta * 3));
       if (active) {
@@ -7363,6 +8108,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function beginGenjutsuReturn() {
       if (!genjutsu || genjutsu.phase === 'return-out' || genjutsu.phase === 'return-in') return;
       stopStory(genjutsu);
+      for (const video of storyMediaVideos) {
+        if (video.storyMediaStream) {
+          video.pause(); video.srcObject = null;
+          video.storyMediaStream.getTracks().forEach((track) => track.stop());
+          video.storyMediaStream = null;
+        }
+      }
       genjutsu.themeReturnDuration = fadeOutItachiTheme(genjutsu) ? THEME_FADE_OUT : 0;
       if (genjutsu.phase === 'throw') camera.rotation.z = 0;
       disposeItachiThrow(genjutsu);
@@ -7451,6 +8203,18 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const angle = distance > 0.0001 ? Math.atan2(dz, dx) : 0;
           nextX = effect.center.x + Math.cos(angle) * collisionRadius;
           finalZ = effect.center.z + Math.sin(angle) * collisionRadius;
+        }
+        if (genjutsu.world.story) {
+          for (const gate of genjutsu.world.story.gates) {
+            if (!gate.group.visible || Math.abs(finalZ - gate.group.position.z) > 0.325 + playerRadius) continue;
+            for (const side of [-1, 1]) {
+              const pillarX = gate.group.position.x + side * GATE_WIDTH / 2;
+              if (Math.abs(nextX - pillarX) < 0.275 + playerRadius) {
+                if (Math.abs(player.feet.z - gate.group.position.z) > 0.325 + playerRadius) finalZ = player.feet.z;
+                else nextX = player.feet.x;
+              }
+            }
+          }
         }
         player.feet.x = nextX;
         player.feet.z = finalZ;
