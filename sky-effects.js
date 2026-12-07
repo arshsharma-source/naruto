@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+const EFFECT_AREA_RADIUS = 12;
+const EFFECT_SPAWN_HEIGHT = 18;
+const STUCK_SECONDS = 3.5;
+const MAX_STUCK_OBJECTS = 18;
+const LANTERN_SPAWN_PER_SECOND = 1;
+const LANTERN_RISE_SPEED = 1.2;
+const MAX_LANTERNS = 24;
+const EFFECT_FADE_IN_SECONDS = 1;
+const EFFECT_FADE_OUT_SECONDS = 1.5;
+
 function fallbackGeometry(kind) {
   if (kind === 'shuriken') {
     const shape = new THREE.Shape();
@@ -306,15 +316,11 @@ export function createSkyEffects(options) {
       ash, petals, flames, mist, wet, leaf, fan, eye, moon, cloud, silhouette, crackLine,
       station: null, records: [], feathersData: [], lanternData: [], retiredAt: null };
   }
-  const pools = [createPool(), createPool()];
+  const pools = [];
   const landingKinds = new Set([1, 2, 3, 5, 6, 7]);
   const landingCapacity = Math.max(settings.weapons, settings.feathers, settings.lanterns, settings.restingLimit) * 3;
   const effectCapacity = Math.max(landingCapacity, 180);
-  const lanternLights = Array.from({ length: 3 }, () => {
-    const light = new THREE.PointLight(0xff4828, 0, 18, 2);
-    group.add(light);
-    return light;
-  });
+  const lanternLights = [];
 
   function createLandingPool() {
     const root = new THREE.Group();
@@ -372,8 +378,7 @@ export function createSkyEffects(options) {
       nextSpawn: 0, nextLanternSpawn: 0, nextChapter7Wave: 0, specialStars: 0, nextSpecial: 0, cycle: 0 };
   }
 
-  const landingPools = [createLandingPool(), createLandingPool()];
-  const landingClock = { active: null, current: 0 };
+  const landingPools = [];
 
   function startLandingPool(pool, station, time) {
     pool.station = station;
@@ -966,6 +971,157 @@ export function createSkyEffects(options) {
     dummy.position.set(x, y, z); dummy.rotation.set(rotationX, rotationY, rotationZ);
     dummy.scale.set(scaleX, scaleY, scaleZ); dummy.updateMatrix(); mesh.setMatrixAt(index, dummy.matrix);
   }
+
+  const chapterEffects = new Map();
+  const effectKinds = { 1: 'shuriken', 4: 'feather', 6: 'kunai', 7: 'lantern' };
+
+  function createChapterEffect(station, time) {
+    const root = new THREE.Group();
+    group.add(root);
+    const batches = [];
+    const kind = effectKinds[station.chapter.number];
+    const variants = kind === 'shuriken' ? [parts.starA[0], parts.starB[0]] :
+      kind === 'feather' ? parts.feathers.slice(0, 3) :
+      kind === 'lantern' ? [parts.lanternA[0], parts.lanternB[0]] : [parts.kunai[0]];
+    const capacity = kind === 'lantern' ? MAX_LANTERNS : kind === 'feather' ? 24 : MAX_STUCK_OBJECTS + 12;
+    for (let variant = 0; variant < variants.length; variant++) {
+        const batchCount = capacity;
+        const part = variants[variant];
+        const geometry = part.geometry.clone();
+        const alpha = new THREE.InstancedBufferAttribute(new Float32Array(batchCount), 1);
+        alpha.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute('gateAlpha', alpha);
+        const material = part.material.clone();
+        const opacity = material.opacity;
+        material.transparent = true;
+        material.depthWrite = false;
+        material.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float gateAlpha;\nvarying float vGateAlpha;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGateAlpha = gateAlpha;');
+          shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGateAlpha;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vGateAlpha;');
+        };
+        if (kind === 'feather') {
+          material.color.setHex(0x171317);
+          if (material.emissive) material.emissive.setHex(0x26090c);
+        }
+        if (kind === 'lantern' && material.emissive) {
+          material.emissive.setHex(0xff9a42);
+          material.emissiveIntensity = 0.6;
+        }
+        const mesh = new THREE.InstancedMesh(geometry, material, batchCount);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        root.add(mesh);
+        batches.push({ mesh, alpha, opacity });
+    }
+    const dust = kind === 'shuriken' || kind === 'kunai' ? makePlaneInstances(plane, capacity, 0x9d6659, 0.3, root, false, glowTexture) : null;
+    const effect = { root, batches, dust, kind, capacity, records: [], strength: 0, nextSpawn: time, sequence: 0 };
+    chapterEffects.set(station, effect);
+    console.info(`[Chapter effects] Chapter ${station.chapter.number}: ${kind}, maximum ${capacity} objects.`);
+    return effect;
+  }
+
+  function disposeChapterEffect(station, effect) {
+    effect.root.removeFromParent();
+    for (const { mesh } of effect.batches) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
+    }
+    if (effect.dust) { effect.dust.material.dispose(); effect.dust.dispose(); }
+    chapterEffects.delete(station);
+  }
+
+  function spawnChapterObject(effect, station, time) {
+    const mirror = station.mirror || { x: station.x, z: station.z + 0.08, ground: station.ground };
+    const angle = effect.sequence++ * Math.PI * (3 - Math.sqrt(5));
+    const radius = EFFECT_AREA_RADIUS * (effect.kind === 'lantern' ? 0.55 + Math.random() * 0.4 : 0.18 + Math.sqrt(Math.random()) * 0.8);
+    const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+    rayOrigin.set(mirror.x + x, mirror.ground + EFFECT_SPAWN_HEIGHT + 100, mirror.z + z);
+    ray.set(rayOrigin, down);
+    ray.far = EFFECT_SPAWN_HEIGHT + 200;
+    const hit = ray.intersectObjects([world.path, world.floor, world.platform].filter(Boolean), false)[0];
+    if (!hit) return;
+    const variant = (effect.sequence - 1) % effect.batches.length;
+    const scale = 0.75 + Math.random() * 0.5;
+    const tilt = 0.12 + Math.random() * 0.15;
+    const rotation = new THREE.Euler(effect.kind === 'shuriken' ? Math.PI / 2 + tilt : tilt, angle, 0.1);
+    dummy.rotation.copy(rotation); dummy.scale.setScalar(scale); dummy.position.set(0, 0, 0); dummy.updateMatrix();
+    const bounds = effect.batches[variant].mesh.geometry.boundingBox.clone().applyMatrix4(dummy.matrix);
+    const ground = hit.point.y - mirror.ground;
+    effect.records.push({ x, z, ground, variant, scale, tilt, angle, phase: Math.random() * Math.PI * 2,
+      speed: effect.kind === 'lantern' ? LANTERN_RISE_SPEED * (0.8 + Math.random() * 0.4) :
+        effect.kind === 'feather' ? 2 + Math.random() : 12 + Math.random() * 4,
+      swing: 0.15 + Math.random() * 0.35, started: time, landed: null,
+      landingY: ground - bounds.min.y - 0.04 });
+  }
+
+  function updateChapterEffects(time, delta, active, enabled) {
+    const player = getPlayer();
+    for (const station of story.stations) {
+      const inside = enabled && active === station && player.z <= station.zone.start && player.z >= station.zone.end;
+      let effect = chapterEffects.get(station);
+      if (inside && !effect && effectKinds[station.chapter.number]) effect = createChapterEffect(station, time);
+      if (!effect) continue;
+      effect.strength = THREE.MathUtils.clamp(effect.strength + delta * (inside ?
+        1 / EFFECT_FADE_IN_SECONDS : -1 / EFFECT_FADE_OUT_SECONDS), 0, 1);
+      if (!inside && effect.strength === 0) { disposeChapterEffect(station, effect); continue; }
+      const mirror = station.mirror || { x: station.x, z: station.z + 0.08, ground: station.ground };
+      effect.root.position.set(mirror.x, mirror.ground, mirror.z);
+      const spawnRate = effect.kind === 'lantern' ? LANTERN_SPAWN_PER_SECOND : effect.kind === 'feather' ? 3 : 4;
+      if (inside && time >= effect.nextSpawn) {
+        if (effect.records.length < effect.capacity) spawnChapterObject(effect, station, time);
+        effect.nextSpawn = time + 1000 / spawnRate;
+      }
+      const stuck = effect.records.filter((record) => record.landed !== null);
+      while (stuck.length > MAX_STUCK_OBJECTS) {
+        const oldest = stuck.shift();
+        effect.records.splice(effect.records.indexOf(oldest), 1);
+      }
+      const counts = effect.batches.map(() => 0);
+      let dustCount = 0;
+      effect.records = effect.records.filter((record) => {
+        const age = Math.max(0, (time - record.started) / 1000);
+        const lantern = effect.kind === 'lantern', feather = effect.kind === 'feather';
+        let y = lantern ? record.ground - effect.batches[record.variant].mesh.geometry.boundingBox.min.y * record.scale + age * record.speed :
+          record.ground + EFFECT_SPAWN_HEIGHT - age * record.speed;
+        if (!lantern && !feather && record.landed === null && y <= record.landingY) record.landed = time;
+        const landedAge = record.landed === null ? 0 : (time - record.landed) / 1000;
+        if (record.landed !== null) y = record.landingY;
+        if (lantern && y >= record.ground + EFFECT_SPAWN_HEIGHT || feather && y <= record.ground || landedAge >= STUCK_SECONDS) return false;
+        const fade = lantern ? THREE.MathUtils.smoothstep(age, 0, 0.6) * (1 - THREE.MathUtils.smoothstep(y - record.ground, EFFECT_SPAWN_HEIGHT - 3, EFFECT_SPAWN_HEIGHT)) :
+          feather ? THREE.MathUtils.smoothstep(age, 0, 0.3) * THREE.MathUtils.smoothstep(y - record.ground, 0, 2) :
+          THREE.MathUtils.smoothstep(age, 0, 0.15) * (record.landed === null ? 1 : 1 - THREE.MathUtils.smoothstep(landedAge, STUCK_SECONDS - 0.5, STUCK_SECONDS));
+        const swing = Math.sin(age * 0.8 + record.phase) * record.swing;
+        const batch = effect.batches[record.variant], index = counts[record.variant]++;
+        const rotationX = record.landed !== null ? (effect.kind === 'shuriken' ? Math.PI / 2 + record.tilt : record.tilt) :
+          feather ? Math.sin(age * 2 + record.phase) * 0.5 : lantern ? swing * 0.15 : age * 3;
+        const rotationY = record.landed !== null ? record.angle : record.angle + age * (lantern ? 0.15 : 2);
+        const rotationZ = record.landed !== null ? 0.1 : feather ? Math.sin(age * 1.4 + record.phase) * 0.5 : 0;
+        transform(batch.mesh, index, record.x + (record.landed === null && (lantern || feather) ? swing : 0), y, record.z,
+          record.scale, record.scale, record.scale, rotationX, rotationY, rotationZ);
+        batch.alpha.setX(index, fade);
+        if (effect.dust && record.landed !== null && landedAge < 0.5) {
+          const size = 0.3 + landedAge * 1.2;
+          transform(effect.dust, dustCount++, record.x, record.ground + 0.06, record.z, size, size, 1, 0, camera.rotation.y, 0);
+        }
+        return true;
+      });
+      for (const batch of effect.batches) {
+        batch.mesh.material.opacity = effect.strength * batch.opacity;
+        batch.mesh.count = counts[effect.batches.indexOf(batch)];
+        batch.mesh.instanceMatrix.needsUpdate = true;
+        batch.alpha.needsUpdate = true;
+      }
+      if (effect.dust) {
+        effect.dust.count = dustCount; effect.dust.material.opacity = effect.strength * 0.3;
+        effect.dust.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
   function updatePool(pool, time, quality) {
     if (!pool.station) { pool.root.visible = false; return; }
     const station = pool.station;
@@ -1179,48 +1335,17 @@ export function createSkyEffects(options) {
   }
 
   function update(time, delta, active, quality, enabled) {
-    if (!enabled) {
-      group.visible = false; freezeWash.style.opacity = '0'; world.path.material.color.copy(baseRoadColor);
-      lanternLights.forEach((light) => { light.visible = false; light.intensity = 0; });
-      return;
-    }
-    group.visible = true;
-    if (clock.active !== active) {
-      const old = pools[clock.current];
-      if (old.station) old.retiredAt = time;
-      clock.active = active;
-      if (active) { clock.current = 1 - clock.current; startPool(pools[clock.current], active, time); }
-    }
-    if (landingClock.active !== active) {
-      const previous = landingPools[landingClock.current];
-      if (previous.station) previous.retiredAt = time;
-      landingClock.active = active;
-      if (active && landingKinds.has(active.chapter.number)) {
-        landingClock.current = 1 - landingClock.current;
-        startLandingPool(landingPools[landingClock.current], active, time);
-      }
-    }
-    for (const pool of pools) {
-      if (pool.station && landingKinds.has(pool.station.chapter.number) && pool.station.chapter.number !== 7) {
-        pool.root.visible = true;
-        updateLandingBackdrop(pool, time);
-        if (pool.retiredAt !== null && time - pool.retiredAt >= 3000) {
-          pool.station = null;
-          pool.root.visible = false;
-        }
-      } else updatePool(pool, time, quality);
-    }
-    for (const pool of landingPools) updateLandingPool(pool, time, quality, pool.station === active && pool.retiredAt === null);
-    const current = pools[clock.current];
-    const elapsed = current.station ? (time - current.started) / 1000 : 0;
-    const freeze = active?.chapter.number === 6 && elapsed >= 5 && elapsed <= 6 ? Math.sin((elapsed - 5) * Math.PI) : 0;
-    freezeWash.style.opacity = String(freeze * 0.2);
-    const wet = active?.chapter.number === 4 ? 0.27 : 0;
-    world.path.material.color.copy(baseRoadColor).multiplyScalar(1 - wet);
+    updateChapterEffects(time, delta, active, enabled);
+    for (const pool of pools) pool.root.visible = false;
+    group.visible = enabled || chapterEffects.size > 0;
+    freezeWash.style.opacity = '0';
+    world.path.material.color.copy(baseRoadColor);
+    lanternLights.forEach((light) => { light.visible = false; light.intensity = 0; });
   }
   return { group, parts, environment, update, dispose() {
     freezeWash.remove();
     world.path.material.color.copy(baseRoadColor);
+    for (const [station, effect] of chapterEffects) disposeChapterEffect(station, effect);
     for (const pool of pools) pool.root.traverse((object) => {
       if (object.material) for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
       if (object.geometry && object.geometry !== plane && object.geometry !== ring && !Object.values(parts).flat().some((part) => part.geometry === object.geometry)) object.geometry.dispose();

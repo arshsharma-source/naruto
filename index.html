@@ -7340,16 +7340,18 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           0.06 + (index % 3) * 0.09, roadZ - (index - 2) * 9);
       });
       polish.rays.forEach((ray, index) => {
+        ray.visible = !story.active;
         ray.position.set((index - 1) * 12, 16, roadZ - 55 - index * 12);
         ray.rotation.z = (index - 1) * 0.16;
       });
       polish.sigils.forEach((sigil, index) => {
+        sigil.visible = !story.active;
         sigil.position.set((index % 2 ? 1 : -1) * (8 + index * 2), 5 + index, roadZ - 32 - index * 8);
         sigil.material.opacity = 0.025 + 0.025 * (0.5 + 0.5 * Math.sin(seconds * 0.28 + index));
         sigil.rotation.z = seconds * 0.04;
       });
       const pulseTime = (time - polish.pulseAt) / 1000;
-      polish.gatePulse.visible = pulseTime >= 0 && pulseTime < 1.5;
+      polish.gatePulse.visible = false;
       if (polish.gatePulse.visible) {
         polish.gatePulse.position.set(STORY_START_POINT.x, 0.05, polish.pulseZ);
         polish.gatePulse.scale.setScalar(0.3 + pulseTime * 6);
