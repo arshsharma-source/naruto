@@ -72,12 +72,43 @@
       color: #f3d9d8; font: 28px Georgia, serif; letter-spacing: .22em; text-shadow: 0 0 18px #9b1c28;
       opacity: 0; pointer-events: none; }
     #story-title, #story-subtitle, #story-counter, #story-edge { position: fixed; z-index: 4; pointer-events: none; }
-    #story-title { top: 7%; left: 10%; right: 10%; text-align: center; opacity: 0; color: #f1d9d8;
+    #story-title { inset: 0; display: grid; place-content: center; text-align: center; opacity: 0; color: #f1d9d8;
       text-shadow: 0 2px 12px #100002; font-family: Georgia, serif; }
-    #story-title-label { display: block; font: 11px/1.5 Georgia, serif; letter-spacing: .18em; }
-    #story-title-name { display: block; margin-top: 5px; font-size: 30px; line-height: 1.2; letter-spacing: .08em; }
-    #story-subtitle { left: 10%; right: 10%; bottom: 11%; text-align: center; opacity: 0;
-      color: #f1d8d6; text-shadow: 0 2px 8px #090002, 0 0 4px #090002; font: 18px/1.45 Georgia, serif; }
+    #story-title-number { position: absolute; inset: 0; display: grid; place-items: center; font-size: 220px; opacity: .13; }
+    #story-title-label, #story-title-name { position: relative; }
+    #story-title-label { display: block; font: 12px/1.5 Georgia, serif; }
+    #story-title-name { display: block; margin: 8px 18px 0; font-size: 42px; line-height: 1.2; }
+    #story-subtitle { --accent: #e2a36f; left: 8%; right: 8%; bottom: 17%; text-align: center; opacity: 0;
+      color: var(--accent); text-shadow: 0 2px 8px #090002; font: 26px/1.5 Georgia, serif; }
+    #story-subtitle .story-line { position: relative; display: inline-block; max-width: 100%; padding: 8px 18px;
+      background: rgba(8, 4, 5, .76); overflow-wrap: anywhere; }
+    #story-subtitle .keyword { text-shadow: 0 0 8px var(--accent), 0 0 18px var(--accent), 0 2px 6px #000; }
+    #story-subtitle.chapter-1 .story-line, #story-subtitle.chapter-7 .story-line { animation: story-rise 8s ease-out both; }
+    #story-subtitle.chapter-2 .story-line { animation: story-brush 1.5s ease-out both; }
+    #story-subtitle.chapter-2.last .story-line { animation: story-ghost var(--line-duration) linear both; }
+    #story-subtitle.chapter-3 { text-align: left; }
+    #story-subtitle.chapter-3.right { text-align: right; }
+    #story-subtitle.chapter-3.last { color: #b1363c; }
+    #story-subtitle.chapter-3.last .story-line { animation: story-choice 2s ease-out both; }
+    #story-subtitle.chapter-4 .word { display: inline-block; opacity: 0; animation: story-word 1.5s ease-out both; animation-delay: calc(var(--word-index) * .18s); }
+    #story-subtitle.chapter-5 { left: 8%; right: 45%; bottom: 20%; text-align: left; font-size: 19px; }
+    #story-subtitle.chapter-5.right { left: 45%; right: 8%; top: 20%; bottom: auto; text-align: right; }
+    #story-subtitle.chapter-5 .story-line { animation: story-drift 12s ease-in-out both; }
+    #story-subtitle.chapter-6 .story-line { animation: story-shake 5s ease-in-out infinite; text-shadow: 1px 1px 0 #260306, -1px -1px 0 #3b080b, 0 2px 8px #000; }
+    #story-subtitle.chapter-6 .story-line::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .2;
+      background: linear-gradient(112deg, transparent 47%, #100306 47.2%, transparent 47.6%), linear-gradient(72deg, transparent 60%, #100306 60.2%, transparent 60.6%); }
+    #story-subtitle.chapter-7.last { bottom: 40%; font-size: 48px; }
+    #story-subtitle .particle { position: absolute; left: var(--x); bottom: 0; width: 3px; height: 3px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: story-particle 4s ease-out both; animation-delay: var(--delay); }
+    #story-subtitle.effects-off .particle { display: none; }
+    #story-subtitle.chapter-7 .particle { width: 4px; height: 8px; border-radius: 100% 0 100% 0; }
+    #story-bars { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
+    #story-bars.active { opacity: 1; }
+    #story-bars::before, #story-bars::after { content: ''; position: absolute; left: 0; right: 0; height: 5%; background: #000; }
+    #story-bars::before { top: 0; } #story-bars::after { bottom: 0; }
+    #story-night-vignette { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 1s ease;
+      background: radial-gradient(ellipse, transparent 35%, rgba(12, 0, 2, .9) 100%); }
+    #story-night-vignette.active { opacity: 1; }
     #story-counter { top: 12px; right: 12px; color: #eed6d3; background: #10080dbb; padding: 6px 9px;
       font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     #story-edge { inset: 0; z-index: 3; opacity: 0; background: radial-gradient(ellipse, transparent 48%, #80602970 100%); }
@@ -85,7 +116,11 @@
     #story-wash { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: #8e0b1c; opacity: 0; }
     @media (max-width: 600px) {
       #dark-world-help { font-size: 10px; line-height: 1.3; }
-      #story-subtitle { bottom: 90px; font-size: 16px; }
+      #story-subtitle { bottom: 18%; font-size: 19px; }
+      #story-subtitle.chapter-5, #story-subtitle.chapter-5.right { left: 8%; right: 22%; font-size: 16px; }
+      #story-subtitle.chapter-7.last { font-size: 28px; }
+      #story-title-name { font-size: 30px; }
+      #story-title-number { font-size: 150px; }
     }
     @media (max-width: 300px) {
       #dark-world-help { font-size: 9px; }
@@ -95,6 +130,15 @@
       #story-counter { top: 4px; right: 4px; font-size: 9px; }
     }
     @keyframes genjutsu-smoke { to { transform: rotate(360deg); } }
+    @keyframes story-rise { from { transform: translateY(12px); } to { transform: translateY(-8px); } }
+    @keyframes story-brush { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+    @keyframes story-ghost { 0%, 35% { opacity: 1; } 80%, 100% { opacity: .5; } }
+    @keyframes story-choice { from { color: #ead4cf; } to { color: #b1363c; } }
+    @keyframes story-word { 0% { opacity: 0; transform: scale(1); } 25% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
+    @keyframes story-drift { from { transform: translateY(0); } to { transform: translateY(-12px); } }
+    @keyframes story-shake { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(1px); } }
+    @keyframes story-particle { from { opacity: .7; transform: translate(0, 0); } to { opacity: 0; transform: translate(var(--drift), -40px); } }
+    @media (prefers-reduced-motion: reduce) { #story-subtitle .story-line, #story-subtitle .word, #story-subtitle .particle { animation: none !important; opacity: 1; } #story-subtitle .particle { display: none; } }
   </style>
 </head>
 <body>
@@ -107,8 +151,9 @@
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
   <div id="story-media-status" hidden aria-live="polite"></div>
-  <div id="story-title" aria-live="polite"><span id="story-title-label"></span><span id="story-title-name"></span></div>
+  <div id="story-title" aria-live="polite"><span id="story-title-number" aria-hidden="true"></span><span id="story-title-label"></span><span id="story-title-name"></span></div>
   <div id="story-subtitle" aria-live="polite"></div>
+  <div id="story-bars" aria-hidden="true"></div><div id="story-night-vignette" aria-hidden="true"></div>
   <div id="story-counter" hidden></div><div id="story-edge"></div><div id="story-wash"></div>
   <div id="pain-message" hidden aria-live="polite"></div>
   <div id="itachi-message" hidden aria-live="polite">Press Enter</div>
@@ -273,6 +318,21 @@
     const THEME_FADE_IN = 8;
     const THEME_FADE_OUT = 1.5;
     const THEME_AMBIENT_DUCK = 0.4;
+    const VOICE_MUSIC_DUCK = 0.4;
+    const VOICE_EFFECTS_DUCK = 0.5;
+    const MIN_LINE_SECONDS = 3.5;
+    const EXTRA_SECONDS_PER_WORD = 0.25;
+    const TITLE_CARD_SECONDS = 2;
+    const LAST_LINE_HOLD_SECONDS = 1.5;
+    const CHAPTER_TEXT_STYLES = Object.freeze({
+      1: { title: 'Child of War', number: '一', accent: '#d99a68' },
+      2: { title: 'Genius, Lost Friend', number: '二', accent: '#d7eaf4' },
+      3: { title: 'The Impossible Choice', number: '三', accent: '#ead4cf' },
+      4: { title: 'The Night', number: '四', accent: '#c95b5d' },
+      5: { title: 'Lonely Years', number: '五', accent: '#aaa6a7' },
+      6: { title: 'Hatred', number: '六', accent: '#d4575b' },
+      7: { title: 'The Truth', number: '七', accent: '#efc77f' }
+    });
     const ROAD_START = Object.freeze({ x: 0, z: 0 });
     const LANDING_POINT = ROAD_START;
     const STORY_START_POINT = LANDING_POINT;
@@ -409,51 +469,47 @@
     const STORY_CHAPTERS = [
       { id: 'child-of-war', number: 1, title: 'The Child of War', position: 0.10, side: 'left', lineSeconds: 3.6, musicVolume: 1.0, intensity: 2,
         mood: { sky: 0x321b20, fog: 0x302126, density: 0.005, moonGlow: 0.7 }, photos: [], lines: [
-          'I opened my eyes to a world already at war.',
-          'Before I was old enough to understand it, I had learned what war leaves behind.',
-          'They called me a genius. I only wanted the killing to stop.',
-          'I had one friend who understood me. Then I lost him.',
-          'Some losses teach you more than any teacher.' ] },
+          'I was born in a time of war.',
+          'Before I could read, I had seen the dead.',
+          'Other children dreamed of becoming heroes.',
+          'I only dreamed of peace.' ] },
       { id: 'impossible-choice', number: 2, title: 'The Impossible Choice', position: 0.24, side: 'right', lineSeconds: 3.8, musicVolume: 0.9, intensity: 2,
         mood: { sky: 0x190407, fog: 0x22080b, density: 0.012, moonGlow: 0.55 }, photos: [], lines: [
-          'My clan was preparing to take the village by force.',
-          'The village feared my clan. Both sides were walking toward war.',
-          'I carried secrets for both sides and trusted no one.',
-          'I searched for another way. Every road ended in blood.',
-          'Someone had to choose, and it had to be me.' ] },
+          'They called me a genius.',
+          'At seven, I was already a ninja.',
+          'But genius could not save my friend.',
+          'He believed in me. And I lost him.' ] },
       { id: 'the-night', number: 3, title: 'The Night', position: 0.38, side: 'left', lineSeconds: 4.5, musicVolume: 0.55, intensity: 3,
         mood: { sky: 0x080204, fog: 0x100305, density: 0.008, moonGlow: 0.3 }, photos: [], lines: [
-          'That night, I walked home as a shadow.',
-          'The people I loved were waiting inside: my father, my mother, the girl I hoped to marry.',
-          'I ended their lives with my own hands, so that thousands more would not be lost.',
-          'I did not look away. I owed them that.',
-          'There was one person I could not bring myself to harm: my little brother.' ] },
+          'The village on one side. My clan on the other.',
+          'Both could not live.',
+          'Whatever I chose, blood would fall.',
+          'So I chose the weight no one else could carry.' ] },
       { id: 'lonely-years', number: 4, title: 'The Lonely Years', position: 0.52, side: 'right', lineSeconds: 3.8, musicVolume: 0.8, intensity: 2,
         mood: { sky: 0x14101f, fog: 0x191320, density: 0.006, moonGlow: 0.55 }, photos: [], lines: [
-          'I became the villain in every story told about me.',
-          'I wore the cloak of criminals and walked among them alone.',
-          'Every night, I watched my brother from far away.',
-          'My body grew weaker. I only needed enough time.' ] },
+          'That night was the longest of my life.',
+          'I did what no brother, no son, should ever do.',
+          'The whole house fell silent.',
+          'Only one light was left. My little brother.' ] },
       { id: 'the-hatred', number: 5, title: 'The Hatred', position: 0.66, side: 'left', lineSeconds: 3.8, musicVolume: 0.9, intensity: 2,
         mood: { sky: 0x3c080e, fog: 0x30090d, density: 0.005, moonGlow: 0.85 }, photos: [], lines: [
-          'I gave my brother a reason to survive: me.',
-          'I let him hate me, so that he would grow strong enough to live.',
-          'Every cruel word I spoke was a wall built to protect him.',
-          'It cost me his love. I paid it, and I would pay it again.' ] },
+          'I left my home and became a criminal.',
+          'I let the world believe I was a monster.',
+          'No one knew my name was a lie.',
+          'Every night, I watched him from far away.' ] },
       { id: 'last-fight', number: 6, title: 'The Last Fight', position: 0.80, side: 'right', lineSeconds: 3.6, musicVolume: 1.0, intensity: 3,
         mood: { sky: 0x520b16, fog: 0x400a10, density: 0.0045, moonGlow: 1.4 }, photos: [FIGHT_SCENE_FILE], lines: [
-          'He came for me, just as I knew he would.',
-          'I fought with everything I had left, because he needed to believe he had won.',
-          'Behind every strike, I was proud of how strong he had become.',
-          'When I fell, I was not afraid. I was finally at peace.' ] },
+          'I gave him hatred, so he would grow strong.',
+          'Every cruel word was a mask.',
+          'Behind it, I was begging him to live.',
+          'Hate me, Sasuke. That is how you survive.' ] },
       { id: 'the-truth', number: 7, title: 'The Truth', position: 1.0, side: 'center', lineSeconds: 4.2, musicVolume: 1.0, intensity: 3,
         mood: { sky: 0x33231b, fog: 0x302018, density: 0.004, moonGlow: 0.9 }, photos: [], lines: [
           'I never hated my brother. I loved him, always.',
-          'I did it for the village I loved, and for the brother I would not break.',
-          'Do not let hatred decide who you become.',
-          'Do not be a prisoner of what you were taught. Look deeper, and choose who you want to protect.',
-          'Peace is not kept by those who take. It is carried by those who sacrifice in silence.',
-          'Love is the only reason worth fighting for.' ] }
+          'I chose my path, and I do not regret it.',
+          'Love is the only reason worth fighting for.',
+          'Do not carry my darkness.',
+          'Live on, Sasuke. That is all I ever wanted.' ] }
     ];
     const THROW_START_DELAY = 0.6;
     const THROW_DURATION = 1.8;
@@ -585,6 +641,35 @@
     let musicReady = false;
     let musicRequested = false;
     let genjutsu = null;
+    window.__voiceCheck = {
+      setup() {
+        if (!startGenjutsu()) return 'Itachi not ready';
+        genjutsu.world = createTsukuyomiWorld(genjutsu.itachi);
+        genjutsu.phase = 'world'; genjutsu.black = 0; genjutsu.started = performance.now();
+        startStory(genjutsu); startItachiTheme(genjutsu);
+        genjutsuEye.style.opacity = genjutsuSmoke.style.opacity = genjutsuVignette.style.opacity = '0';
+        return 'ready';
+      },
+      station(number) {
+        const station = genjutsu.world.story.stations[number - 1];
+        player.feet.set(genjutsu.world.path.position.x, genjutsu.world.landing.y, (station.zone.start + station.zone.end) / 2);
+        player.velocity.set(0, 0, 0);
+        return station.zone;
+      },
+      leave() { player.feet.z = genjutsu.world.story.active.zone.start + 1; },
+      pastFinal() { player.feet.z = genjutsu.world.story.active.zone.end - 1; },
+      audio() { return listener.context.resume(); },
+      inspect() {
+        const state = genjutsu, story = state?.world?.story, voice = story?.narration;
+        return { phase: state?.phase ?? 'village', chapter: story?.active?.chapter.number ?? null,
+          index: voice?.index ?? null, done: voice?.done ?? null, speaking: voice?.speaking ?? null,
+          source: Boolean(voice?.current), duration: voice?.lineDuration ?? null, subtitle: document.querySelector('#story-subtitle').textContent,
+          opacity: document.querySelector('#story-subtitle').style.opacity, cache: voice ? [...voice.cache.keys()] : [],
+          context: listener.context.state, voiceMaster: story?.audio?.master.gain.value,
+          effects: story?.audio?.effects.gain.value, music: state?.theme?.voiceDuck.gain.value,
+          chapterGain: state?.theme?.storyGain.gain.value, fps: displayedFps };
+      }
+    };
 
     function startMusic() {
       musicRequested = true;
@@ -6437,6 +6522,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const source = context.createBufferSource();
       const gain = context.createGain();
       const storyGain = context.createGain();
+      const voiceDuck = context.createGain();
       const mute = context.createGain();
       source.buffer = itachiThemeBuffer;
       source.loop = true;
@@ -6444,7 +6530,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       mute.gain.value = painAudioMuted ? 0 : 1;
       source.connect(gain);
       gain.connect(storyGain);
-      storyGain.connect(mute);
+      storyGain.connect(voiceDuck);
+      voiceDuck.connect(mute);
       mute.connect(context.destination);
       const curve = new Float32Array(101);
       for (let index = 0; index < curve.length; index++) {
@@ -6455,7 +6542,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       gain.gain.setValueCurveAtTime(curve, now, THEME_FADE_IN);
       source.start(now, 0);
       storyGain.gain.value = state.world?.story?.mediaActive?.chapter.musicVolume ?? 1;
-      state.theme = { source, gain, storyGain, mute, fading: false };
+      voiceDuck.gain.value = state.world?.story?.narration?.speaking ? 1 - VOICE_MUSIC_DUCK : 1;
+      state.theme = { source, gain, storyGain, voiceDuck, mute, fading: false };
       if (state.revealAudio) state.revealAudio.master.gain.value = painAudioMuted ? 0 : 1 - THEME_AMBIENT_DUCK;
       console.info(`[Itachi theme] Started looping; fade-in ${THEME_FADE_IN}s.`);
     }
@@ -6482,6 +6570,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       theme.source.disconnect();
       theme.gain.disconnect();
       theme.storyGain.disconnect();
+      theme.voiceDuck.disconnect();
       theme.mute.disconnect();
       state.theme = null;
     }
@@ -6489,8 +6578,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function startDarkItachiAudio(state) {
       const context = listener.context;
       const master = context.createGain();
+      const voiceDuck = context.createGain();
       master.gain.value = painAudioMuted ? 0 : 1;
-      master.connect(context.destination);
+      master.connect(voiceDuck); voiceDuck.connect(context.destination);
       const droneGain = context.createGain();
       droneGain.gain.value = 0;
       droneGain.connect(master);
@@ -6510,7 +6600,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         oscillator.start();
         sources.push(oscillator);
       }
-      state.revealAudio = { master, droneGain, choirGain, heartbeatGain, sources, nextBeat: 0, whoosh: false, extra: [] };
+      state.revealAudio = { master, voiceDuck, droneGain, choirGain, heartbeatGain, sources, nextBeat: 0, whoosh: false, extra: [] };
     }
 
     function stopDarkItachiAudio(state) {
@@ -6520,7 +6610,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         try { source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
         source.disconnect();
       }
-      for (const node of [audio.droneGain, audio.choirGain, audio.heartbeatGain, ...audio.extra, audio.master]) node.disconnect();
+      for (const node of [audio.droneGain, audio.choirGain, audio.heartbeatGain, ...audio.extra, audio.master, audio.voiceDuck]) node.disconnect();
       state.revealAudio = null;
     }
 
@@ -7118,9 +7208,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     function createStoryAudio(story) {
       const context = listener.context;
       const master = context.createGain();
+      const effects = context.createGain();
       master.gain.value = painAudioMuted ? 0 : 1;
       master.connect(context.destination);
-      const ambient = context.createGain(); ambient.gain.value = 0; ambient.connect(master);
+      effects.connect(master);
+      const ambient = context.createGain(); ambient.gain.value = 0; ambient.connect(effects);
       const synth = context.createGain(); synth.gain.value = 1; synth.connect(ambient);
       const toneGain = context.createGain(); toneGain.gain.value = 0.3; toneGain.connect(synth);
       const tone = context.createOscillator(); tone.type = 'sine'; tone.frequency.value = 80; tone.connect(toneGain); tone.start();
@@ -7128,8 +7220,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const filter = context.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 500; filter.connect(noiseGain);
       const noise = context.createBufferSource(); noise.buffer = painNoise; noise.loop = true; noise.connect(filter); noise.start();
       const echo = context.createDelay(); echo.delayTime.value = 0.16;
-      const echoGain = context.createGain(); echoGain.gain.value = 0.16; echo.connect(echoGain); echoGain.connect(master);
-      story.audio = { context, master, ambient, synth, tone, toneGain, noise, noiseGain, filter, echo, echoGain,
+      const echoGain = context.createGain(); echoGain.gain.value = 0.16; echo.connect(echoGain); echoGain.connect(effects);
+      story.audio = { context, master, effects, ambient, synth, tone, toneGain, noise, noiseGain, filter, echo, echoGain,
         chapter: 0, fileSource: null, fileGain: null, abort: null, fileStatus: {}, transients: new Set(), retiring: new Set(), nextCue: 0, nextStep: 0 };
     }
 
@@ -7151,7 +7243,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         filter.frequency.exponentialRampToValueAtTime(Math.max(100, frequency * 0.4), now + duration);
         source.connect(filter); filter.connect(gain);
       } else source.connect(gain);
-      gain.connect(audio.master); gain.connect(audio.echo);
+      gain.connect(audio.effects); gain.connect(audio.echo);
       const transient = { source, gain, filter };
       audio.transients.add(transient);
       source.onended = () => { source.disconnect(); filter?.disconnect(); gain.disconnect(); audio.transients.delete(transient); };
@@ -7171,7 +7263,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
         const pan = audio.context.createStereoPanner();
         pan.pan.value = THREE.MathUtils.clamp((x - player.feet.x) / 18, -1, 1);
-        source.connect(gain); gain.connect(pan); pan.connect(audio.master);
+        source.connect(gain); gain.connect(pan); pan.connect(audio.effects);
         const transient = { source, gain, filter: pan };
         audio.transients.add(transient);
         source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); audio.transients.delete(transient); };
@@ -7187,7 +7279,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         gain.gain.setValueAtTime(0.0025, now);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
         pan.pan.value = THREE.MathUtils.clamp((x - player.feet.x) / 18, -1, 1);
-        source.connect(gain); gain.connect(pan); pan.connect(audio.master);
+        source.connect(gain); gain.connect(pan); pan.connect(audio.effects);
         const transient = { source, gain, filter: pan };
         audio.transients.add(transient);
         source.onended = () => { source.disconnect(); gain.disconnect(); pan.disconnect(); audio.transients.delete(transient); };
@@ -7203,7 +7295,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const filter = audio.context.createBiquadFilter();
       filter.type = 'bandpass'; filter.frequency.value = 950; filter.Q.value = 0.4;
       const gain = audio.context.createGain(); gain.gain.value = 0;
-      source.connect(filter); filter.connect(gain); gain.connect(audio.master); source.start();
+      source.connect(filter); filter.connect(gain); gain.connect(audio.effects); source.start();
       return {
         update(strength, elapsed) {
           const swell = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 0.3));
@@ -7289,8 +7381,118 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       for (const transient of audio.transients) { transient.gain.disconnect(); transient.filter?.disconnect(); }
       for (const retired of audio.retiring) retired.gain.disconnect();
       for (const node of [audio.fileGain, audio.ambient, audio.synth, audio.toneGain, audio.noiseGain,
-        audio.filter, audio.echo, audio.echoGain, audio.master]) node?.disconnect();
+        audio.filter, audio.echo, audio.echoGain, audio.effects, audio.master]) node?.disconnect();
       audio.transients.clear(); audio.retiring.clear(); story.audio = null;
+    }
+
+    function createNarration(story) {
+      story.narration = { cache: new Map(), station: null, index: 0, lineStart: null, lineDuration: 0,
+        pending: false, loaded: null, generation: 0, current: null, retiring: new Set(), blockedUntil: 0, speaking: false, done: true };
+    }
+
+    function setNarrationDuck(story, state, speaking) {
+      const narration = story.narration;
+      if (narration.speaking === speaking) return;
+      narration.speaking = speaking;
+      const now = listener.context.currentTime;
+      for (const [node, amount] of [[state.theme?.voiceDuck, VOICE_MUSIC_DUCK],
+        [story.audio?.effects, VOICE_EFFECTS_DUCK], [state.revealAudio?.voiceDuck, VOICE_EFFECTS_DUCK]]) {
+        if (!node) continue;
+        node.gain.cancelScheduledValues(now);
+        node.gain.setValueAtTime(node.gain.value, now);
+        node.gain.linearRampToValueAtTime(speaking ? 1 - amount : 1, now + 0.4);
+      }
+    }
+
+    function stopNarration(story, state, fade = 0) {
+      const narration = story.narration;
+      if (!narration) return;
+      narration.generation++;
+      narration.pending = false; narration.loaded = null;
+      const now = listener.context.currentTime;
+      const current = narration.current;
+      if (current) {
+        narration.current = null;
+        current.gain.gain.cancelScheduledValues(now);
+        current.gain.gain.setValueAtTime(current.gain.gain.value, now);
+        if (fade) current.gain.gain.linearRampToValueAtTime(0, now + fade);
+        narration.retiring.add(current);
+        try { current.source.stop(now + fade); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+        narration.blockedUntil = Math.max(narration.blockedUntil, now + fade);
+      }
+      if (!fade) {
+        for (const voice of narration.retiring) {
+          try { voice.source.stop(); } catch (error) { if (error.name !== 'InvalidStateError') throw error; }
+          voice.source.disconnect(); voice.gain.disconnect();
+        }
+        narration.retiring.clear(); narration.blockedUntil = 0;
+      }
+      setNarrationDuck(story, state, false);
+    }
+
+    function changeNarrationStation(story, state, station) {
+      const narration = story.narration;
+      stopNarration(story, state, 0.5);
+      narration.station = station; narration.index = 0; narration.lineStart = null;
+      narration.lineDuration = 0; narration.done = !station;
+    }
+
+    function updateNarration(story, state, time) {
+      const narration = story.narration;
+      const station = narration.station;
+      if (!station || narration.done) return null;
+      const chapter = station.chapter;
+      if (time - story.activeAt < TITLE_CARD_SECONDS * 1000) return null;
+      if (narration.lineStart !== null && time >= narration.lineStart + narration.lineDuration * 1000) {
+        narration.index++; narration.lineStart = null;
+      }
+      if (narration.index >= chapter.lines.length) { narration.done = true; return null; }
+      if (narration.lineStart === null) {
+        const line = chapter.lines[narration.index];
+        const last = narration.index === chapter.lines.length - 1;
+        narration.lineStart = time;
+        narration.lineDuration = MIN_LINE_SECONDS + line.trim().split(/\s+/).length * EXTRA_SECONDS_PER_WORD + (last ? LAST_LINE_HOLD_SECONDS : 0);
+        story.lineIndex = narration.index;
+        const subtitle = document.querySelector('#story-subtitle');
+        subtitle.className = `chapter-${chapter.number}${narration.index % 2 ? ' right' : ''}${last ? ' last' : ''}`;
+        subtitle.style.setProperty('--accent', chapter.number === 3 && last ? '#d2484e' : CHAPTER_TEXT_STYLES[chapter.number].accent);
+        subtitle.style.setProperty('--line-duration', `${narration.lineDuration}s`);
+        subtitle.replaceChildren();
+        const text = document.createElement('span');
+        text.className = 'story-line';
+        line.split(/\s+/).forEach((word, index) => {
+          if (index) text.append(' ');
+          const element = document.createElement('span');
+          if (chapter.number === 4) { element.classList.add('word'); element.style.setProperty('--word-index', index); }
+          if (/^(love|brother|blood|alone|hatred|friend|village|peace)[.,!?]*$/i.test(word)) element.classList.add('keyword');
+          element.textContent = word;
+          text.append(element);
+        });
+        subtitle.append(text);
+        if ((chapter.number === 1 || chapter.number === 7) && story.polish.enabled && (displayedFps === 0 || displayedFps >= 50)) {
+          for (let index = 0; index < 5; index++) {
+            const particle = document.createElement('span');
+            particle.className = 'particle';
+            particle.setAttribute('aria-hidden', 'true');
+            particle.style.setProperty('--x', `${25 + index * 12}%`);
+            particle.style.setProperty('--drift', `${(index - 2) * 7}px`);
+            particle.style.setProperty('--delay', `${index * 0.4}s`);
+            subtitle.append(particle);
+          }
+        }
+      }
+      document.querySelector('#story-subtitle').classList.toggle('effects-off', !story.polish.enabled || (displayedFps > 0 && displayedFps < 50) || story.polish.quality < 1);
+      const lineTime = (time - narration.lineStart) / 1000;
+      return THREE.MathUtils.smoothstep(lineTime, 0, 0.5) *
+        (1 - THREE.MathUtils.smoothstep(lineTime, narration.lineDuration - 0.6, narration.lineDuration));
+    }
+
+    function disposeNarration(story, state) {
+      const narration = story.narration;
+      if (!narration) return;
+      stopNarration(story, state);
+      for (const entry of narration.cache.values()) entry.abort.abort();
+      narration.cache.clear(); narration.station = null; narration.done = true;
     }
 
     function createStoryPolish(story, worldState) {
@@ -8367,6 +8569,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       repositionStory(worldState);
       createStoryPolish(story, worldState);
       createStoryAudio(story);
+      createNarration(story);
       skyModelsReady.then(() => {
         if (story.stopped || worldState.disposed) return;
         story.polish.sky = createSkyEffects({ renderer, assets: skyModelAssets, world: worldState, story, camera,
@@ -8471,6 +8674,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       releaseStoryPreload(state.world.story.media);
       clearOutgoingStoryMedia(state.world.story.media);
       state.world.story.polish.sky?.dispose();
+      disposeNarration(state.world.story, state);
       stopStoryAudio(state.world.story);
       document.querySelector('#story-wash').style.opacity = '0';
       camera.fov = state.world.story.polish.baseFov;
@@ -8482,6 +8686,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       document.querySelector('#story-subtitle').style.opacity = '0';
       document.querySelector('#story-counter').hidden = true;
       document.querySelector('#story-edge').style.opacity = '0';
+      document.querySelector('#story-bars').classList.remove('active');
+      document.querySelector('#story-night-vignette').classList.remove('active');
     }
 
     function updateStory(state, time, delta) {
@@ -8497,9 +8703,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           nearest = station; nearestDistance = distance;
         }
       }
-      if (story.active?.chapter.number === 7 && player.feet.z < story.active.zone.end && (time - story.activeAt) / 1000 <
-          story.active.chapter.lines.length * (story.active.chapter.lineSeconds + 0.35)) nearest = story.active;
+      if (story.active?.chapter.number === 7 && player.feet.z < story.active.zone.end && !story.narration.done) nearest = story.active;
       if (nearest !== story.active) {
+        changeNarrationStation(story, state, nearest);
         story.active = nearest;
         story.activeAt = time;
         story.lineIndex = -1;
@@ -8508,10 +8714,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           story.seen.add(nearest.chapter.id);
           document.querySelector('#story-counter').textContent = `Memories ${story.seen.size} / ${STORY_CHAPTERS.length}`;
           document.querySelector('#story-title-label').textContent = `CHAPTER ${nearest.chapter.number}`;
-          const title = document.querySelector('#story-title-name');
-          title.textContent = nearest.chapter.title;
-          title.style.fontSize = `${24 + nearest.chapter.intensity * 4}px`;
-          title.style.color = nearest.chapter.number === 3 ? '#a92c39' : '#f1d9d8';
+          const textStyle = CHAPTER_TEXT_STYLES[nearest.chapter.number];
+          document.querySelector('#story-title-name').textContent = textStyle.title;
+          document.querySelector('#story-title-number').textContent = textStyle.number;
+          document.querySelector('#story-title').style.color = textStyle.accent;
           try { localStorage.setItem('genjutsu.story.v1', JSON.stringify({ seen: [...story.seen] })); }
           catch (error) { console.warn('[Story] Could not save story progress:', error); }
           console.info(`[Story] Chapter ${nearest.chapter.number}: ${nearest.chapter.title}.`);
@@ -8548,24 +8754,15 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         story.activeGround.material.opacity = story.effectStrength * (0.25 + chapter.intensity * 0.1);
       }
       if (active) {
-        const chapter = active.chapter;
         const elapsed = (time - story.activeAt) / 1000;
-        const titleTime = chapter.number === 3 ? 1.8 : 0.65;
-        document.querySelector('#story-title').style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0, titleTime));
-        const slot = chapter.lineSeconds + 0.35;
-        const lineIndex = Math.floor(elapsed / slot);
-        if (lineIndex !== story.lineIndex) {
-          story.lineIndex = lineIndex;
-          document.querySelector('#story-subtitle').textContent = chapter.lines[lineIndex] ?? '';
-        }
-        const lineTime = elapsed - lineIndex * slot;
-        const opacity = lineIndex < chapter.lines.length ? THREE.MathUtils.smoothstep(lineTime, 0, 0.35) *
-          (1 - THREE.MathUtils.smoothstep(lineTime, chapter.lineSeconds - 0.35, chapter.lineSeconds)) : 0;
-        document.querySelector('#story-subtitle').style.opacity = String(opacity);
+        document.querySelector('#story-title').style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0, 0.35) * (1 - THREE.MathUtils.smoothstep(elapsed, TITLE_CARD_SECONDS - 0.35, TITLE_CARD_SECONDS)));
+        document.querySelector('#story-subtitle').style.opacity = String(updateNarration(story, state, time) ?? 0);
       } else {
-        document.querySelector('#story-title').style.opacity = String(story.activeStrength);
+        document.querySelector('#story-title').style.opacity = '0';
         document.querySelector('#story-subtitle').style.opacity = '0';
       }
+      document.querySelector('#story-bars').classList.toggle('active', Boolean(active));
+      document.querySelector('#story-night-vignette').classList.toggle('active', active?.chapter.number === 4);
       const chapterIndex = effectActive ? effectActive.chapter.number - 1 : -1;
       const mood = effectActive?.chapter.mood;
       const blend = 1 - Math.exp(-delta * 3 / STORY_MOOD_BLEND_TIME);
@@ -9042,7 +9239,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       const story = genjutsu.world.story;
       const finalLinesPlaying = story?.active?.chapter.number === 7 &&
-        (performance.now() - story.activeAt) / 1000 < story.active.chapter.lines.length * (story.active.chapter.lineSeconds + 0.35);
+        !story.narration.done;
       if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5 && !finalLinesPlaying) beginGenjutsuReturn();
     }
 
