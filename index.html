@@ -78,10 +78,16 @@
     #story-title-label, #story-title-name { position: relative; }
     #story-title-label { display: block; font: 12px/1.5 Georgia, serif; }
     #story-title-name { display: block; margin: 8px 18px 0; font-size: 42px; line-height: 1.2; }
+    #story-opening, #story-exit { position: fixed; inset: 0; display: grid; place-items: center; text-align: center;
+      pointer-events: none; opacity: 0; color: #f1d9d8; font: 42px/1.2 Georgia, serif; text-shadow: 0 2px 12px #000; }
+    #story-opening { z-index: 6; }
+    #story-opening img { position: absolute; width: min(65vh, 85vw); opacity: .14; }
+    #story-opening span { position: relative; margin: 0 20px; }
+    #story-exit { z-index: 16; font-size: 28px; padding: 20px; }
     #story-subtitle { --accent: #e2a36f; left: 8%; right: 8%; bottom: 17%; text-align: center; opacity: 0;
-      color: var(--accent); text-shadow: 0 2px 8px #090002; font: 26px/1.5 Georgia, serif; }
+      color: var(--accent); text-shadow: 0 2px 8px #090002, 0 0 4px #000; font: 26px/1.5 Georgia, serif; }
     #story-subtitle .story-line { position: relative; display: inline-block; max-width: 100%; padding: 8px 18px;
-      background: rgba(8, 4, 5, .76); overflow-wrap: anywhere; }
+      overflow-wrap: anywhere; }
     #story-subtitle .keyword { text-shadow: 0 0 8px var(--accent), 0 0 18px var(--accent), 0 2px 6px #000; }
     #story-subtitle.chapter-1 .story-line, #story-subtitle.chapter-7 .story-line { animation: story-rise 8s ease-out both; }
     #story-subtitle.chapter-2 .story-line { animation: story-brush 1.5s ease-out both; }
@@ -121,6 +127,8 @@
       #story-subtitle.chapter-7.last { font-size: 28px; }
       #story-title-name { font-size: 30px; }
       #story-title-number { font-size: 150px; }
+      #story-opening { font-size: 30px; }
+      #story-exit { font-size: 22px; }
     }
     @media (max-width: 300px) {
       #dark-world-help { font-size: 9px; }
@@ -142,7 +150,7 @@
   </style>
 </head>
 <body>
-  <div id="instructions">Click to enter the Genjutsu. Use WASD to move, Shift to run, and Space to jump.</div>
+  <div id="instructions">Click to enter the Genjutsu. Use WASD to move and Space to jump.</div>
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
@@ -151,6 +159,8 @@
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
   <div id="story-media-status" hidden aria-live="polite"></div>
+  <div id="story-opening" aria-live="polite"><img alt=""><span>The Story of Itachi Uchiha</span></div>
+  <div id="story-exit" aria-live="polite"></div>
   <div id="story-title" aria-live="polite"><span id="story-title-number" aria-hidden="true"></span><span id="story-title-label"></span><span id="story-title-name"></span></div>
   <div id="story-subtitle" aria-live="polite"></div>
   <div id="story-bars" aria-hidden="true"></div><div id="story-night-vignette" aria-hidden="true"></div>
@@ -229,6 +239,12 @@
     const PAIN_PEAK_DURATION = 2.5;
     const PAIN_SHOCKWAVE_SIZE = 320;
     const PAIN_DURATION_SECONDS = PAIN_DESTRUCTION_SECONDS;
+    const EYE_GLOW_RAMP_SECONDS = 0.8;
+    const RAYS_BUILD_SECONDS = 1.5;
+    const RAYS_HOLD_SECONDS = 2;
+    const RAYS_FADE_SECONDS = 2.5;
+    const RAY_COUNT = 24;
+    const CAMERA_SHAKE_STRENGTH = 0.08;
     const PAIN_DUST_WALL_COUNT = 420;
     const PAIN_SMOKE_COUNT = 180;
     const PAIN_CRACK_COUNT = 32;
@@ -300,7 +316,7 @@
     const MANDALA_GLOW_STRENGTH = 0.7;
     const MANDALA_NEAR_DISTANCE = 15;
     const ITACHI_AURA_COLOR = 0x7d0c19;
-    const ITACHI_TRIGGER_DISTANCE = 4;
+    const ENTER_RANGE = 25;
     const EYE_START_SIZE = 0.6;
     const EYE_ZOOM_AMOUNT = 1.15;
     const EYE_SPIN_START = 0.18;
@@ -323,6 +339,11 @@
     const MIN_LINE_SECONDS = 3.5;
     const EXTRA_SECONDS_PER_WORD = 0.25;
     const TITLE_CARD_SECONDS = 2;
+    const TITLE_CARD_HOLD_SECONDS = 3;
+    const TITLE_CARD_FADE_SECONDS = 1.5;
+    const EXIT_TEXT_SECONDS = 2.5;
+    const EXIT_TRIGGER_FORWARD_BACK = 6;
+    const EXIT_TRIGGER_RADIUS = 6;
     const LAST_LINE_HOLD_SECONDS = 1.5;
     const CHAPTER_TEXT_STYLES = Object.freeze({
       1: { title: 'Child of War', number: '一', accent: '#d99a68' },
@@ -416,6 +437,7 @@
       { color: 0xb09a68, grain: '#eed7a3', glow: 0xffc681, detail: 'petals' }
     ];
     const STORY_WALK_SPEED = 0.6;
+    const WALK_SPEED_MULTIPLIER = 1.7;
     const STORY_MOOD_BLEND_TIME = 3;
     const STORY_MUSIC_BLEND_TIME = 2;
     const STORY_AURA_GROWTH = 0.7;
@@ -1007,6 +1029,7 @@
     // Eagles are built from hierarchical wing panels; the small flock is one InstancedMesh with a vertex-shader wing flap.
     let birdsEnabled = true;
     let birdsSoundMuted = false;
+    const activeBirdFilters = new Set();
     let birdsReady = false;
     const birdTime = { value: 0 };
     const birdGrid = { x0: 0, z0: 0, cell: 6, nx: 0, nz: 0, data: null, next: 0, top: 80 };
@@ -1304,7 +1327,7 @@
     }
 
     function playEagleCry(distance) {
-      if (!ENABLE_BIRD_SOUND || birdsSoundMuted) return;
+      if (!ENABLE_BIRD_SOUND || birdsSoundMuted || genjutsu) return;
       const context = listener.context;
       if (context.state !== 'running') return;
       const volume = BIRD_SOUND_VOLUME * THREE.MathUtils.clamp(1.2 - distance / 160, 0.3, 1);
@@ -1313,6 +1336,7 @@
       filter.frequency.value = 2800;
       filter.Q.value = 1.1;
       filter.connect(context.destination);
+      activeBirdFilters.add(filter);
       const start = context.currentTime + 0.02;
       for (let note = 0; note < 4; note++) {
         const noteStart = start + note * 0.27;
@@ -1329,7 +1353,7 @@
         oscillator.start(noteStart);
         oscillator.stop(noteStart + 0.26);
       }
-      setTimeout(() => filter.disconnect(), 1800);
+      setTimeout(() => { filter.disconnect(); activeBirdFilters.delete(filter); }, 1800);
     }
     let lastEagleCryTime = -100;
 
@@ -1373,7 +1397,7 @@
 
         eagle.position.copy(eagle.group.position);
         const distance = eagle.position.distanceTo(camera.position);
-        if (eagle.prevDistance < eagle.prevPrevDistance && eagle.prevDistance < distance &&
+        if (!genjutsu && eagle.prevDistance < eagle.prevPrevDistance && eagle.prevDistance < distance &&
             eagle.prevDistance < 130 && time - lastEagleCryTime > 25) {
           lastEagleCryTime = time;
           playEagleCry(eagle.prevDistance);
@@ -1844,14 +1868,13 @@
       console.error(`[Edo Itachi] Could not load ${EDO_ITACHI_FILE}:`, error);
       return null;
     });
-    const walkSpeed = 5.2;
-    const runSpeed = 7.6;
+    const walkSpeed = 5.2 * WALK_SPEED_MULTIPLIER;
     const jumpSpeed = 8.5;
     const gravity = 22;
     const maximumFallSpeed = 35;
     const maximumFrameDelta = 0.05;
     let skyMode = false;
-    const skyVerticalSpeed = walkSpeed;
+    const skyVerticalSpeed = 5.2;
     const skyRay = new THREE.Raycaster();
     const skyOrigin = new THREE.Vector3();
     const skyDirection = new THREE.Vector3();
@@ -2165,6 +2188,7 @@
       if (painArcActive) {
         event.preventDefault();
         if (event.code === 'Backspace' && !event.repeat) stopPainArc();
+        if (event.code === 'F2' && !event.repeat) painExtraEffectsEnabled = !painExtraEffectsEnabled;
         if (event.code === 'F10' && !event.repeat) showPainAudioTime(false);
         if (event.code === 'F11' && !event.repeat) showPainAudioTime(true);
         return;
@@ -2195,7 +2219,7 @@
           return;
         }
       }
-      if (event.code === 'Enter' && !event.repeat && controls.isLocked && modelPanel.hidden && isLookingAtItachi()) {
+      if (event.code === 'Enter' && !event.repeat && controls.isLocked && modelPanel.hidden && isNearItachi()) {
         event.preventDefault();
         if (startGenjutsu()) {
           unlockStoryMediaVideos();
@@ -2435,9 +2459,9 @@
       moveRightVector.crossVectors(moveForwardVector, camera.up).normalize();
       targetVelocity.set(
         (moveForwardVector.x * forward + moveRightVector.x * strafe) / magnitude *
-          (!skyMode && (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? runSpeed : walkSpeed),
+          walkSpeed,
         (moveForwardVector.z * forward + moveRightVector.z * strafe) / magnitude *
-          (!skyMode && (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? runSpeed : walkSpeed)
+          walkSpeed
       );
       const isMoving = forward !== 0 || strafe !== 0;
       horizontalVelocity.lerp(targetVelocity, 1 - Math.exp(-(isMoving ? 18 : 16) * delta));
@@ -2513,6 +2537,7 @@
     const painMessage = document.querySelector('#pain-message');
     let painArcActive = false;
     let painArc = null;
+    let painExtraEffectsEnabled = true;
     let painFlight = null;
     let painExit = null;
     let painAudioMuted = false;
@@ -3061,6 +3086,33 @@
         map: glowTexture, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
         color: 0x3b1935
       });
+      const ringLightMaterial = new THREE.ShaderMaterial({
+        uniforms: { strength: { value: 0 }, time: { value: 0 }, closed: { value: 0 } },
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+        vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+        fragmentShader: `
+          uniform float strength, time, closed;
+          varying vec2 vUv;
+          void main() {
+            vec2 p = (vUv - 0.5) * vec2(400.0, 220.0);
+            float opening = 67.5 * (1.0 - pow(min(abs(p.x) / 180.0, 1.0), 2.0)) * (1.0 - closed);
+            float mask = smoothstep(0.0, 3.0, opening - abs(p.y));
+            float radius = length(p);
+            float lines = 0.0;
+            for (int index = 1; index <= 6; index++) {
+              float ring = float(index) * 20.0;
+              float ripple = 0.35 + 0.65 * (0.5 + 0.5 * cos(ring * 0.045 - time * 0.9));
+              lines += (1.0 - smoothstep(1.0, 5.0, abs(radius - ring))) * ripple;
+            }
+            gl_FragColor = vec4(vec3(0.55, 0.18, 0.85), lines * mask * strength * 0.65);
+          }`
+      });
+      const blastAuraMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0x8c2467,
+        transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      const blastShadeMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0x240516,
+        transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+      const eyeBeamMaterial = new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xab63eb,
+        transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
       const eyes = [];
       const wisps = [];
       for (const side of [-1, 1]) {
@@ -3078,10 +3130,27 @@
         eye.add(glow);
         const surface = new THREE.Mesh(geometry, material);
         eye.add(surface);
+        const shade = new THREE.Mesh(glowGeometry, blastShadeMaterial);
+        shade.position.z = -0.3;
+        eye.add(shade);
+        const aura = new THREE.Mesh(glowGeometry, blastAuraMaterial);
+        aura.position.z = -0.05;
+        eye.add(aura);
+        const rings = new THREE.Mesh(geometry, ringLightMaterial);
+        rings.position.z = 0.02;
+        eye.add(rings);
+        for (const angle of [-0.14, 0.14]) {
+          const beam = new THREE.Mesh(glowGeometry, eyeBeamMaterial);
+          beam.position.z = 0.04;
+          beam.rotation.z = angle;
+          beam.scale.set(1.4, 0.025, 1);
+          eye.add(beam);
+        }
         group.add(eye);
         eyes.push(surface);
       }
-      return { group, eyes, wisps, material, glowMaterial, hazeMaterial, canvas, context, texture, drawEye };
+      return { group, eyes, wisps, material, glowMaterial, hazeMaterial, ringLightMaterial, blastAuraMaterial,
+        blastShadeMaterial, eyeBeamMaterial, canvas, context, texture, drawEye };
     }
 
     function playPainBuffer(arc, buffer) {
@@ -3196,6 +3265,66 @@
       const screen = document.createElement('div');
       screen.className = 'pain-vignette';
       const group = new THREE.Group();
+      const shaftCanvas = document.createElement('canvas');
+      shaftCanvas.width = 128; shaftCanvas.height = 512;
+      const shaftContext = shaftCanvas.getContext('2d');
+      const shaftGradient = shaftContext.createLinearGradient(0, 0, 128, 0);
+      shaftGradient.addColorStop(0, 'rgba(255,130,48,0)');
+      shaftGradient.addColorStop(0.25, 'rgba(220,116,54,0.3)');
+      shaftGradient.addColorStop(0.5, 'rgba(149,66,235,0.85)');
+      shaftGradient.addColorStop(0.75, 'rgba(220,116,54,0.3)');
+      shaftGradient.addColorStop(1, 'rgba(255,130,48,0)');
+      shaftContext.fillStyle = shaftGradient;
+      shaftContext.fillRect(0, 0, 128, 512);
+      shaftContext.globalCompositeOperation = 'destination-in';
+      const shaftFade = shaftContext.createLinearGradient(0, 0, 0, 512);
+      shaftFade.addColorStop(0, 'rgba(0,0,0,0)');
+      shaftFade.addColorStop(0.18, 'rgba(0,0,0,0.95)');
+      shaftFade.addColorStop(0.6, 'rgba(0,0,0,0.7)');
+      shaftFade.addColorStop(1, 'rgba(0,0,0,0)');
+      shaftContext.fillStyle = shaftFade;
+      shaftContext.fillRect(0, 0, 128, 512);
+      const shaftTexture = new THREE.CanvasTexture(shaftCanvas);
+      shaftTexture.colorSpace = THREE.SRGBColorSpace;
+      const shaftGeometry = new THREE.PlaneGeometry(1, 1);
+      shaftGeometry.translate(0, 0.5, 0);
+      const shaftMaterial = new THREE.MeshBasicMaterial({ map: shaftTexture, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      const shafts = new THREE.Group();
+      shafts.position.copy(center);
+      for (let index = 0; index < RAY_COUNT; index++) {
+        const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial.clone());
+        shaft.rotation.z = index * Math.PI * 2 / RAY_COUNT;
+        shaft.scale.set(22 + index % 3 * 6, 320 + index % 4 * 30, 1);
+        shaft.renderOrder = 2;
+        shaft.userData.qualityFade = 1;
+        shafts.add(shaft);
+      }
+      group.add(shafts);
+      const coreCanvas = document.createElement('canvas');
+      coreCanvas.width = coreCanvas.height = 128;
+      const coreContext = coreCanvas.getContext('2d');
+      const coreGradient = coreContext.createRadialGradient(64, 64, 0, 64, 64, 64);
+      coreGradient.addColorStop(0, 'rgba(204,105,245,0.8)');
+      coreGradient.addColorStop(0.25, 'rgba(161,57,208,0.55)');
+      coreGradient.addColorStop(0.6, 'rgba(224,111,46,0.18)');
+      coreGradient.addColorStop(1, 'rgba(123,36,105,0)');
+      coreContext.fillStyle = coreGradient;
+      coreContext.fillRect(0, 0, 128, 128);
+      const coreTexture = new THREE.CanvasTexture(coreCanvas);
+      coreTexture.colorSpace = THREE.SRGBColorSpace;
+      const blastCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: coreTexture, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      blastCore.position.copy(center);
+      group.add(blastCore);
+      const lightRings = [0, 1].map((index) => {
+        const mesh = new THREE.Mesh(new THREE.RingGeometry(index ? 0.993 : 0.98, 1, 96),
+          new THREE.MeshBasicMaterial({ color: index ? 0xe9a04e : 0xa657db, transparent: true, opacity: 0,
+            side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        mesh.position.copy(center);
+        group.add(mesh);
+        return mesh;
+      });
       const groundRay = new THREE.Raycaster();
       groundRay.firstHitOnly = true;
       const groundAt = (x, z) => {
@@ -3214,6 +3343,20 @@
       particleContext.fillStyle = particleGradient;
       particleContext.fillRect(0, 0, 64, 64);
       const particleTexture = new THREE.CanvasTexture(particleCanvas);
+      const makeBlastParticles = (count, size, color, blending) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+        const points = new THREE.Points(geometry, new THREE.PointsMaterial({ size, color, map: particleTexture,
+          transparent: true, opacity: 0, blending, depthWrite: false, toneMapped: false }));
+        points.frustumCulled = false;
+        group.add(points);
+        return points;
+      };
+      const blastSparks = makeBlastParticles(160, 2.2, 0xff9a42, THREE.AdditiveBlending);
+      const blastDust = makeBlastParticles(100, 8, 0x68434c, THREE.NormalBlending);
+      const blastParticles = Array.from({ length: 160 }, () => ({ angle: Math.random() * Math.PI * 2,
+        radius: 2 + Math.random() * 20, speed: 5 + Math.random() * 16, height: Math.random() * 15,
+        rise: 3 + Math.random() * 12 }));
       const stoneCanvas = document.createElement('canvas');
       stoneCanvas.width = stoneCanvas.height = 96;
       const stoneContext = stoneCanvas.getContext('2d');
@@ -3374,11 +3517,13 @@
         color: 0x8d3b64, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
       }));
       group.add(veins);
-      return { group, screen, stones, ring, ripple, crater, cracks, dustWall, smoke, ash, trails, veins, beams, tiles, chunks, fireMesh,
+      return { group, screen, shafts, shaftMaterial, shaftTexture, blastCore, coreTexture, lightRings, blastSparks, blastDust,
+        blastParticles, stones, ring, ripple, crater, cracks, dustWall, smoke, ash, trails, veins, beams, tiles, chunks, fireMesh,
         fireData, particleTexture, stoneTexture, rockData, debrisData, particleData,
         center, dummy: new THREE.Object3D(), centerGround,
         red: new THREE.Color(0x7d302d), darkRed: new THREE.Color(0x291e2e), orange: new THREE.Color(0xd66a4d),
-        middleColor: new THREE.Color(0x743c4c), zenithColor: new THREE.Color(0x29233f) };
+        middleColor: new THREE.Color(0x743c4c), zenithColor: new THREE.Color(0x29233f),
+        stoneColor: new THREE.Color(0x9b8980), silhouetteColor: new THREE.Color(0x24171f) };
     }
 
     function runDestruction(done) {
@@ -3406,6 +3551,9 @@
         background: scene.background.clone(), fog: scene.fog.color.clone(), fogDensity: scene.fog.density,
         sunColor: sunLight.color.clone(), sunIntensity: sunLight.intensity,
         hemiColor: hemiLight.color.clone(), hemiGround: hemiLight.groundColor.clone(), hemiIntensity: hemiLight.intensity,
+        villageColors: [...new Set(villageSolidMeshes.flatMap((mesh) => Array.isArray(mesh.material) ? mesh.material : [mesh.material]))]
+          .filter((material) => material?.isMeshBasicMaterial && material.color)
+          .map((material) => ({ material, color: material.color.clone() })),
         horizon: skyMaterial.uniforms.horizonColor.value.clone(), middle: skyMaterial.uniforms.middleColor.value.clone(),
         zenith: skyMaterial.uniforms.zenithColor.value.clone(),
         clouds: clouds.children.map((cloud) => ({ color: cloud.material.color.clone(), opacity: cloud.material.opacity })),
@@ -3417,7 +3565,8 @@
       target.position.copy(camera.position);
       target.lookAt(state.center.x, state.center.y + 5, state.center.z);
       const targetEuler = new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ');
-      Object.assign(state, { original, targetEuler, done, started: performance.now(), quality: 1, lastQualityCheck: 0, peakLogged: false });
+      Object.assign(state, { original, targetEuler, done, started: performance.now(), quality: 1,
+        extraStrength: painExtraEffectsEnabled ? 1 : 0, extraTime: 0, lastQualityCheck: 0, peakLogged: false });
       arc.destruction = state;
       playDestructionAudio(arc);
       return state;
@@ -3436,6 +3585,7 @@
       hemiLight.color.copy(saved.hemiColor);
       hemiLight.groundColor.copy(saved.hemiGround);
       hemiLight.intensity = saved.hemiIntensity;
+      for (const { material, color } of saved.villageColors) material.color.copy(color);
       skyMaterial.uniforms.horizonColor.value.copy(saved.horizon);
       skyMaterial.uniforms.middleColor.value.copy(saved.middle);
       skyMaterial.uniforms.zenithColor.value.copy(saved.zenith);
@@ -3475,14 +3625,55 @@
         state.peakLogged = true;
         console.log(`[Pain arc] Destruction peak FPS ${Math.round(displayedFps)}.`);
       }
+      const extraDelta = Math.max(0, t - state.extraTime);
+      state.extraTime = t;
+      state.extraStrength += ((painExtraEffectsEnabled ? 1 : 0) - state.extraStrength) * (1 - Math.exp(-extraDelta * 4));
+      const raysStrength = state.extraStrength * THREE.MathUtils.smoothstep(t, 0, RAYS_BUILD_SECONDS) *
+        (1 - THREE.MathUtils.smoothstep(t, RAYS_BUILD_SECONDS + RAYS_HOLD_SECONDS,
+          RAYS_BUILD_SECONDS + RAYS_HOLD_SECONDS + RAYS_FADE_SECONDS));
+      state.shafts.quaternion.copy(camera.quaternion);
+      state.shafts.rotateZ(t * 0.025);
+      state.shaftMaterial.opacity = raysStrength * 0.85;
+      const rayLimit = Math.max(6, Math.floor(RAY_COUNT * state.quality));
+      state.shafts.children.forEach((shaft, index) => {
+        const enabled = Math.floor(index * rayLimit / RAY_COUNT) !== Math.floor((index + 1) * rayLimit / RAY_COUNT);
+        shaft.userData.qualityFade += ((enabled ? 1 : 0) - shaft.userData.qualityFade) * (1 - Math.exp(-extraDelta * 4));
+        shaft.material.opacity = state.shaftMaterial.opacity * shaft.userData.qualityFade;
+        shaft.visible = shaft.material.opacity > 0.001;
+      });
+      state.blastCore.material.opacity = raysStrength * 0.8;
+      state.blastCore.scale.setScalar(30 + 70 * THREE.MathUtils.smoothstep(t, 0, RAYS_BUILD_SECONDS));
+      state.lightRings.forEach((ring, index) => {
+        const ringTime = Math.max(0, t - index * 0.6);
+        ring.quaternion.copy(camera.quaternion);
+        ring.scale.setScalar(Math.max(0.1, ringTime * (index ? 55 : 75)));
+        ring.material.opacity = raysStrength * THREE.MathUtils.smoothstep(t, index * 0.6, index * 0.6 + 0.35) *
+          (1 - THREE.MathUtils.smoothstep(ringTime, 1.4, 3.2)) * (index ? 0.4 : 0.55);
+      });
+      for (const [points, isDust] of [[state.blastSparks, false], [state.blastDust, true]]) {
+        const position = points.geometry.attributes.position;
+        const count = Math.floor(position.count * state.quality);
+        points.geometry.setDrawRange(0, count);
+        for (let index = 0; index < count; index++) {
+          const particle = state.blastParticles[index];
+          const radius = particle.radius + t * particle.speed * (isDust ? 0.55 : 1);
+          position.setXYZ(index, state.center.x + Math.cos(particle.angle) * radius,
+            state.center.y + particle.height + t * particle.rise,
+            state.center.z + Math.sin(particle.angle) * radius);
+        }
+        position.needsUpdate = true;
+        points.material.opacity = raysStrength * (isDust ? 0.28 : 0.7);
+      }
       scene.background.copy(saved.background).lerp(state.darkRed, intensity);
       scene.fog.color.copy(saved.fog).lerp(state.red, intensity);
       scene.fog.density = THREE.MathUtils.lerp(saved.fogDensity, 0.0048, intensity);
       sunLight.color.copy(saved.sunColor).lerp(state.red, intensity);
-      sunLight.intensity = saved.sunIntensity * (1 - 0.2 * intensity);
+      sunLight.intensity = saved.sunIntensity * (1 - 0.2 * intensity) * (1 - 0.45 * raysStrength);
       hemiLight.color.copy(saved.hemiColor).lerp(state.orange, intensity);
       hemiLight.groundColor.copy(saved.hemiGround).lerp(state.darkRed, intensity);
-      hemiLight.intensity = saved.hemiIntensity * (1 - 0.16 * intensity);
+      hemiLight.intensity = saved.hemiIntensity * (1 - 0.16 * intensity) * (1 - 0.4 * raysStrength);
+      for (const { material, color } of saved.villageColors) material.color.copy(color).lerp(state.silhouetteColor, raysStrength * 0.8);
+      state.stones.material.color.copy(state.stoneColor).lerp(state.silhouetteColor, raysStrength * 0.75);
       skyMaterial.uniforms.horizonColor.value.copy(saved.horizon).lerp(state.orange, intensity);
       skyMaterial.uniforms.middleColor.value.copy(saved.middle).lerp(state.middleColor, intensity);
       skyMaterial.uniforms.zenithColor.value.copy(saved.zenith).lerp(state.zenithColor, intensity);
@@ -3498,8 +3689,9 @@
       const yawDelta = Math.atan2(Math.sin(state.targetEuler.y - saved.rotation.y), Math.cos(state.targetEuler.y - saved.rotation.y));
       const blast = clamp(1 - Math.abs(t - 1.7) / 1.25, 0, 1);
       const shake = PAIN_SHAKE_STRENGTH * (Math.exp(-t * 0.45) + 1.2 * blast + 0.3 * intensity) * (1 - clamp((t - recoveryAt) / PAIN_DESTRUCTION_RECOVERY_SECONDS, 0, 1));
-      camera.position.set(saved.position.x + Math.sin(t * 19) * shake,
-        saved.position.y + Math.sin(t * 23.7) * shake * 0.6, saved.position.z + Math.sin(t * 16.3) * shake * 0.5);
+      camera.position.set(saved.position.x + Math.sin(t * 19) * shake + Math.sin(t * 6) * CAMERA_SHAKE_STRENGTH * raysStrength,
+        saved.position.y + Math.sin(t * 23.7) * shake * 0.6 + Math.sin(t * 4.5) * CAMERA_SHAKE_STRENGTH * raysStrength,
+        saved.position.z + Math.sin(t * 16.3) * shake * 0.5);
       camera.rotation.set(
         THREE.MathUtils.clamp(THREE.MathUtils.lerp(saved.rotation.x, state.targetEuler.x, turn) + Math.sin(t * 17) * shake * 0.06, -Math.PI / 2 + 0.02, Math.PI / 2 - 0.02),
         saved.rotation.y + yawDelta * turn + Math.sin(t * 21) * shake * 0.06, 0, 'YXZ');
@@ -3784,6 +3976,8 @@
       visual.material.opacity = 0;
       visual.glowMaterial.opacity = 0;
       visual.hazeMaterial.opacity = 0;
+      visual.ringLightMaterial.uniforms.strength.value = 0;
+      visual.blastAuraMaterial.opacity = visual.blastShadeMaterial.opacity = visual.eyeBeamMaterial.opacity = 0;
       visual.drawEye(visual.context, 0, 0);
       visual.texture.needsUpdate = true;
       scene.add(visual.group);
@@ -3897,6 +4091,9 @@
       });
       preparedDestruction.particleTexture.dispose();
       preparedDestruction.stoneTexture.dispose();
+      preparedDestruction.shaftMaterial.dispose();
+      preparedDestruction.shaftTexture.dispose();
+      preparedDestruction.coreTexture.dispose();
       preparedDestruction = null;
     }
 
@@ -3993,8 +4190,12 @@
       const glare = arc.blinkStarted
         ? THREE.MathUtils.smoothstep(blinkTime, PAIN_EYE_BLINK_DURATION, PAIN_EYE_BLINK_DURATION + 0.25) : 0;
       const fadeIn = THREE.MathUtils.smoothstep(speechTime, EYES_APPEAR_TIME, EYES_APPEAR_TIME + 1.8);
-      const fadeOut = arc.destructionStarted
-        ? 1 - clamp((time - arc.destruction.started) / (PAIN_DESTRUCTION_RISE_SECONDS * 1000), 0, 1) : 1;
+      const blastTime = arc.destruction ? Math.max(0, (time - arc.destruction.started) / 1000) : 0;
+      const extraStrength = arc.destruction?.extraStrength ?? 0;
+      const fadeOut = arc.destructionStarted && arc.destruction
+        ? THREE.MathUtils.lerp(1 - clamp(blastTime / PAIN_DESTRUCTION_RISE_SECONDS, 0, 1),
+          1 - THREE.MathUtils.smoothstep(blastTime, RAYS_BUILD_SECONDS + RAYS_HOLD_SECONDS,
+            RAYS_BUILD_SECONDS + RAYS_HOLD_SECONDS + RAYS_FADE_SECONDS), extraStrength) : 1;
       arc.material.opacity = fadeIn * fadeOut;
       const pulsePhase = Math.max(0, blinkTime - PAIN_EYE_BLINK_DURATION) * PAIN_EYE_PULSE_SPEED;
       const pulse = 1 - glare * 0.16 * (0.5 + 0.5 * Math.cos(pulsePhase));
@@ -4002,6 +4203,14 @@
       arc.glowMaterial.color.setHex(0xffffff).lerp(PAIN_EYE_GLOW_TINT, glare);
       arc.glowMaterial.opacity = fadeIn * fadeOut * PAIN_EYE_GLOW_STRENGTH * (0.65 + glare * 0.35) * pulse * (1 + buildup * 0.55);
       arc.hazeMaterial.opacity = fadeIn * fadeOut * glare * 0.5 * pulse;
+      const eyeBoost = extraStrength * fadeIn * fadeOut * THREE.MathUtils.smoothstep(blastTime, 0, EYE_GLOW_RAMP_SECONDS);
+      arc.ringLightMaterial.uniforms.strength.value = eyeBoost;
+      arc.ringLightMaterial.uniforms.time.value = blastTime;
+      arc.ringLightMaterial.uniforms.closed.value = closed;
+      arc.blastAuraMaterial.opacity = eyeBoost * 0.8;
+      arc.blastShadeMaterial.opacity = eyeBoost * 0.5;
+      arc.eyeBeamMaterial.opacity = eyeBoost * 0.55;
+      arc.glowMaterial.opacity += eyeBoost * 0.3;
       for (const { haze, side, index } of arc.wisps) {
         const phase = pulsePhase * 0.45 + index * Math.PI * 2 / 3;
         haze.position.x = side * (18 + 14 * Math.cos(phase));
@@ -5311,8 +5520,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       ' (', edoSourceCredit, '), ', edoLicenseCredit);
     const itachiTitle = document.querySelector('#itachi-title');
     itachiTitle.textContent = REVEAL_TITLE;
-    const genjutsuLook = new THREE.Vector3();
-    const genjutsuTarget = new THREE.Vector3();
     const genjutsuDummy = new THREE.Object3D();
     const eyeAudio = new Audio('./collen-eyes-efect.mp3');
     eyeAudio.preload = 'auto';
@@ -5382,15 +5589,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
     prepareGenjutsuEye();
 
-    function isLookingAtItachi() {
+    function isNearItachi() {
       const itachi = characters.find((character) => character.itachi && character.group);
       if (!itachi || !itachi.group.visible) return false;
-      genjutsuTarget.copy(itachi.group.position);
-      genjutsuTarget.y += itachi.sourceHeight * itachi.scale * 0.6;
-      genjutsuTarget.sub(camera.position);
-      if (genjutsuTarget.length() > ITACHI_TRIGGER_DISTANCE) return false;
-      camera.getWorldDirection(genjutsuLook);
-      return genjutsuLook.dot(genjutsuTarget.normalize()) > 0.88;
+      return player.feet.distanceTo(itachi.group.position) <= ENTER_RANGE;
     }
 
     function makeSharinganAtlas() {
@@ -7792,7 +7994,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }
       story.media = { group, material, uniforms, edge, black, mapping, finalGroup, finalPicture, finalEdge, reflection, pool, preview, outgoing, outgoingTextures: [], outgoingFade: 0, finalSlide: 0,
         stationIndex: -1, sources: [], preload: null, activeLoad: null, videoOffset: 0,
-        current: 0, generation: 0, abort: null, fade: 0, playing: false, hasPlayed: false,
+        current: 0, generation: 0, abort: null, fade: 0, previewFade: 0, playing: false, hasPlayed: false,
         transitionElapsed: null, chapter7Elapsed: 0, statusTimer: null };
     }
 
@@ -7887,6 +8089,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         videoOffset: media.videoOffset === 0 ? 3 : 0,
         sources: media.mapping[stationIndex].map(() => undefined) };
       media.preload = preload;
+      media.previewFade = 0;
       const isCurrent = () => preload.valid && !story.stopped;
       media.mapping[stationIndex].forEach((entry, index) => {
         loadStorySource(entry, preload.abort.signal, isCurrent, preload.videoOffset + index, (source) => {
@@ -7899,8 +8102,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           }
         }).catch((error) => {
           if (error.name !== 'AbortError' && isCurrent()) {
-            console.error(`[Story media] ${entry.file}: ${error.message}`);
-            preload.sources[index] = null;
+            console.warn(`[Story media] ${entry.file}: ${error.message}`);
+            preload.sources[index] = createStoryFallback(entry);
           }
         });
       });
@@ -7918,21 +8121,28 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           if (!optional) console.warn(`[Story media] ${file} at ${url}: ${error.message}`);
         }
       }
-      if (!optional) console.error(`[Story media] ${file}: file not found in story_clips or the project root.`);
+      if (!optional) console.warn(`[Story media] ${file}: file not found in story_clips or the project root.`);
       return null;
+    }
+
+    function createStoryFallback(entry) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#2b050b';
+      context.fillRect(0, 0, 1, 1);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return { entry, file: entry.file, type: 'image', canvas, texture, aspect: 1,
+        frames: [], index: -1, elapsed: 0, duration: 4000, ended: false };
     }
 
     async function loadStorySource(entry, signal, isCurrent, sourceIndex, onReady) {
       let file = entry.file;
       let type = entry.type;
-      let located = null;
-      if (type !== 'image' && type !== 'video') {
-        const videoFile = file.replace(/\.gif$/i, '.mp4');
-        located = await fetchStoryMedia(videoFile, signal, true);
-        if (located) { file = videoFile; type = 'video'; }
-      }
-      if (!located) located = await fetchStoryMedia(file, signal);
-      if (!located || !isCurrent()) return null;
+      const located = await fetchStoryMedia(file, signal);
+      if (!isCurrent()) return null;
+      if (!located) return createStoryFallback(entry);
       const source = { entry, file, type, texture: null, frames: [], index: -1, elapsed: 0, duration: 0, ended: false };
       try {
         if (type === 'video') {
@@ -7944,7 +8154,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           }
           video.storyMediaOwner = source;
           source.video = video;
-          video.muted = true; video.playsInline = true; video.preload = 'auto'; video.loop = entry.loop;
+          video.muted = true; video.playsInline = true; video.preload = 'auto'; video.loop = true;
           video.playbackRate = entry.playbackRate; video.src = located.url;
           await new Promise((resolve, reject) => {
             const finish = (error) => {
@@ -8079,32 +8289,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         source.frames = [];
         source.loading = false;
         if (error.name === 'AbortError' || !isCurrent()) return null;
-        console.error(`[Story media] ${file}: ${error.message}. Trying the first frame as a still.`);
-        try {
-          let stillUrl = located.url;
-          if (type === 'video') {
-            const stillFile = entry.file.replace(/\.mp4$/i, '.gif');
-            const still = await fetchStoryMedia(stillFile, signal, true);
-            if (!still) throw new Error(`no still image available for ${stillFile}`);
-            still.response.body?.cancel();
-            stillUrl = still.url;
-          }
-          const image = new Image();
-          image.src = stillUrl;
-          await image.decode();
-          if (!isCurrent()) return null;
-          const canvas = document.createElement('canvas');
-          const scale = Math.min(1, STORY_MEDIA_MAX_WIDTH / image.naturalWidth);
-          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-          source.type = 'image'; source.frames = []; source.canvas = canvas; source.duration = 4000;
-          source.aspect = canvas.width / canvas.height; source.texture = new THREE.CanvasTexture(canvas);
-          source.texture.colorSpace = THREE.SRGBColorSpace;
-          return source;
-        } catch (fallbackError) {
-          console.error(`[Story media] ${file}: first-frame fallback failed: ${fallbackError.message}.`);
-          return null;
-        }
+        console.warn(`[Story media] ${file}: ${error.message}.`);
+        return createStoryFallback(entry);
       }
     }
 
@@ -8141,8 +8327,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           media.sources[index] = source;
         }).catch((error) => {
           if (error.name !== 'AbortError' && isCurrent()) {
-            console.error(`[Story media] ${entry.file}: ${error.message}`);
-            media.sources[index] = null;
+            console.warn(`[Story media] ${entry.file}: ${error.message}`);
+            media.sources[index] = createStoryFallback(entry);
           }
         });
       });
@@ -8155,11 +8341,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           source.videoPlayPending = true;
           source.video.play().catch((error) => {
             source.ended = true;
-            console.error(`[Story media] ${source.file}: video playback failed: ${error.message}; holding the available frame.`);
+            console.warn(`[Story media] ${source.file}: video playback failed: ${error.message}; holding the available frame.`);
           }).finally(() => { source.videoPlayPending = false; });
         }
         if (!playing && !source.video.paused) source.video.pause();
-        if (source.video.ended && !source.entry.loop) source.ended = true;
+        if (playing && !source.entry.loop && !source.video.paused) {
+          source.elapsed += delta * 1000 * source.entry.playbackRate;
+          if (source.elapsed >= source.duration) source.ended = true;
+        }
         return;
       }
       if (playing && !source.ended) source.elapsed += delta * 1000 * source.entry.playbackRate;
@@ -8224,8 +8413,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       let nearestIndex = -1;
       let nearestDistance = MEDIA_PRELOAD_DISTANCE;
       story.stations.forEach((station, index) => {
-        const distance = player.feet.z - station.z;
-        if (distance >= 0 && distance < nearestDistance) { nearestDistance = distance; nearestIndex = index; }
+        const distance = Math.abs(player.feet.z - station.z);
+        if (distance < nearestDistance) { nearestDistance = distance; nearestIndex = index; }
       });
       if (story.active) nearestIndex = story.stations.indexOf(story.active);
       const withinPreload = nearestIndex >= 0;
@@ -8244,7 +8433,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const preloaded = media.preload?.sources[preloadIndex];
       media.preview.visible = !!preloaded && !!nextStation;
       if (media.preview.visible) {
-        advanceStorySource(preloaded, 0, false);
+        const previewPlaying = Math.abs(player.feet.z - nextStation.z) <= MEDIA_START_DISTANCE;
+        const previewTarget = previewPlaying ? 1 : 0.1;
+        media.previewFade += Math.sign(previewTarget - media.previewFade) * Math.min(delta, Math.abs(previewTarget - media.previewFade));
+        advanceStorySource(preloaded, delta, previewPlaying);
         const previewUniforms = media.preview.material.uniforms;
         const isFinal = nextStationIndex === 6;
         const width = isFinal ? nextStation.mirror.width : nextStation.width * 2;
@@ -8262,10 +8454,10 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         previewUniforms.focusA.value.set(preloaded.entry.focusX, preloaded.entry.focusY);
         previewUniforms.stillA.value = preloaded.type === 'image' ? 1 : 0;
         previewUniforms.blend.value = 0;
-        previewUniforms.fade.value = 0.1;
+        previewUniforms.fade.value = media.previewFade;
         previewUniforms.opacity.value = isFinal ? CHAPTER_7_MIRROR_OPACITY : 1;
         previewUniforms.holographic.value = isFinal ? 1 : 0;
-      }
+      } else media.previewFade = 0;
       media.group.visible = nearestIndex >= 0 && nearestIndex !== 6;
       media.finalPicture.visible = nearestIndex === 6;
       media.reflection.visible = nearestIndex === 6 && (media.playing || media.fade > 0);
@@ -8278,8 +8470,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       media.uniforms.mirrorAspect.value = width / height;
       media.uniforms.opacity.value = nearestIndex === 6 ? CHAPTER_7_MIRROR_OPACITY : 1;
       media.uniforms.holographic.value = nearestIndex === 6 ? 1 : 0;
-      const playing = story.active === station;
-      if (playing) story.mediaActive = station;
+      const playing = Math.abs(player.feet.z - station.z) <= MEDIA_START_DISTANCE;
+      if (story.active === station) story.mediaActive = station;
       if (playing && !media.playing && media.hasPlayed) {
         media.current = 0; media.transitionElapsed = null; media.chapter7Elapsed = 0;
         for (const item of media.sources) resetStorySource(item);
@@ -8561,6 +8753,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         density: worldState.world.fog.density, baseDensity: worldState.world.fog.density, moonGlow: 1, progress: 0, edgeStrength: 0,
         moods: STORY_CHAPTERS.map((chapter) => ({ sky: new THREE.Color(chapter.mood.sky), fog: new THREE.Color(chapter.mood.fog) })) };
       worldState.story = story;
+      story.openingAt = performance.now();
+      document.querySelector('#story-opening img').src = genjutsuEye.toDataURL();
       worldState.storyTextures = [numberTexture, fightTexture];
       createStoryGates(story);
       worldState.storyTextures.push(...story.gateTextures);
@@ -8684,6 +8878,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       document.querySelector('#story-media-status').hidden = true;
       document.querySelector('#story-title').style.opacity = '0';
       document.querySelector('#story-subtitle').style.opacity = '0';
+      document.querySelector('#story-opening').style.opacity = '0';
+      document.querySelector('#story-exit').style.opacity = '0';
       document.querySelector('#story-counter').hidden = true;
       document.querySelector('#story-edge').style.opacity = '0';
       document.querySelector('#story-bars').classList.remove('active');
@@ -8694,12 +8890,17 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const worldState = state.world;
       const story = worldState.story;
       if (!story) return;
+      const openingElapsed = (time - story.openingAt) / 1000;
+      const openingDuration = TITLE_CARD_FADE_SECONDS * 2 + TITLE_CARD_HOLD_SECONDS;
+      document.querySelector('#story-opening').style.opacity = String(
+        THREE.MathUtils.smoothstep(openingElapsed, 0, TITLE_CARD_FADE_SECONDS) *
+        (1 - THREE.MathUtils.smoothstep(openingElapsed, TITLE_CARD_FADE_SECONDS + TITLE_CARD_HOLD_SECONDS, openingDuration)));
       let nearest = null;
       let nearestDistance = Infinity;
       for (const station of story.stations) {
         const zone = station.zone;
         const distance = Math.abs(player.feet.z - (zone.start + zone.end) / 2);
-        if (player.feet.z <= zone.start && player.feet.z >= zone.end && distance < nearestDistance) {
+        if (openingElapsed >= openingDuration && player.feet.z <= zone.start && player.feet.z >= zone.end && distance < nearestDistance) {
           nearest = station; nearestDistance = distance;
         }
       }
@@ -9103,6 +9304,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         updateModelSelection('Itachi’s mandala is still loading; try again.');
         return false;
       }
+      for (const filter of activeBirdFilters) filter.disconnect();
+      activeBirdFilters.clear();
       genjutsu = {
         phase: 'entrance', started: performance.now(), itachi, mandala: itachi.mandala,
         feet: player.feet.clone(), velocity: player.velocity.clone(),
@@ -9164,6 +9367,28 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       targetVelocity.set(0, 0);
     }
 
+    function beginStoryExit(state) {
+      if (state.phase !== 'world') return;
+      console.log('EXIT TRIGGERED');
+      state.phase = 'story-exit';
+      state.started = performance.now();
+      state.storyExit = true;
+      state.exitDuration = Math.max(EXIT_TEXT_SECONDS, Number.isFinite(eyeAudio.duration) && eyeAudio.duration > 0 ?
+        Math.min(eyeAudio.duration, EYE_MAX_DURATION) : EYE_MAX_DURATION);
+      fadeOutItachiTheme(state);
+      if (state.revealAudio) fadeAudioGain(state.revealAudio.master.gain, 0, THEME_FADE_OUT);
+      if (state.world.story.audio) fadeAudioGain(state.world.story.audio.master.gain, 0, THEME_FADE_OUT);
+      document.querySelector('#story-title').style.opacity = '0';
+      document.querySelector('#story-subtitle').style.opacity = '0';
+      genjutsuBlack.style.background = '#4b0008';
+      eyeAudio.currentTime = 0;
+      eyeAudio.muted = painAudioMuted;
+      eyeAudio.play().catch((error) => console.warn('[Itachi eye] Sound unavailable:', error.message));
+      keys.clear();
+      horizontalVelocity.set(0, 0);
+      targetVelocity.set(0, 0);
+    }
+
     function restoreVillageFromGenjutsu(state) {
       stopStory(state);
       stopItachiTheme(state);
@@ -9193,7 +9418,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       genjutsuSmoke.style.opacity = '0';
       genjutsuSmoke.classList.remove('active');
       genjutsuEye.style.transform = 'translate(-50%, -50%)';
-      genjutsuBlack.style.background = '#000';
+      if (!state.storyExit) genjutsuBlack.style.background = '#000';
       document.querySelector('#model-hud').style.visibility = state.hudVisibility;
       if (!music.isPlaying && musicReady && (state.musicWasPlaying || musicRequested)) music.play();
       villageRestoringVolume = state.musicVolume;
@@ -9202,6 +9427,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function updateTsukuyomiPlayer(delta) {
+      const story = genjutsu.world.story;
+      if ((performance.now() - story.openingAt) / 1000 < TITLE_CARD_FADE_SECONDS * 2 + TITLE_CARD_HOLD_SECONDS) return;
+      if (story.active?.chapter.number === 7 && story.narration.done) story.finalNarrationComplete = true;
       const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
       const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
       const magnitude = Math.hypot(forward, strafe) || 1;
@@ -9209,7 +9437,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       moveForwardVector.y = 0;
       moveForwardVector.normalize();
       moveRightVector.crossVectors(moveForwardVector, camera.up).normalize();
-      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? walkSpeed : walkSpeed * STORY_WALK_SPEED;
+      const speed = walkSpeed * STORY_WALK_SPEED;
       targetVelocity.set((moveForwardVector.x * forward + moveRightVector.x * strafe) * speed / magnitude,
         (moveForwardVector.z * forward + moveRightVector.z * strafe) * speed / magnitude);
       horizontalVelocity.lerp(targetVelocity, 1 - Math.exp(-(forward || strafe ? 18 : 16) * delta));
@@ -9231,16 +9459,34 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           nextX = effect.center.x + Math.cos(angle) * collisionRadius;
           finalZ = effect.center.z + Math.sin(angle) * collisionRadius;
         }
+        for (const gate of story.gates) {
+          for (const side of [-1, 1]) {
+            const postX = gate.group.position.x + side * GATE_WIDTH / 2;
+            const postZ = gate.group.position.z;
+            const xRadius = 0.55 / 2 + playerRadius;
+            const zRadius = 0.65 / 2 + playerRadius;
+            if (Math.abs(player.feet.z - postZ) < zRadius || Math.abs(finalZ - postZ) < zRadius) {
+              if (player.feet.x <= postX - xRadius && nextX > postX - xRadius) nextX = postX - xRadius;
+              if (player.feet.x >= postX + xRadius && nextX < postX + xRadius) nextX = postX + xRadius;
+            }
+            if (Math.abs(nextX - postX) < xRadius) {
+              if (player.feet.z <= postZ - zRadius && finalZ > postZ - zRadius) finalZ = postZ - zRadius;
+              if (player.feet.z >= postZ + zRadius && finalZ < postZ + zRadius) finalZ = postZ + zRadius;
+            }
+          }
+        }
         player.feet.x = nextX;
         player.feet.z = finalZ;
       }
       player.feet.y = Math.hypot(player.feet.x - genjutsu.world.reveal.center.x,
         player.feet.z - genjutsu.world.reveal.center.z) <= PLATFORM_RADIUS ? genjutsu.world.platformTop : genjutsu.world.landing.y;
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
-      const story = genjutsu.world.story;
-      const finalLinesPlaying = story?.active?.chapter.number === 7 &&
-        !story.narration.done;
-      if (player.feet.z <= -TSUKUYOMI_PATH_LENGTH + 0.5 && !finalLinesPlaying) beginGenjutsuReturn();
+      const finalGate = story.gates[story.gates.length - 1].group.position;
+      const gateX = player.feet.x - finalGate.x;
+      const gateZ = player.feet.z - finalGate.z;
+      if (story.finalNarrationComplete &&
+          ((Math.abs(gateX) <= GATE_WIDTH / 2 && Math.abs(gateZ) <= EXIT_TRIGGER_FORWARD_BACK) ||
+           Math.hypot(gateX, gateZ) <= EXIT_TRIGGER_RADIUS)) beginStoryExit(genjutsu);
     }
 
     function updateGenjutsu(time, delta) {
@@ -9379,6 +9625,18 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
       } else if (state.phase === 'world') {
         updateTsukuyomiPlayer(delta);
+      } else if (state.phase === 'story-exit') {
+        const progress = THREE.MathUtils.clamp(elapsed / state.exitDuration, 0, 1);
+        const reverse = 1 - progress;
+        const angle = EYE_SPIN_START * state.exitDuration * reverse +
+          (EYE_SPIN_END - EYE_SPIN_START) * state.exitDuration * reverse * reverse / 2;
+        genjutsuEye.style.width = `${THREE.MathUtils.lerp(innerHeight * EYE_START_SIZE,
+          Math.hypot(innerWidth, innerHeight) * EYE_ZOOM_AMOUNT, reverse)}px`;
+        genjutsuEye.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
+        genjutsuEye.style.opacity = String(THREE.MathUtils.smoothstep(elapsed, 0, 0.8) *
+          (1 - THREE.MathUtils.smoothstep(progress, 0.75, 1)));
+        state.black = 0.65 * THREE.MathUtils.smoothstep(elapsed, 0, 1.2);
+        if (elapsed >= state.exitDuration) beginGenjutsuReturn();
       } else if (state.phase === 'return-out') {
         state.black = THREE.MathUtils.lerp(state.returnBlack, 1,
           THREE.MathUtils.smoothstep(elapsed / GENJUTSU_FADE_DURATION, 0, 1));
@@ -9390,6 +9648,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       } else if (state.phase === 'return-in') {
         state.black = 1 - THREE.MathUtils.smoothstep(elapsed / GENJUTSU_FADE_DURATION, 0, 1);
         if (elapsed >= GENJUTSU_FADE_DURATION) {
+          genjutsuBlack.style.background = '#000';
           genjutsu = null;
           keys.clear();
           if (musicRequested && musicReady && !music.isPlaying) startMusic();
@@ -9491,7 +9750,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updateItachiMandala(time * 0.001, delta);
       updatePainButton(performance.now(), delta);
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
-        isNearPainButton() || !isLookingAtItachi();
+        isNearPainButton() || !isNearItachi();
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
