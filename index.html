@@ -7195,6 +7195,24 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       }
     }
 
+    function startPetalWind(story, volume) {
+      const audio = story.audio;
+      if (!audio) return null;
+      const source = audio.context.createBufferSource();
+      source.buffer = painNoise; source.loop = true; source.playbackRate.value = 0.65;
+      const filter = audio.context.createBiquadFilter();
+      filter.type = 'bandpass'; filter.frequency.value = 950; filter.Q.value = 0.4;
+      const gain = audio.context.createGain(); gain.gain.value = 0;
+      source.connect(filter); filter.connect(gain); gain.connect(audio.master); source.start();
+      return {
+        update(strength, elapsed) {
+          const swell = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * 0.3));
+          gain.gain.setTargetAtTime(volume * strength * swell, audio.context.currentTime, 0.5);
+        },
+        dispose() { source.stop(); source.disconnect(); filter.disconnect(); gain.disconnect(); }
+      };
+    }
+
     function updateStoryAudio(story, time) {
       const audio = story.audio;
       if (!audio) return;
@@ -8353,6 +8371,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         if (story.stopped || worldState.disposed) return;
         story.polish.sky = createSkyEffects({ renderer, assets: skyModelAssets, world: worldState, story, camera,
           getPlayer: () => player.feet, impact: (x, metal) => storyImpactCue(story, x, metal),
+          startPetalWind: (volume) => startPetalWind(story, volume),
           getFps: () => displayedFps,
           rumble: () => storyAudioCue(story, 48, 1.8, 0.006),
           sizes: { kunai: KUNAI_LENGTH, kunaiNaruto: KUNAI_NARUTO_LENGTH, shuriken: SHURIKEN_DIAMETER, feather: FEATHER_LENGTH, lantern: LANTERN_HEIGHT },
@@ -8649,7 +8668,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         new THREE.Vector3(0, -1, 0));
       const landingHit = landingRay.intersectObjects([path, floor])[0];
       const landing = new THREE.Vector3(LANDING_POINT.x, landingHit ? landingHit.point.y : 0, LANDING_POINT.z);
-      const worldState = { world, ash, seeds, moonAura, moon, ring, halo, floor, landing, path, disposed: false,
+      const worldState = { world, ash, seeds, moonAura, moon, ring, halo, floor, landing, path, tiles, disposed: false,
         skyColor: new THREE.Color(0x410a10), darkSkyColor: new THREE.Color(0x210407) };
       createDarkItachi(worldState, villageItachi);
       return worldState;
