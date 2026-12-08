@@ -158,7 +158,7 @@
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
-    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
+    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | Ctrl+Y/N front/back | Ctrl+G/V up/down | Shift big step | Alt tiny step | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
@@ -203,6 +203,9 @@
     const ROCK_COUNT = 18;
     const FLOWER_COUNT = 90;
 
+    const MOVE_STEP = 0.5;
+    const BIG_MULTIPLIER = 4;
+    const FINE_MULTIPLIER = 0.25;
     const VALLEY_SCALE = 25;
     const VALLEY_HEIGHT_OFFSET = 20;
     const VALLEY_DISTANCE_BEHIND_MOUNTAIN = 100;
@@ -2324,6 +2327,17 @@
         updateModelPanel();
         return;
       }
+      if (event.ctrlKey && ['KeyY', 'KeyN', 'KeyG', 'KeyV'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) nudgeSelectedObject(event);
+        return;
+      }
+      if (event.code === 'Numpad5' && !event.repeat) {
+        event.preventDefault();
+        const selected = selectedObjectInfo();
+        if (selected) console.log(`[Selected object] ${selected.name}: X ${selected.position.x.toFixed(3)}, Y ${selected.position.y.toFixed(3)}, Z ${selected.position.z.toFixed(3)}`);
+        return;
+      }
       if (!modelPanel.hidden && handleModelPanelKey(event)) return;
       if ((event.code === 'F7' || event.code === 'F8') && !event.repeat) {
         event.preventDefault();
@@ -2679,6 +2693,7 @@
     }
     let narutoAnimation = null;
     let selectedModelIndex = 0;
+    let selectedValleyObject = null;
     let characters = [];
 
     function getPainStartPoint(finalPosition) {
@@ -3020,7 +3035,9 @@
       if (state.delay > 0) state.delay = Math.max(0, state.delay - delta);
       else state.height = THREE.MathUtils.clamp(state.height + (state.active ? 1 : -1) * delta / VALLEY_RISE_SECONDS, 0, 1);
       const rise = THREE.MathUtils.smootherstep(state.height, 0, 1);
+      const previousY = valley.group.position.y;
       valley.group.position.y = valley.y + valley.offset - VALLEY_HIDDEN_Y_OFFSET * (1 - rise);
+      if (valley.group.position.y !== previousY && characters[selectedModelIndex] === valley) updateModelSelection();
       if (state.height > 0 && state.height < 1) {
         const shake = SHAKE_AMOUNT * Math.sin(Math.PI * state.height);
         camera.position.x += Math.sin(time * 0.023) * shake;
@@ -4572,11 +4589,13 @@
 
     function updateModelSelection(message) {
       const character = characters[selectedModelIndex];
+      const selected = selectedObjectInfo();
       const animation = narutoAnimation;
       const animationStatus = animation
         ? `\nNaruto: ${animation.clips[animation.index].name} | ${animation.paused ? 'paused' : 'playing'} | ${animationSpeeds[animation.speedIndex]}x | random ${animation.random ? 'on' : 'off'}${animation.calmIndices.length ? '' : ' (no alternate calm clips)'}`
         : '';
-      modelSelection.textContent = (message || `Selected model: ${character?.group ? character.name : 'none'}`) + animationStatus;
+      modelSelection.textContent = (message || `Selected model: ${character?.group ? selected.name : 'none'}`) +
+        (selected ? `\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}` : '') + animationStatus;
       updateModelPanel();
     }
 
@@ -4727,7 +4746,7 @@
         character.contactShadow.scale.setScalar(height);
       }
       console.log(`[Models] ${character.name}: (${character.x.toFixed(2)}, ${y.toFixed(2)}, ${character.z.toFixed(2)}), rotation ${(character.rotation * 180 / Math.PI).toFixed(1)} degrees, height ${height.toFixed(2)}, scale ${character.scale.toFixed(6)}.`);
-      updateModelPanel();
+      updateModelSelection();
       return true;
     }
 
@@ -5007,6 +5026,18 @@
     }
 
     function cycleSelectedModel() {
+      const current = characters[selectedModelIndex];
+      if (current?.valley && current.group) {
+        const objects = [];
+        current.model.traverse((object) => { if (object.isMesh) objects.push(object); });
+        const next = selectedValleyObject ? objects.indexOf(selectedValleyObject) + 1 : 0;
+        if (next < objects.length) {
+          selectedValleyObject = objects[next];
+          updateModelSelection();
+          return;
+        }
+      }
+      selectedValleyObject = null;
       for (let step = 1; step <= characters.length; step++) {
         const index = (selectedModelIndex + step) % characters.length;
         if (characters[index].group) {
@@ -5027,6 +5058,54 @@
         return null;
       }
       return character;
+    }
+
+    function selectedObjectInfo() {
+      const character = characters[selectedModelIndex];
+      if (!character?.group) return null;
+      const object = character.valley && selectedValleyObject ? selectedValleyObject : character.group;
+      object.updateWorldMatrix(true, false);
+      return { name: object === character.group ? character.name : `${character.name}: ${object.name || 'unnamed mesh'}`,
+        position: object.getWorldPosition(new THREE.Vector3()) };
+    }
+
+    function nudgeSelectedObject(event) {
+      const character = selectedCharacter();
+      if (!character) return;
+      const distance = MOVE_STEP * (event.shiftKey ? BIG_MULTIPLIER : 1) * (event.altKey ? FINE_MULTIPLIER : 1);
+      const delta = new THREE.Vector3();
+      if (event.code === 'KeyG' || event.code === 'KeyV') {
+        delta.y = event.code === 'KeyG' ? distance : -distance;
+      } else {
+        camera.getWorldDirection(delta);
+        delta.y = 0;
+        delta.normalize().multiplyScalar(event.code === 'KeyY' ? distance : -distance);
+      }
+      if (character.valley && selectedValleyObject) {
+        const object = selectedValleyObject;
+        object.parent.updateWorldMatrix(true, false);
+        const position = object.getWorldPosition(new THREE.Vector3()).add(delta);
+        object.position.copy(object.parent.worldToLocal(position));
+      } else {
+        character.x += delta.x;
+        character.z += delta.z;
+        character.offset += delta.y;
+        character.group.position.add(delta);
+        if (character.collider) {
+          character.collider.matrix.elements[12] += delta.x;
+          character.collider.matrix.elements[13] += delta.y;
+          character.collider.matrix.elements[14] += delta.z;
+          character.collider.matrixWorld.copy(character.collider.matrix);
+        }
+        for (const part of character.officeColliderParts || []) {
+          part.collider.matrix.elements[12] += delta.x;
+          part.collider.matrix.elements[13] += delta.y;
+          part.collider.matrix.elements[14] += delta.z;
+          part.collider.matrixWorld.copy(part.collider.matrix);
+        }
+        if (character.contactShadow) character.contactShadow.position.y = -character.offset + 0.015;
+      }
+      updateModelSelection();
     }
 
     function moveSelectedModel() {
@@ -5223,6 +5302,13 @@
       if (modelPanel.hidden) return;
       const c = characters[selectedModelIndex];
       if (!c?.group) { modelPanel.textContent = 'No model selected. Press I to select; Z closes.'; return; }
+      if (c.valley && selectedValleyObject) {
+        const selected = selectedObjectInfo();
+        modelPanel.textContent = `Selected: ${selected.name} (Z closes; I selects)
+Position X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}
+Arrows: X/Z | Page Up/Down: height | , / .: rotate | - / =: size | Delete: save (whole Valley)`;
+        return;
+      }
       if (c.valley) {
         modelPanel.textContent = `Customize: ${c.name} (Z closes; I selects)
 Position X ${c.x.toFixed(2)} Y ${(c.y + c.offset).toFixed(2)} Z ${c.z.toFixed(2)}
