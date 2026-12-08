@@ -198,7 +198,7 @@
     import { createSkyEffects } from './sky-effects.js';
     import { createValleyDuel } from './valley-duel.js';
 
-    document.querySelector('#tree-tool-help').append(' | 7 jump to Naruto Sasuke button | 8 save Naruto Sasuke button | 9 save Valley cast/heads (panel closed)');
+    document.querySelector('#tree-tool-help').append(' | 4 jump to Valley button | 5 save Valley button | 6 replay Valley cinematic | Tab skip cinematic | 9 save Valley cast/heads (panel closed)');
     document.querySelector('#credits').append(document.createElement('br'),
       'Valley Sasuke Hebi model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]',
       document.createElement('br'), 'Valley Naruto model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]');
@@ -260,7 +260,7 @@
     const PAIN_DISSOLVE_PARTICLE_SIZE = 0.35;
     const PAIN_DISSOLVE_GLOW_COLOR = 0xb77be2;
     const PAIN_BUTTON = { name: 'Pain button', file: 'pain-button', x: 4, z: 18, rotation: Math.PI, scale: 1, proceduralButton: true };
-    const VALLEY_BUTTON = { name: 'Valley button', file: 'valley-button', x: PAIN_BUTTON.x + 6 * PAIN_BUTTON.scale,
+    const VALLEY_BUTTON = { name: 'Valley of the End button', file: 'valley-button', x: PAIN_BUTTON.x + 6 * PAIN_BUTTON.scale,
       z: PAIN_BUTTON.z, rotation: PAIN_BUTTON.rotation, scale: PAIN_BUTTON.scale, proceduralButton: true, valleyButton: true };
     const PAIN_EYE_SIZE = 125;
     const PAIN_EYE_DISTANCE_BEHIND = 100;
@@ -2258,6 +2258,7 @@
           0, THREE.MathUtils.degToRad(15));
       }
       if (painArcActive || (genjutsu && genjutsu.phase !== 'world')) event.stopImmediatePropagation();
+      if (valleyDuel?.cameraActive) event.stopImmediatePropagation();
     }, true);
 
     addEventListener('keydown', (event) => {
@@ -2304,6 +2305,15 @@
         event.preventDefault();
         return;
       }
+      if (event.code === 'Tab' && !event.repeat && valleyScene.active && (valleyDuel?.cameraActive || valleyDuel?.state.pending)) {
+        event.preventDefault();
+        valleyDuel.skip();
+        return;
+      }
+      if (valleyDuel?.cameraActive && !['F2', 'F3', 'F4', 'Backspace', 'Insert', 'Digit3', 'Digit6', 'Digit9'].includes(event.code)) {
+        event.preventDefault();
+        return;
+      }
       if (event.code === 'F2' && !event.repeat && valleyScene.active) {
         event.preventDefault();
         valleyScene.effectsEnabled = !valleyScene.effectsEnabled;
@@ -2342,18 +2352,13 @@
       if ((event.code === 'Enter' || event.code === 'F9') && !event.repeat) {
         if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && isNearValleyButton()) {
           event.preventDefault();
-          toggleValley();
+          listener.context.resume().catch((error) => console.warn('[Valley] Audio unlock:', error.message));
+          if (!valleyScene.active) toggleValley();
           return;
         }
         if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
           event.preventDefault();
           startPainArc();
-          return;
-        }
-        if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && valleyDuel?.near()) {
-          event.preventDefault();
-          listener.context.resume().catch((error) => console.warn('[Valley duel] Audio unlock:', error.message));
-          valleyDuel.start();
           return;
         }
       }
@@ -2410,10 +2415,12 @@
       }
       if (!modelPanel.hidden && handleModelPanelKey(event)) return;
       if (modelPanel.hidden && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
-        ['Digit7', 'Digit8', 'Digit9'].includes(event.code)) {
+        ['Digit4', 'Digit5', 'Digit6', 'Digit9'].includes(event.code)) {
         event.preventDefault();
-        if (event.code === 'Digit7') valleyDuel?.jump();
-        else valleyDuel?.save(event.code === 'Digit8' ? 'button' : 'cast');
+        if (event.code === 'Digit4') jumpToValleyButton();
+        else if (event.code === 'Digit5') { saveModelPlacements(); updateModelSelection('Valley button position saved.'); }
+        else if (event.code === 'Digit6') valleyDuel?.start();
+        else valleyDuel?.save('cast');
         return;
       }
       if (event.code === 'Digit2' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
@@ -3669,6 +3676,7 @@
       valleyScene.turn = { yawDelta, pitchDelta: THREE.MathUtils.degToRad(VALLEY_LOOK_PITCH_DEGREES) - camera.rotation.x,
         elapsed: 0, eased: 0 };
       valleyScene.delay = valleyScene.height === 0 ? 1 : 0;
+      valleyDuel?.arm();
     }
 
     function updateValleyScene(delta, time) {
@@ -3889,6 +3897,18 @@
       player.grounded = false;
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
       camera.lookAt(position.x, position.y + 0.8 * button.scale, position.z);
+    }
+
+    function jumpToValleyButton() {
+      const button = characters.find((character) => character.valleyButton && character.group);
+      if (!button || painArcActive || genjutsu || valleyDuel?.cameraActive) return;
+      player.feet.copy(button.group.position).add(new THREE.Vector3(0, 0, 2));
+      player.velocity.set(0, 0, 0);
+      player.grounded = false;
+      horizontalVelocity.set(0, 0);
+      targetVelocity.set(0, 0);
+      camera.position.copy(player.feet).add(new THREE.Vector3(0, eyeHeight, 0));
+      camera.lookAt(button.group.position.x, button.group.position.y + 0.5 * button.scale, button.group.position.z);
     }
 
     function isNearValleyButton() {
@@ -5816,6 +5836,11 @@
       const character = selectedCharacter();
       if (!character) return;
       if (character.duelEntity) { valleyDuel.edit(character, 'resize', factor); return; }
+      if (character.valleyButton) {
+        character.scale *= factor;
+        applyModelPlacement(character, character.y, false, true);
+        return;
+      }
       if (character.valley) {
         character.scale *= factor;
         applyModelPlacement(character, character.y);
@@ -6420,7 +6445,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           if (character.aboveHokage) setupPainPower(character);
           const rayTop = Number.isFinite(character.y) ? character.y + 0.6 : 20;
           if (!applyModelPlacement(character, rayTop, !Number.isFinite(character.y),
-            character.proceduralButton && !character.valleyButton && character.hasSavedPlacement)) {
+            character.proceduralButton && character.hasSavedPlacement)) {
             if (collider) collider.geometry.dispose();
             character.group = null;
             failed = true;
@@ -6452,20 +6477,19 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       valleyDuel = createValleyDuel({ scene, camera, player, characters, loader,
         getEnvironment: () => valleyScene,
         getQuality: () => valleyWeather?.quality ?? 1,
-        getValley: () => characters.find((character) => character.valley && character.group),
-        isBlocked: () => !!(painArcActive || genjutsu || painFlight || painStorm.restoring),
-        canInteract: () => controls.isLocked && modelPanel.hidden && !isNearPainButton() && !isNearValleyButton(),
-        notify: updateModelSelection,
-        jump: (button) => {
-          if (painArcActive || genjutsu) return;
-          player.feet.copy(button.position).add(new THREE.Vector3(0, 0, 2));
+        getAudio: () => valleyAudio,
+        getAudioTime: () => listener.context.currentTime,
+        getObstacles: () => villageSolidMeshes,
+        setCinematicMode: () => {
+          keys.clear();
           player.velocity.set(0, 0, 0);
-          player.grounded = false;
           horizontalVelocity.set(0, 0);
           targetVelocity.set(0, 0);
-          camera.position.copy(player.feet).add(new THREE.Vector3(0, eyeHeight, 0));
-          camera.lookAt(button.position.x, button.position.y + 0.5, button.position.z);
-        } });
+        },
+        requestLightning: () => { if (valleyWeather && valleyScene.effectsEnabled) valleyWeather.lightning.testRequested = true; },
+        getValley: () => characters.find((character) => character.valley && character.group),
+        isBlocked: () => !!(painArcActive || genjutsu || painFlight || painStorm.restoring),
+        notify: updateModelSelection });
       window.__landInspect = { scene, player, camera, THREE, villageSolidMeshes, newLandColliders, solidMeshes, down, findGroundHeight };
       window.__valleyInspect = { state: valleyScene, music, get audio() { return valleyAudio; }, get weather() { return valleyWeather; },
         duel: valleyDuel,
@@ -11091,7 +11115,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         return;
       }
-      if (!painArcActive && !genjutsu) updatePlayer(delta);
+      if (!painArcActive && !genjutsu && !valleyDuel?.cameraActive) updatePlayer(delta);
       updatePetals(performance.now(), delta);
       updateSakuraWind(performance.now());
       updateCanalWater(delta);
@@ -11105,7 +11129,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updatePainButton(performance.now(), delta);
       valleyDuel?.update(performance.now(), delta);
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
-        isNearPainButton() || isNearValleyButton() || valleyDuel?.near() || !isNearItachi();
+        isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
