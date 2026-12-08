@@ -37,6 +37,9 @@
     #credits { top: 12px; right: 12px; padding: 6px 9px; pointer-events: auto; }
     #credits a { color: inherit; }
     #credits[hidden] { display: none; }
+    #valley-position { position: fixed; top: 12px; right: 12px; z-index: 4; width: min(390px, calc(100vw - 24px));
+      height: 95px; padding: 9px; color: #fff; background: #101820ed; border: 1px solid #7d9bad;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: none; }
     #model-selection { margin-bottom: 6px; white-space: pre-line; }
     #model-panel { top: 12px; right: 12px; padding: 10px; white-space: pre-line; max-width: 430px; }
     #model-panel[hidden] { display: none; }
@@ -151,6 +154,7 @@
 </head>
 <body>
   <div id="instructions">Click to enter the Genjutsu. Use WASD to move and Space to jump.</div>
+  <textarea id="valley-position" aria-label="Valley placement" readonly hidden></textarea>
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
@@ -175,7 +179,7 @@
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
-  <script>document.querySelector('#credits').append(document.createElement('br'), 'Animated clips: Naruto Shippuden (Studio Pierrot), via Google Images, and clips generated with ChatGPT', document.createElement('br'), 'Itachi Beneath the Blood Moon image: [SOURCE]', document.createElement('br'), 'Chapter 7 clips: Naruto Shippuden (Studio Pierrot), via Google Images');</script>
+  <script>document.querySelector('#credits').append(document.createElement('br'), 'Valley Of The End by jmartinez20592 (Sketchfab), license: [FILL IN LICENSE]', document.createElement('br'), 'Animated clips: Naruto Shippuden (Studio Pierrot), via Google Images, and clips generated with ChatGPT', document.createElement('br'), 'Itachi Beneath the Blood Moon image: [SOURCE]', document.createElement('br'), 'Chapter 7 clips: Naruto Shippuden (Studio Pierrot), via Google Images');</script>
   <script type="importmap">
     {
       "imports": {
@@ -192,6 +196,22 @@
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
     import { createSkyEffects } from './sky-effects.js';
+
+    const NEW_LAND_WIDTH = 80;
+    const NEW_LAND_LENGTH = 100;
+    const GRASS_TUFT_COUNT = 300;
+    const ROCK_COUNT = 18;
+    const FLOWER_COUNT = 90;
+
+    const VALLEY_SCALE = 25;
+    const VALLEY_HEIGHT_OFFSET = 20;
+    const VALLEY_DISTANCE_BEHIND_MOUNTAIN = 100;
+    const VALLEY_HIDDEN_Y_OFFSET = 250;
+    const VALLEY_RISE_SECONDS = 8;
+    const VALLEY_ROTATION_Y = 0;
+    const STORM_SKY_FADE_SECONDS = 3;
+    const FOG_DENSITY_STORM = 0.0017;
+    const SHAKE_AMOUNT = 0.04;
 
     // Sun settings: adjust these to change the sun and its lighting.
     const SUN_DIRECTION = new THREE.Vector3(-38, 110, -180).normalize(); // late-morning direction; other times keep its azimuth
@@ -211,6 +231,8 @@
     const PAIN_DISSOLVE_PARTICLE_SIZE = 0.35;
     const PAIN_DISSOLVE_GLOW_COLOR = 0xb77be2;
     const PAIN_BUTTON = { name: 'Pain button', file: 'pain-button', x: 4, z: 18, rotation: Math.PI, scale: 1, proceduralButton: true };
+    const VALLEY_BUTTON = { name: 'Valley button', file: 'valley-button', x: PAIN_BUTTON.x + 6 * PAIN_BUTTON.scale,
+      z: PAIN_BUTTON.z, rotation: PAIN_BUTTON.rotation, scale: PAIN_BUTTON.scale, proceduralButton: true, valleyButton: true };
     const PAIN_EYE_SIZE = 125;
     const PAIN_EYE_DISTANCE_BEHIND = 100;
     const PAIN_EYE_GLOW_STRENGTH = 0.55;
@@ -600,7 +622,10 @@
         rotation: KUNAI_START_ROTATION, scale: KUNAI_START_SCALE, placementVersion: 'kunai-ground-v1', kunai: true },
       { name: 'Itachi', file: 'itachi_standing.glb', x: 0, z: 0,
         rotation: ITACHI_START_ROTATION, scale: ITACHI_START_SCALE, placementVersion: 'itachi-spawn-v1', itachi: true },
-      PAIN_BUTTON
+      { name: 'Valley of the End', file: 'valley_of_the_end.glb', x: 0, y: 0, z: 0,
+        rotation: VALLEY_ROTATION_Y, scale: VALLEY_SCALE, valley: true, placementVersion: 'valley-v3' },
+      PAIN_BUTTON,
+      VALLEY_BUTTON
     ];
 
     // Bird settings: adjust these to change the eagles and the small flock.
@@ -1903,6 +1928,9 @@
     const solidMeshes = [];
     const villageSolidMeshes = [];
     let hokageOfficeFloorY = null;
+    let valleyMountain = null;
+    let villageWorldBounds = null;
+    let newLandCollider = null;
     const colliderMaterial = new THREE.MeshBasicMaterial({
       side: THREE.DoubleSide,
       visible: false
@@ -2105,6 +2133,7 @@
         console.warn('Could not locate village ground beneath the starting position.');
       }
       scene.updateMatrixWorld(true);
+      villageWorldBounds = new THREE.Box3().setFromObject(village);
       village.traverse((object) => {
         if (object.isMesh) {
           object.castShadow = false;
@@ -2113,6 +2142,18 @@
       });
       addSolidMeshes(village);
       villageSolidMeshes.push(...solidMeshes);
+      const mountainProbe = new THREE.Raycaster();
+      mountainProbe.firstHitOnly = true;
+      let mountainPeak = null;
+      for (let x = HOKAGE_OFFICE_INITIAL_X - 25; x <= HOKAGE_OFFICE_INITIAL_X + 25; x += 5) {
+        for (let z = HOKAGE_OFFICE_INITIAL_Z - 10; z >= villageBounds.min.z; z -= 5) {
+          mountainProbe.set(new THREE.Vector3(x, villageBounds.max.y + 20, z), down);
+          const hit = mountainProbe.intersectObjects(villageSolidMeshes, false)[0];
+          if (hit && (!mountainPeak || hit.point.y > mountainPeak.y)) mountainPeak = hit.point.clone();
+        }
+      }
+      valleyMountain = mountainPeak;
+      console.log('[Valley] Measured Hokage mountain peak behind office:', mountainPeak?.toArray());
       applyWrongWaterTerrainPatch();
       const spawnGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y, 100, 200);
       if (spawnGround !== null) player.feet.y = spawnGround;
@@ -2212,7 +2253,36 @@
         event.preventDefault();
         return;
       }
+      if (event.code === 'Insert' && !event.repeat) {
+        event.preventDefault();
+        toggleValley();
+        return;
+      }
+      if (event.code === 'Delete' && !event.repeat) {
+        event.preventDefault();
+        saveModelPlacements();
+        console.log('[Valley] Placement saved to localStorage.');
+        return;
+      }
+      if (event.code === 'Home' && !event.repeat) {
+        event.preventDefault();
+        const output = document.querySelector('#valley-position');
+        const valley = characters.find((character) => character.valley && character.group);
+        if (!valley) return;
+        output.hidden = !output.hidden;
+        if (!output.hidden) {
+          output.value = `Valley of the End\nX ${valley.x.toFixed(3)}, Y ${(valley.y + valley.offset).toFixed(3)}, Z ${valley.z.toFixed(3)}\nRotation Y ${(valley.rotation * 180 / Math.PI).toFixed(3)} degrees, scale ${valley.scale.toFixed(6)}`;
+          output.focus();
+          output.select();
+        }
+        return;
+      }
       if ((event.code === 'Enter' || event.code === 'F9') && !event.repeat) {
+        if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && isNearValleyButton()) {
+          event.preventDefault();
+          toggleValley();
+          return;
+        }
         if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
           event.preventDefault();
           startPainArc();
@@ -2242,7 +2312,10 @@
       }
       if (event.code === 'Backspace') {
         event.preventDefault();
-        if (!event.repeat) hidePain();
+        if (!event.repeat) {
+          if (valleyScene.active) toggleValley();
+          else hidePain();
+        }
         return;
       }
       if (event.code === 'KeyZ' && !event.repeat) {
@@ -2382,8 +2455,13 @@
     function movePlayer(deltaX, deltaZ) {
       for (const [moveX, moveZ] of [[deltaX, 0], [0, deltaZ]]) {
         if (Math.abs(moveX) < 0.0001 && Math.abs(moveZ) < 0.0001) continue;
-        const nextX = THREE.MathUtils.clamp(player.feet.x + moveX, -155, 155);
-        const nextZ = THREE.MathUtils.clamp(player.feet.z + moveZ, -165, 155);
+        let nextX = player.feet.x + moveX;
+        let nextZ = player.feet.z + moveZ;
+        if ((nextX < -155 || nextX > 155 || nextZ < -165 || nextZ > 155) &&
+            !isNewLandGround(nextX, nextZ, player.feet.y)) {
+          nextX = player.feet.x < -155 || player.feet.x > 155 ? player.feet.x : THREE.MathUtils.clamp(nextX, -155, 155);
+          nextZ = player.feet.z < -165 || player.feet.z > 155 ? player.feet.z : THREE.MathUtils.clamp(nextZ, -165, 155);
+        }
         const nextGround = player.grounded
           ? findGroundHeight(nextX, nextZ, player.feet.y, playerStepHeight, snapDownDistance)
           : null;
@@ -2856,6 +2934,124 @@
       if (t >= 1) turn.done = true;
     }
 
+    const valleyScene = { active: false, height: 0, storm: 0, turn: null, saved: null, delay: 0 };
+    const valleyColors = {
+      background: new THREE.Color(0x28272d), fog: new THREE.Color(0x625455),
+      sun: new THREE.Color(0xd38c80), hemi: new THREE.Color(0x9b8585),
+      ground: new THREE.Color(0x544040), horizon: new THREE.Color(0x675757),
+      middle: new THREE.Color(0x414044), zenith: new THREE.Color(0x202126), cloud: new THREE.Color(0x40393c)
+    };
+    function restoreValleyWeather() {
+      const saved = valleyScene.saved;
+      if (!saved) return;
+      scene.background.copy(saved.background);
+      scene.fog.color.copy(saved.fog);
+      scene.fog.density = saved.density;
+      camera.far = saved.cameraFar;
+      camera.updateProjectionMatrix();
+      hemiLight.color.copy(saved.hemi);
+      hemiLight.groundColor.copy(saved.ground);
+      clouds.children.forEach((cloud, index) => {
+        cloud.material.color.copy(saved.clouds[index].color);
+        cloud.material.opacity = saved.clouds[index].opacity;
+      });
+      [sunCore, sunHalo, sunOuterGlow].forEach((sprite, index) => { sprite.material.opacity = saved.sunOpacity[index]; });
+      sunLight.color.copy(sunState.color);
+      sunLight.intensity = sunState.intensity;
+      hemiLight.intensity = sunState.hemi;
+      skyMaterial.uniforms.horizonColor.value.copy(sunState.horizon);
+      skyMaterial.uniforms.middleColor.value.copy(sunState.middle);
+      skyMaterial.uniforms.zenithColor.value.copy(sunState.zenith);
+      skyMaterial.uniforms.uWarmth.value = sunState.warmth;
+      valleyScene.saved = null;
+    }
+
+    function resetValleyScene() {
+      const valley = characters.find((character) => character.valley);
+      if (valley?.group) valley.group.visible = false;
+      restoreValleyWeather();
+      Object.assign(valleyScene, { active: false, height: 0, storm: 0, turn: null, delay: 0 });
+    }
+
+    function toggleValley() {
+      if (painArcActive || genjutsu || painFlight || painStorm.restoring) return;
+      const valley = characters.find((character) => character.valley && character.group);
+      if (!valley) {
+        updateModelSelection('Valley of the End is still loading or unavailable.');
+        return;
+      }
+      valleyScene.active = !valleyScene.active;
+      if (!valleyScene.active) {
+        valleyScene.turn = null;
+        return;
+      }
+      if (!valleyScene.saved) {
+        valleyScene.saved = {
+          background: scene.background.clone(), fog: scene.fog.color.clone(), density: scene.fog.density, cameraFar: camera.far,
+          hemi: hemiLight.color.clone(), ground: hemiLight.groundColor.clone(),
+          clouds: clouds.children.map((cloud) => ({ color: cloud.material.color.clone(), opacity: cloud.material.opacity })),
+          sunOpacity: [sunCore, sunHalo, sunOuterGlow].map((sprite) => sprite.material.opacity)
+        };
+      }
+      camera.far = Math.max(camera.far, 2500);
+      camera.updateProjectionMatrix();
+      valley.group.visible = true;
+      const target = new THREE.Vector3(valley.x, valley.y + valley.offset + valley.sourceHeight * valley.scale * 0.4, valley.z);
+      const turn = createCameraTurn(target, true);
+      valleyScene.turn = { yawDelta: turn.yawDelta, pitchDelta: turn.pitchDelta, elapsed: 0, eased: 0 };
+      valleyScene.delay = valleyScene.height === 0 ? 1 : 0;
+    }
+
+    function updateValleyScene(delta, time) {
+      const state = valleyScene;
+      if (!state.saved) return;
+      const valley = characters.find((character) => character.valley && character.group);
+      if (!valley) return;
+      state.storm = THREE.MathUtils.clamp(state.storm + (state.active ? 1 : -1) * delta / STORM_SKY_FADE_SECONDS, 0, 1);
+      if (state.turn) {
+        const turn = state.turn;
+        turn.elapsed += delta;
+        const eased = THREE.MathUtils.smootherstep(Math.min(turn.elapsed, 1), 0, 1);
+        camera.rotation.y += turn.yawDelta * (eased - turn.eased);
+        camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + turn.pitchDelta * (eased - turn.eased), -1.55, 1.55);
+        turn.eased = eased;
+        if (turn.elapsed >= 1) state.turn = null;
+      }
+      if (state.delay > 0) state.delay = Math.max(0, state.delay - delta);
+      else state.height = THREE.MathUtils.clamp(state.height + (state.active ? 1 : -1) * delta / VALLEY_RISE_SECONDS, 0, 1);
+      const rise = THREE.MathUtils.smootherstep(state.height, 0, 1);
+      valley.group.position.y = valley.y + valley.offset - VALLEY_HIDDEN_Y_OFFSET * (1 - rise);
+      if (state.height > 0 && state.height < 1) {
+        const shake = SHAKE_AMOUNT * Math.sin(Math.PI * state.height);
+        camera.position.x += Math.sin(time * 0.023) * shake;
+        camera.position.y += Math.sin(time * 0.031) * shake * 0.5;
+      }
+      const strength = THREE.MathUtils.smoothstep(state.storm, 0, 1);
+      const saved = state.saved;
+      scene.background.copy(saved.background).lerp(valleyColors.background, strength);
+      scene.fog.color.lerp(valleyColors.fog, strength);
+      scene.fog.density = THREE.MathUtils.lerp(saved.density, FOG_DENSITY_STORM, strength);
+      sunLight.color.lerp(valleyColors.sun, strength * 0.65);
+      sunLight.intensity *= 1 - strength * 0.65;
+      hemiLight.color.copy(saved.hemi).lerp(valleyColors.hemi, strength);
+      hemiLight.groundColor.copy(saved.ground).lerp(valleyColors.ground, strength);
+      hemiLight.intensity *= 1 - strength * 0.45;
+      skyMaterial.uniforms.horizonColor.value.lerp(valleyColors.horizon, strength);
+      skyMaterial.uniforms.middleColor.value.lerp(valleyColors.middle, strength);
+      skyMaterial.uniforms.zenithColor.value.lerp(valleyColors.zenith, strength);
+      skyMaterial.uniforms.uWarmth.value *= 1 - strength * 0.7;
+      clouds.children.forEach((cloud, index) => {
+        cloud.material.color.copy(saved.clouds[index].color).lerp(valleyColors.cloud, strength);
+        cloud.material.opacity = THREE.MathUtils.lerp(saved.clouds[index].opacity, 0.96, strength);
+      });
+      [sunCore, sunHalo, sunOuterGlow].forEach((sprite, index) => { sprite.material.opacity = saved.sunOpacity[index] * (1 - strength * 0.9); });
+      sunDisc.material.opacity *= 1 - strength * 0.9;
+      sunLensGlow.material.opacity *= 1 - strength;
+      sunGhosts.forEach((ghost) => { ghost.material.opacity *= 1 - strength; });
+      godRayMaterial.uniforms.uStrength.value *= 1 - strength;
+      if (!state.active && state.height === 0 && state.storm === 0) resetValleyScene();
+    }
+
     function beginPainFlight(previewOnly = false) {
       const pain = characters.find((character) => character.aboveHokage && character.group);
       if (!pain) {
@@ -3003,6 +3199,13 @@
     function isNearPainButton() {
       const button = characters.find((character) => character.proceduralButton && character.group);
       return !!button && button.group.position.distanceTo(player.feet) <= 3;
+    }
+
+    function isNearValleyButton() {
+      const button = characters.find((character) => character.valleyButton && character.group);
+      const pain = characters.find((character) => character.proceduralButton && !character.valleyButton && character.group);
+      const distance = button?.group.position.distanceTo(player.feet) ?? Infinity;
+      return distance <= 3 && (!pain || distance < pain.group.position.distanceTo(player.feet));
     }
 
     function createPainEyes() {
@@ -3924,6 +4127,7 @@
 
     function startPainArc(previewOnly = false) {
       if (painArcActive) return;
+      resetValleyScene();
       const button = characters.find((character) => character.proceduralButton && character.group);
       if (!previewOnly && !button) {
         console.error('[Pain arc] The button has not loaded.');
@@ -4352,9 +4556,17 @@
       button.buttonPad.material.emissiveIntensity = painArcActive ? 3 : 1.1 + 0.25 * Math.sin(time * 0.002);
       button.buttonGlow.material.opacity = painArcActive ? 1 : 0.65 + 0.2 * Math.sin(time * 0.002);
       if (!painArcActive) {
-        const show = !genjutsu && controls.isLocked && modelPanel.hidden && isNearPainButton();
+        const valleyNear = isNearValleyButton();
+        const show = !genjutsu && controls.isLocked && modelPanel.hidden && (valleyNear || isNearPainButton());
         painMessage.hidden = !show;
-        if (show) painMessage.textContent = 'Press Enter to awaken Pain';
+        if (show) painMessage.textContent = valleyNear ? 'Press Enter for Valley of the End' : 'Press Enter to awaken Pain';
+      }
+      const valleyButton = characters.find((character) => character.valleyButton && character.group);
+      if (valleyButton) {
+        valleyButton.buttonPad.position.y = valleyButton.buttonPad.userData.restY - (valleyScene.active ? 0.08 : 0);
+        valleyButton.buttonPadOutline.position.y = valleyButton.buttonPad.position.y;
+        valleyButton.buttonPad.material.emissiveIntensity = valleyScene.active ? 3 : 1.1 + 0.25 * Math.sin(time * 0.002);
+        valleyButton.buttonGlow.material.opacity = valleyScene.active ? 1 : 0.65 + 0.2 * Math.sin(time * 0.002);
       }
     }
 
@@ -4413,7 +4625,7 @@
       try {
         const saved = {};
         for (const { file, x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength, hoverGlow, placementVersion, aboveHokage, painEffects, itachi, group, hasSavedPlacement } of characters) {
-          if (itachi && !group && !hasSavedPlacement) continue;
+          if ((itachi || file === 'valley_of_the_end.glb') && !group && !hasSavedPlacement) continue;
           saved[file] = { x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength,
             ...(placementVersion ? { placementVersion, hoverGlow } : {}),
             ...(aboveHokage ? { painRoofHeight: PAIN_HEIGHT_ABOVE_ROOF, painDefaultScale: PAIN_SCALE, painDefaultFacing: PAIN_FACING_Y, painEffects } : {}) };
@@ -4460,7 +4672,7 @@
     }
 
     function applyModelPlacement(character, rayTop, villageOnly = false) {
-      const y = modelGroundHeight(character.x, character.z, rayTop, villageOnly);
+      const y = character.valley ? character.y : modelGroundHeight(character.x, character.z, rayTop, villageOnly);
       if (y === null) {
         console.error(`[Models] No ground under ${character.name} at (${character.x.toFixed(2)}, ${character.z.toFixed(2)}).`);
         updateModelSelection(`No ground for ${character.name}; placement unchanged.`);
@@ -4824,6 +5036,7 @@
       camera.getWorldDirection(modelDirection);
       character.x = player.feet.x;
       character.z = player.feet.z;
+      if (character.valley) character.y = player.feet.y;
       const previousOffset = character.offset;
       character.offset = 0;
       character.rotation = Math.atan2(modelDirection.x, modelDirection.z) - (character.forwardOffset || 0);
@@ -4842,6 +5055,12 @@
     function resizeSelectedModel(factor) {
       const character = selectedCharacter();
       if (!character) return;
+      if (character.valley) {
+        character.scale *= factor;
+        applyModelPlacement(character, character.y);
+        saveModelPlacements();
+        return;
+      }
       const height = character.sourceHeight * character.scale;
       const center = character.group.position.clone().add(new THREE.Vector3(0, height / 2, 0));
       camera.getWorldDirection(modelDirection);
@@ -5004,6 +5223,13 @@
       if (modelPanel.hidden) return;
       const c = characters[selectedModelIndex];
       if (!c?.group) { modelPanel.textContent = 'No model selected. Press I to select; Z closes.'; return; }
+      if (c.valley) {
+        modelPanel.textContent = `Customize: ${c.name} (Z closes; I selects)
+Position X ${c.x.toFixed(2)} Y ${(c.y + c.offset).toFixed(2)} Z ${c.z.toFixed(2)}
+Rotation ${(c.rotation * 180 / Math.PI).toFixed(1)}° | scale ${c.scale.toFixed(4)}
+Arrows: X/Z | Page Up/Down: height | , / .: rotate | - / =: size | Delete: save`;
+        return;
+      }
       modelPanel.textContent = `Customize: ${c.name} (Z closes; I selects)
 Position X ${c.x.toFixed(2)} Y ${(c.y + c.offset).toFixed(2)} Z ${c.z.toFixed(2)} | height offset ${c.offset.toFixed(2)}
 Rotation ${(c.rotation * 180 / Math.PI).toFixed(1)}° | scale ${c.scale.toFixed(4)}
@@ -5016,6 +5242,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
     }
 
     function updateModelAppearance(character) {
+      if (character.valley) return;
       for (const { material, color } of character.materials) {
         material.color.copy(color).multiplyScalar(character.brightness);
         material.color.r *= 1 + character.tint * 0.3;
@@ -5163,6 +5390,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (event.repeat) return true;
       const c = selectedCharacter();
       if (!c) return true;
+      if (c.valley && /^Digit/.test(event.code)) return true;
       const previous = { x: c.x, z: c.z, offset: c.offset, rotation: c.rotation, scale: c.scale };
       switch (event.code) {
         case 'ArrowLeft': c.x -= 0.2; break;
@@ -5192,7 +5420,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       return true;
     }
 
-    function createPainButton() {
+    function createPainButton(valley = false) {
       const model = new THREE.Group();
       const stone = new THREE.MeshStandardMaterial({ color: 0x292a30, roughness: 0.9 });
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 0.14, 24), stone);
@@ -5202,7 +5430,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       pedestal.position.y = 0.46;
       model.add(pedestal);
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.12, 32),
-        new THREE.MeshStandardMaterial({ color: 0xa60810, emissive: 0xff1010, emissiveIntensity: 1.1, roughness: 0.35 }));
+        new THREE.MeshStandardMaterial({ color: valley ? 0x145cb6 : 0xa60810, emissive: valley ? 0x268bff : 0xff1010, emissiveIntensity: 1.1, roughness: 0.35 }));
       pad.name = 'Pain button pad';
       pad.position.y = 0.83;
       pad.userData.restY = pad.position.y;
@@ -5212,8 +5440,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const glowContext = glowCanvas.getContext('2d');
       if (!glowContext) throw new Error('Could not create Pain button glow canvas.');
       const gradient = glowContext.createRadialGradient(64, 64, 30, 64, 64, 64);
-      gradient.addColorStop(0, 'rgba(255,30,30,0.5)');
-      gradient.addColorStop(1, 'rgba(255,0,0,0)');
+      gradient.addColorStop(0, valley ? 'rgba(30,130,255,0.5)' : 'rgba(255,30,30,0.5)');
+      gradient.addColorStop(1, valley ? 'rgba(0,80,255,0)' : 'rgba(255,0,0,0)');
       glowContext.fillStyle = gradient;
       glowContext.fillRect(0, 0, 128, 128);
       const glowTexture = new THREE.CanvasTexture(glowCanvas);
@@ -5231,7 +5459,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (!context) throw new Error('Could not create Pain button symbol canvas.');
       context.lineWidth = 9;
       context.strokeStyle = '#eeeeee';
-      context.fillStyle = '#bd1821';
+      context.fillStyle = valley ? '#2269be' : '#bd1821';
       context.beginPath();
       context.moveTo(40, 84);
       context.bezierCurveTo(22, 65, 48, 44, 71, 51);
@@ -5294,7 +5522,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         try {
           if (character.kunai) await skyModelsReady;
           const cachedKunai = character.kunai ? skyModelAssets.get(character.file)?.gltf : null;
-          const gltf = character.proceduralButton ? { scene: createPainButton(), animations: [] } : cachedKunai ?
+          const gltf = character.proceduralButton ? { scene: createPainButton(character.valleyButton), animations: [] } : cachedKunai ?
             { scene: cachedKunai.scene.clone(true), animations: cachedKunai.animations } : await loader.loadAsync(`./${character.file}`);
           const model = gltf.scene;
           const meshNames = [];
@@ -5309,6 +5537,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             triangles += (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
             for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
               materialNames.add(material.name || '(unnamed)');
+              if (character.valley) continue;
               for (const [slot, texture] of Object.entries(material)) {
                 if (!texture?.isTexture) continue;
                 if (slot === 'map' || slot === 'emissiveMap') texture.colorSpace = THREE.SRGBColorSpace;
@@ -5321,6 +5550,17 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const bounds = new THREE.Box3().setFromObject(model);
           const sourceHeight = bounds.max.y - bounds.min.y;
           if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) throw new Error('Model has no measurable height.');
+          if (character.valley && !character.hasSavedPlacement) {
+            if (!valleyMountain) throw new Error('Could not measure the Hokage mountain.');
+            const away = valleyMountain.clone().sub(new THREE.Vector3(SAKURA_SHOP_POSITION.x, valleyMountain.y, SAKURA_SHOP_POSITION.y)).setY(0).normalize();
+            const size = bounds.getSize(new THREE.Vector3());
+            const clearance = VALLEY_DISTANCE_BEHIND_MOUNTAIN + size.z * character.scale * 0.5;
+            character.x = valleyMountain.x + away.x * clearance;
+            character.z = valleyMountain.z + away.z * clearance;
+            character.y = valleyMountain.y + VALLEY_HEIGHT_OFFSET;
+            character.rotation = Math.atan2(-away.x, -away.z) + VALLEY_ROTATION_Y;
+            console.log('[Valley] Source size:', size.toArray(), 'placement:', [character.x, character.y, character.z]);
+          }
           if (character.kunai) {
             const size = bounds.getSize(new THREE.Vector3());
             console.log('[Models] Minato Kunai source size:', size.toArray(), 'mesh names:', meshNames, 'triangles:', triangles);
@@ -5376,7 +5616,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           group.name = character.name;
           group.add(model);
           let collider = null;
-          if (!character.hover && !character.office && !character.kunai && !character.itachi) {
+          if (!character.hover && !character.office && !character.kunai && !character.itachi && !character.valley) {
             const geometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
             geometry.translate(0, 0.5, 0);
             geometry.computeBoundsTree();
@@ -5386,7 +5626,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           }
           Object.assign(character, { group, model, bounds, sourceHeight, center: bounds.getCenter(new THREE.Vector3()), collider, time: 0 });
           if (character.office) setupHokageOffice(character, meshes);
-          setupModelAppearance(character, meshes);
+          if (!character.valley) setupModelAppearance(character, meshes);
           if (character.kunai) setupKunai(character);
           if (character.itachi) setupContactShadow(character);
           if (character.proceduralButton) {
@@ -5404,6 +5644,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             continue;
           }
           scene.add(group);
+          if (character.valley) group.visible = false;
           if (character.itachi) setupItachiMandala(character);
           if (character.aboveHokage) {
             group.visible = false;
@@ -5422,7 +5663,230 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (!characters[selectedModelIndex]?.group) cycleSelectedModel();
       else updateModelSelection();
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
+      createNewLand();
       queuePainEffects();
+    }
+
+    function isNewLandGround(x, z, y) {
+      if (!newLandCollider) return false;
+      groundRaycaster.set(groundRayOrigin.set(x, y + playerStepHeight, z), down);
+      groundRaycaster.far = playerStepHeight + snapDownDistance;
+      return groundRaycaster.intersectObject(newLandCollider, false).length > 0;
+    }
+
+    function createNewLand() {
+      const valley = characters.find((character) => character.valley && character.group);
+      if (!valley || !villageWorldBounds) return;
+      const direction = new THREE.Vector2(valley.x - safeSpawn.x, valley.z - safeSpawn.z).normalize();
+      if (direction.lengthSq() === 0) return;
+      const side = new THREE.Vector2(-direction.y, direction.x);
+      const ray = new THREE.Raycaster();
+      const maxDistance = villageWorldBounds.getSize(new THREE.Vector3()).length();
+      const columns = 32;
+      const rows = 48;
+      const overlap = 8;
+      const edges = [];
+      const edgeHits = [];
+      const groundAt = (x, z) => {
+        ray.set(new THREE.Vector3(x, villageWorldBounds.max.y + 10, z), down);
+        ray.far = villageWorldBounds.max.y - villageWorldBounds.min.y + 20;
+        const hits = ray.intersectObjects(villageSolidMeshes, false).filter((hit) => hit.face &&
+          hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y >= 0.55);
+        return hits.reduce((best, candidate) => !best ||
+          Math.abs(candidate.point.y - safeSpawn.y) < Math.abs(best.point.y - safeSpawn.y) ? candidate : best, null);
+      };
+      for (let column = 0; column <= columns; column++) {
+        const lateral = (column / columns - 0.5) * NEW_LAND_WIDTH;
+        let last = null;
+        let misses = 0;
+        for (let distance = 0; distance <= maxDistance; distance += 1) {
+          const x = safeSpawn.x + direction.x * distance + side.x * lateral;
+          const z = safeSpawn.z + direction.y * distance + side.y * lateral;
+          const hit = groundAt(x, z);
+          if (hit) { last = hit; misses = 0; }
+          else if (last && ++misses >= 4) break;
+        }
+        if (!last) {
+          console.warn('[New land] Could not measure the full village edge; land was not created.');
+          return;
+        }
+        edges.push(last.point.clone());
+        edgeHits.push(last);
+      }
+      const averageHeight = edges.reduce((sum, point) => sum + point.y, 0) / edges.length;
+      const positions = [];
+      const colors = [];
+      const uvs = [];
+      const blends = [];
+      const indices = [];
+      const grid = [];
+      const color = new THREE.Color();
+      const grassColor = new THREE.Color(0x60894b);
+      const dirtColor = new THREE.Color(0x806f50);
+      for (let row = 0; row <= rows; row++) {
+        const progress = row / rows;
+        const distance = -overlap + progress * (NEW_LAND_LENGTH + overlap);
+        grid[row] = [];
+        for (let column = 0; column <= columns; column++) {
+          const edge = edges[column];
+          const wave = Math.sin(column * 0.59) * 2.2 + Math.sin(column * 1.21) * 0.8;
+          const outward = distance + wave * THREE.MathUtils.smoothstep(progress, 0.6, 1);
+          const x = edge.x + direction.x * outward;
+          const z = edge.z + direction.y * outward;
+          const existing = distance <= 4 ? groundAt(x, z) : null;
+          const blend = THREE.MathUtils.smoothstep(Math.max(0, distance), 0, 35);
+          const bumps = (Math.sin(x * 0.09) * Math.cos(z * 0.08) + Math.sin(x * 0.21 + z * 0.17) * 0.25) * 0.16 * blend;
+          const y = existing ? existing.point.y - 0.025 : THREE.MathUtils.lerp(edge.y, averageHeight, blend) + bumps;
+          grid[row][column] = new THREE.Vector3(x, y, z);
+          positions.push(x, y, z);
+          const variation = 0.88 + 0.12 * Math.sin(x * 0.17) * Math.cos(z * 0.13) + 0.05 * Math.sin(x * 0.39 + z * 0.22);
+          const dirt = THREE.MathUtils.smoothstep(Math.sin(x * 0.11 + 1) * Math.cos(z * 0.12), 0.82, 0.97) * 0.45;
+          color.copy(grassColor).multiplyScalar(variation).lerp(dirtColor, dirt);
+          const textureBlend = THREE.MathUtils.smoothstep(distance, 0, 18);
+          const sourceHit = existing || edgeHits[column];
+          const sourceGeometry = sourceHit.object.userData.sourceObject.geometry;
+          const sourceColors = sourceGeometry.getAttribute('color');
+          if (sourceColors && textureBlend < 1) {
+            const vertices = sourceGeometry.getAttribute('position');
+            const point = sourceHit.point.clone().applyMatrix4(sourceHit.object.matrixWorld.clone().invert());
+            const triangle = new THREE.Triangle(
+              new THREE.Vector3().fromBufferAttribute(vertices, sourceHit.face.a),
+              new THREE.Vector3().fromBufferAttribute(vertices, sourceHit.face.b),
+              new THREE.Vector3().fromBufferAttribute(vertices, sourceHit.face.c));
+            const weights = triangle.getBarycoord(point, new THREE.Vector3());
+            const sourceColor = new THREE.Color(0, 0, 0);
+            if (weights) for (const [index, weight] of [[sourceHit.face.a, weights.x], [sourceHit.face.b, weights.y], [sourceHit.face.c, weights.z]]) {
+              sourceColor.r += sourceColors.getX(index) * weight;
+              sourceColor.g += sourceColors.getY(index) * weight;
+              sourceColor.b += sourceColors.getZ(index) * weight;
+            }
+            color.lerp(sourceColor, 1 - textureBlend);
+          } else if (textureBlend < 1) color.lerp(new THREE.Color(0xffffff), 1 - textureBlend);
+          colors.push(color.r, color.g, color.b);
+          uvs.push(sourceHit.uv?.x ?? 0, sourceHit.uv?.y ?? 0);
+          blends.push(textureBlend);
+          if (row && column) {
+            const current = row * (columns + 1) + column;
+            indices.push(current - columns - 2, current, current - 1, current - columns - 2, current - columns - 1, current);
+          }
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.setAttribute('landBlend', new THREE.Float32BufferAttribute(blends, 1));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      geometry.computeBoundsTree();
+      const source = edgeHits[Math.floor(columns / 2)].object.userData.sourceObject;
+      const sourceMaterial = Array.isArray(source.material) ? source.material[edgeHits[Math.floor(columns / 2)].face.materialIndex] : source.material;
+      const groundMaterial = sourceMaterial.clone();
+      groundMaterial.vertexColors = true;
+      groundMaterial.side = THREE.DoubleSide;
+      groundMaterial.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float landBlend;\nvarying float vLandBlend;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLandBlend = landBlend;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLandBlend;')
+          .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D(map, vMapUv);\ndiffuseColor *= mix(sampledDiffuseColor, vec4(1.0), vLandBlend);\n#endif');
+      };
+      const ground = new THREE.Mesh(geometry, groundMaterial);
+      ground.name = 'New land';
+      scene.add(ground);
+      newLandCollider = new THREE.Mesh(geometry, colliderMaterial);
+      newLandCollider.matrixAutoUpdate = false;
+      newLandCollider.updateMatrixWorld(true);
+      newLandCollider.userData.sourceObject = ground;
+      solidMeshes.push(newLandCollider);
+
+      const wallPositions = [];
+      const wallQuad = (first, second) => {
+        const lowFirst = first.clone().add(new THREE.Vector3(0, -1, 0));
+        const lowSecond = second.clone().add(new THREE.Vector3(0, -1, 0));
+        const highFirst = first.clone().add(new THREE.Vector3(0, 8, 0));
+        const highSecond = second.clone().add(new THREE.Vector3(0, 8, 0));
+        for (const point of [lowFirst, lowSecond, highSecond, lowFirst, highSecond, highFirst]) wallPositions.push(point.x, point.y, point.z);
+      };
+      const startRow = Math.ceil(overlap / (NEW_LAND_LENGTH + overlap) * rows);
+      for (let row = startRow; row < rows; row++) {
+        wallQuad(grid[row][0], grid[row + 1][0]);
+        wallQuad(grid[row][columns], grid[row + 1][columns]);
+      }
+      for (let column = 0; column < columns; column++) wallQuad(grid[rows][column], grid[rows][column + 1]);
+      const wallGeometry = new THREE.BufferGeometry();
+      wallGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
+      wallGeometry.computeVertexNormals();
+      wallGeometry.computeBoundsTree();
+      const walls = new THREE.Mesh(wallGeometry, colliderMaterial);
+      walls.matrixAutoUpdate = false;
+      walls.updateMatrixWorld(true);
+      solidMeshes.push(walls);
+
+      const random = createSakuraRandom(17421);
+      const dummy = new THREE.Object3D();
+      const detailGround = new THREE.Raycaster();
+      const addDetails = (name, geometry, material, count, minScale, maxScale) => {
+        const mesh = new THREE.InstancedMesh(geometry, material, count);
+        mesh.name = name;
+        let placed = 0;
+        for (let attempt = 0; attempt < count * 5 && placed < count; attempt++) {
+          const column = 2 + Math.floor(random() * (columns - 3));
+          const row = startRow + 3 + Math.floor(random() * (rows - startRow - 5));
+          const vertex = grid[row][column];
+          const x = vertex.x + (random() - 0.5) * 2;
+          const z = vertex.z + (random() - 0.5) * 2;
+          detailGround.set(new THREE.Vector3(x, vertex.y + 10, z), down);
+          const hit = detailGround.intersectObject(newLandCollider, false)[0];
+          if (!hit) continue;
+          const size = THREE.MathUtils.lerp(minScale, maxScale, random());
+          dummy.position.copy(hit.point);
+          dummy.rotation.set(0, random() * Math.PI * 2, 0);
+          dummy.scale.setScalar(size);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(placed++, dummy.matrix);
+        }
+        mesh.count = placed;
+        mesh.instanceMatrix.needsUpdate = true;
+        scene.add(mesh);
+        return placed;
+      };
+      const grassCanvas = document.createElement('canvas');
+      grassCanvas.width = 64;
+      grassCanvas.height = 64;
+      const grassContext = grassCanvas.getContext('2d');
+      grassContext.fillStyle = '#ffffff';
+      for (const [base, tip, height] of [[13, 8, 24], [24, 21, 8], [31, 35, 18], [39, 44, 5], [49, 56, 27]]) {
+        grassContext.beginPath();
+        grassContext.moveTo(base - 2, 64);
+        grassContext.quadraticCurveTo(base, 42, tip, height);
+        grassContext.quadraticCurveTo(base + 3, 42, base + 3, 64);
+        grassContext.fill();
+      }
+      const grassTexture = new THREE.CanvasTexture(grassCanvas);
+      grassTexture.colorSpace = THREE.SRGBColorSpace;
+      const blades = [];
+      for (const angle of [0, Math.PI / 3, Math.PI * 2 / 3]) {
+        const blade = new THREE.PlaneGeometry(0.55, 0.6);
+        blade.translate(0, 0.3, 0);
+        blade.rotateY(angle);
+        blades.push(blade);
+      }
+      const tuftGeometry = mergeGeometries(blades);
+      blades.forEach((blade) => blade.dispose());
+      const rockGeometry = new THREE.IcosahedronGeometry(0.45, 0);
+      rockGeometry.scale(1, 0.6, 0.8);
+      rockGeometry.translate(0, 0.15, 0);
+      const flowerGeometry = new THREE.SphereGeometry(0.1, 6, 4);
+      flowerGeometry.translate(0, 0.3, 0);
+      const bushGeometry = new THREE.IcosahedronGeometry(0.65, 1);
+      bushGeometry.translate(0, 0.5, 0);
+      const counts = {
+        grass: addDetails('New land grass', tuftGeometry, new THREE.MeshStandardMaterial({ color: 0x527a39, map: grassTexture, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }), GRASS_TUFT_COUNT, 0.6, 1.4),
+        rocks: addDetails('New land rocks', rockGeometry, new THREE.MeshStandardMaterial({ color: 0x777b70, roughness: 1 }), ROCK_COUNT, 0.6, 1.4),
+        flowers: addDetails('New land flowers', flowerGeometry, new THREE.MeshStandardMaterial({ color: 0xe9d9be, roughness: 1 }), FLOWER_COUNT, 0.6, 1.2),
+        bushes: addDetails('New land bushes', bushGeometry, new THREE.MeshStandardMaterial({ color: 0x426b38, roughness: 1 }), 8, 0.7, 1.3)
+      };
+      console.log('[New land] Edge:', JSON.stringify(edges.map((point) => point.toArray())), 'instances:', JSON.stringify(counts));
     }
 
     function updateModels(delta) {
@@ -5484,7 +5948,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         if (distanceSquared > 60 * 60) continue;
         if (!character.hover) character.time += delta;
-        if (!character.hover && !character.proceduralButton && !character.kunai && !character.itachi && character.file !== 'naruto.glb') {
+        if (!character.hover && !character.proceduralButton && !character.kunai && !character.itachi && !character.valley && character.file !== 'naruto.glb') {
           character.model.position.y = -character.bounds.min.y * character.scale + 0.005 * (1 + Math.sin(character.time * 1.1));
           character.model.rotation.z = Math.sin(character.time * 0.7) * 0.004;
         }
@@ -9299,6 +9763,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function startGenjutsu() {
       if (painArcActive) return false;
+      resetValleyScene();
       const itachi = characters.find((character) => character.itachi && character.group);
       if (!itachi?.mandala) {
         updateModelSelection('Itachi’s mandala is still loading; try again.');
@@ -9745,12 +10210,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       sky.position.copy(camera.position);
       updateSun(delta, performance.now());
       updatePainStorm(performance.now(), delta);
+      updateValleyScene(delta, time);
       updateBirds(delta, performance.now() * 0.001);
       updateModels(delta);
       updateItachiMandala(time * 0.001, delta);
       updatePainButton(performance.now(), delta);
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
-        isNearPainButton() || !isNearItachi();
+        isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
