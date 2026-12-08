@@ -158,7 +158,7 @@
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
-    <div id="tree-tool-help">F3 coords | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | Ctrl+Y/N front/back | Ctrl+G/V up/down | Shift big step | Alt tiny step | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
+    <div id="tree-tool-help">F3 coords | F2 Valley storm effects | 2 collision debug (panel closed) | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | Ctrl+Y/N front/back | Ctrl+G/V up/down | Shift big step | Alt tiny step | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | End jump to Pain button | 1 save Pain button (panel closed) | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
@@ -179,7 +179,7 @@
   <div id="genjutsu-black"></div>
   <div id="pain-audio-time" hidden aria-live="polite"></div>
   <div id="credits" hidden>Sasuke model: <a href="https://sketchfab.com/3d-models/sasuke-uchiha-hebi-646f392e72e2466b9d9ac7be3e7a7438" target="_blank" rel="noopener noreferrer">sasuke_uchiha_hebi</a> by <a href="https://sketchfab.com/IITheDarkness94II" target="_blank" rel="noopener noreferrer">IITheDarkness94II</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Naruto model: <a href="https://sketchfab.com/3d-models/naruto-1f815313cbe44c1882712549607b1a2c" target="_blank" rel="noopener noreferrer">Naruto</a> by <a href="https://sketchfab.com/kratosgd96" target="_blank" rel="noopener noreferrer">kratosgd96</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br>Pain model: pain_free_fire_original_rig by [CREATOR AND LICENSE]<br>Hokage Office 3d Model by <a href="https://sketchfab.com/vandna1350832" target="_blank" rel="noopener noreferrer">vandna</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution</a><br><a href="https://sketchfab.com/3d-models/minato-kunai-ae0eb00050db45d8bfc203149c18bb07" target="_blank" rel="noopener noreferrer">Minato Kunai</a> by <a href="https://sketchfab.com/kporabik" target="_blank" rel="noopener noreferrer">Krystian</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC 4.0</a><br><a href="https://sketchfab.com/3d-models/itachi-uchiha-sharingan-akatsuki-amaterasu-867dfc95e96a49878837f80428918ca9" target="_blank" rel="noopener noreferrer">Itachi model</a> by <a href="https://sketchfab.com/angelolamonaca" target="_blank" rel="noopener noreferrer">angelolamonaca</a> (Sketchfab), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
-  <script>document.querySelector('#credits').append(document.createElement('br'), 'Valley Of The End by jmartinez20592 (Sketchfab), license: [FILL IN LICENSE]', document.createElement('br'), 'Animated clips: Naruto Shippuden (Studio Pierrot), via Google Images, and clips generated with ChatGPT', document.createElement('br'), 'Itachi Beneath the Blood Moon image: [SOURCE]', document.createElement('br'), 'Chapter 7 clips: Naruto Shippuden (Studio Pierrot), via Google Images');</script>
+  <script>document.querySelector('#credits').append(document.createElement('br'), 'Valley Of The End by jmartinez20592 (Sketchfab), license: [FILL IN LICENSE]', document.createElement('br'), 'Animated clips: Naruto Shippuden (Studio Pierrot), via Google Images, and clips generated with ChatGPT', document.createElement('br'), 'Itachi Beneath the Blood Moon image: [SOURCE]', document.createElement('br'), 'Chapter 7 clips: Naruto Shippuden (Studio Pierrot), via Google Images', document.createElement('br'), 'Earthquake sound: freesound_community (Freesound/Pixabay)', document.createElement('br'), 'Rain and storm sound: audiopapkin (Pixabay)');</script>
   <script type="importmap">
     {
       "imports": {
@@ -199,6 +199,8 @@
 
     const NEW_LAND_WIDTH = 80;
     const NEW_LAND_LENGTH = 100;
+    const NEW_LAND_REGION = { minX: -251, maxX: -72, minZ: -80, maxZ: 120 };
+    const PAIN_BUTTON_WALK_MARGIN = 40;
     const GRASS_TUFT_COUNT = 300;
     const ROCK_COUNT = 18;
     const FLOWER_COUNT = 90;
@@ -212,9 +214,19 @@
     const VALLEY_HIDDEN_Y_OFFSET = 250;
     const VALLEY_RISE_SECONDS = 8;
     const VALLEY_ROTATION_Y = 0;
+    const VALLEY_CAMERA_TURN_SECONDS = 1.5;
+    const VALLEY_LOOK_DIRECTION_DEGREES = 11.3;
+    const VALLEY_LOOK_PITCH_DEGREES = 5;
     const STORM_SKY_FADE_SECONDS = 3;
     const FOG_DENSITY_STORM = 0.0017;
     const SHAKE_AMOUNT = 0.04;
+    const EARTHQUAKE_VOLUME = 1.0;
+    const RAIN_VOLUME = 0.22;
+    const RAIN_LOWPASS_HZ = 6000;
+    const VILLAGE_MUSIC_FADE_SECONDS = 1;
+    const STORM_FADE_OUT_SECONDS = 2;
+    const LIGHTNING_INTERVAL_SECONDS = [6, 12];
+    const LIGHTNING_FLASH_SECONDS = [0.3, 0.5];
 
     // Sun settings: adjust these to change the sun and its lighting.
     const SUN_DIRECTION = new THREE.Vector3(-38, 110, -180).normalize(); // late-morning direction; other times keep its azimuth
@@ -625,9 +637,9 @@
         rotation: KUNAI_START_ROTATION, scale: KUNAI_START_SCALE, placementVersion: 'kunai-ground-v1', kunai: true },
       { name: 'Itachi', file: 'itachi_standing.glb', x: 0, z: 0,
         rotation: ITACHI_START_ROTATION, scale: ITACHI_START_SCALE, placementVersion: 'itachi-spawn-v1', itachi: true },
+      PAIN_BUTTON,
       { name: 'Valley of the End', file: 'valley_of_the_end.glb', x: 0, y: 0, z: 0,
         rotation: VALLEY_ROTATION_Y, scale: VALLEY_SCALE, valley: true, placementVersion: 'valley-v3' },
-      PAIN_BUTTON,
       VALLEY_BUTTON
     ];
 
@@ -724,7 +736,7 @@
     function startMusic() {
       musicRequested = true;
       listener.context.resume().then(() => {
-        if (musicReady && !music.isPlaying && !painArcActive && !genjutsu) {
+        if (musicReady && !music.isPlaying && !painArcActive && !genjutsu && !valleyScene.active) {
           music.setLoop(true);
           music.play();
         }
@@ -1057,6 +1069,8 @@
     // Eagles are built from hierarchical wing panels; the small flock is one InstancedMesh with a vertex-shader wing flap.
     let birdsEnabled = true;
     let birdsSoundMuted = false;
+    const valleyBirdGain = listener.context.createGain();
+    valleyBirdGain.connect(listener.context.destination);
     const activeBirdFilters = new Set();
     let birdsReady = false;
     const birdTime = { value: 0 };
@@ -1355,7 +1369,7 @@
     }
 
     function playEagleCry(distance) {
-      if (!ENABLE_BIRD_SOUND || birdsSoundMuted || genjutsu) return;
+      if (!ENABLE_BIRD_SOUND || birdsSoundMuted || genjutsu || valleyScene.active) return;
       const context = listener.context;
       if (context.state !== 'running') return;
       const volume = BIRD_SOUND_VOLUME * THREE.MathUtils.clamp(1.2 - distance / 160, 0.3, 1);
@@ -1363,7 +1377,7 @@
       filter.type = 'bandpass';
       filter.frequency.value = 2800;
       filter.Q.value = 1.1;
-      filter.connect(context.destination);
+      filter.connect(valleyBirdGain);
       activeBirdFilters.add(filter);
       const start = context.currentTime + 0.02;
       for (let note = 0; note < 4; note++) {
@@ -1933,7 +1947,11 @@
     let hokageOfficeFloorY = null;
     let valleyMountain = null;
     let villageWorldBounds = null;
-    let newLandCollider = null;
+    const newLandColliders = [];
+    let painButtonSupport = null;
+    let lastMovementBlock = null;
+    let lastPainAreaBlockLog = -Infinity;
+    let playerInNewLandRegion = false;
     const colliderMaterial = new THREE.MeshBasicMaterial({
       side: THREE.DoubleSide,
       visible: false
@@ -1966,6 +1984,8 @@
         const normalY = wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y;
         if (normalY >= 0.55) return hit.point.y;
       }
+      const support = painButtonSupportHeight(x, z);
+      if (support !== null && support <= referenceY + maxAbove && support >= referenceY - maxBelow) return support;
       return null;
     }
 
@@ -2054,8 +2074,9 @@
       wallRaycaster.far = distance + playerRadius;
       wallHits.length = 0;
       wallRaycaster.intersectObjects(solidMeshes, false, wallHits);
-      return wallHits.some((hit) => hit.face &&
-        Math.abs(wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y) < 0.65);
+      return wallHits.find((hit) => hit.face &&
+        Math.abs(wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y) <
+          (newLandColliders.includes(hit.object) ? 0.55 : 0.65)) || null;
     }
 
     function inspectHokageOfficeRoom() {
@@ -2099,10 +2120,22 @@
             feet.y + height,
             feet.z + sideZ * side
           );
-          if (isWallAhead(wallRayOrigin, movementDirection, distance)) return true;
+          const hit = isWallAhead(wallRayOrigin, movementDirection, distance);
+          if (hit) return hit;
         }
       }
       return false;
+    }
+
+    function recordMovementBlock(block) {
+      lastMovementBlock = block;
+      const button = painButtonSupport?.position;
+      if (!button || Math.abs(block.player[0] - button.x) > PAIN_BUTTON_WALK_MARGIN ||
+          Math.abs(block.player[2] - button.z) > PAIN_BUTTON_WALK_MARGIN ||
+          performance.now() - lastPainAreaBlockLog < 1000) return;
+      lastPainAreaBlockLog = performance.now();
+      const [x, y, z] = block.position;
+      console.warn(`[Collision] ${block.name} at X ${x.toFixed(2)}, Y ${y.toFixed(2)}, Z ${z.toFixed(2)}.`, block);
     }
 
     function addVillage(gltf) {
@@ -2225,6 +2258,7 @@
         if (genjutsu?.theme) genjutsu.theme.mute.gain.value = painAudioMuted ? 0 : 1;
         if (genjutsu?.world?.story?.audio) genjutsu.world.story.audio.master.gain.value = painAudioMuted ? 0 : 1;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
+        for (const audio of valleyAudioInstances) audio.mute.gain.value = painAudioMuted ? 0 : 1;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
         return;
@@ -2254,6 +2288,12 @@
           keys.add(event.code);
         }
         event.preventDefault();
+        return;
+      }
+      if (event.code === 'F2' && !event.repeat && valleyScene.active) {
+        event.preventDefault();
+        valleyScene.effectsEnabled = !valleyScene.effectsEnabled;
+        console.log(`[Valley] Storm effects ${valleyScene.effectsEnabled ? 'on' : 'off'}.`);
         return;
       }
       if (event.code === 'Insert' && !event.repeat) {
@@ -2308,6 +2348,11 @@
         savePainStartPoint();
         return;
       }
+      if (event.code === 'End' && !event.repeat) {
+        event.preventDefault();
+        jumpToPainButton();
+        return;
+      }
       if (event.code === 'F5' && !event.repeat) {
         event.preventDefault();
         startPainArc(true);
@@ -2339,6 +2384,27 @@
         return;
       }
       if (!modelPanel.hidden && handleModelPanelKey(event)) return;
+      if (event.code === 'Digit2' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        if (lastMovementBlock) {
+          const [x, y, z] = lastMovementBlock.position;
+          console.log(`[Collision debug] Last blocked move: ${lastMovementBlock.name} at X ${x.toFixed(2)}, Y ${y.toFixed(2)}, Z ${z.toFixed(2)}.`, lastMovementBlock);
+        } else {
+          console.log('[Collision debug] No movement block recorded.', { player: player.feet.toArray() });
+        }
+        return;
+      }
+      if (event.code === 'Digit1' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        const button = characters.find((character) => character.proceduralButton && !character.valleyButton && character.group);
+        if (button) {
+          saveModelPlacements();
+          updateModelSelection('Pain button position saved.');
+        } else {
+          updateModelSelection('Pain button is still loading or unavailable.');
+        }
+        return;
+      }
       if ((event.code === 'F7' || event.code === 'F8') && !event.repeat) {
         event.preventDefault();
         togglePainBehavior(event.code);
@@ -2471,10 +2537,33 @@
         if (Math.abs(moveX) < 0.0001 && Math.abs(moveZ) < 0.0001) continue;
         let nextX = player.feet.x + moveX;
         let nextZ = player.feet.z + moveZ;
+        if (!skyMode) {
+          const below = player.grounded ? 1 : 3;
+          const currentLand = westLandHeight(player.feet.x, player.feet.z, player.feet.y, below);
+          const nextLand = westLandHeight(nextX, nextZ, player.feet.y, below);
+          if ((currentLand !== null || nextLand !== null) &&
+              !villageGroundNear(player.feet.x, player.feet.z, currentLand ?? player.feet.y) &&
+              !villageGroundNear(nextX, nextZ, nextLand ?? currentLand ?? player.feet.y)) {
+            if (nextLand !== null) {
+              player.feet.set(nextX, player.grounded ? nextLand : player.feet.y, nextZ);
+              if (player.grounded) player.velocity.y = 0;
+              continue;
+            }
+            recordMovementBlock({ name: 'West land outer edge', position: [nextX, player.feet.y, nextZ], player: player.feet.toArray() });
+            continue;
+          }
+        }
+        const requestedX = nextX;
+        const requestedZ = nextZ;
         if ((nextX < -155 || nextX > 155 || nextZ < -165 || nextZ > 155) &&
             !isNewLandGround(nextX, nextZ, player.feet.y)) {
-          nextX = player.feet.x < -155 || player.feet.x > 155 ? player.feet.x : THREE.MathUtils.clamp(nextX, -155, 155);
-          nextZ = player.feet.z < -165 || player.feet.z > 155 ? player.feet.z : THREE.MathUtils.clamp(nextZ, -165, 155);
+          if (nextX < -155 && nextX < player.feet.x) nextX = Math.min(player.feet.x, -155);
+          if (nextX > 155 && nextX > player.feet.x) nextX = Math.max(player.feet.x, 155);
+          if (nextZ < -165 && nextZ < player.feet.z) nextZ = Math.min(player.feet.z, -165);
+          if (nextZ > 155 && nextZ > player.feet.z) nextZ = Math.max(player.feet.z, 155);
+        }
+        if (nextX !== requestedX || nextZ !== requestedZ) {
+          recordMovementBlock({ name: 'World bounds', position: [nextX, player.feet.y, nextZ], player: player.feet.toArray() });
         }
         const nextGround = player.grounded
           ? findGroundHeight(nextX, nextZ, player.feet.y, playerStepHeight, snapDownDistance)
@@ -2484,7 +2573,12 @@
           nextGround >= player.feet.y - snapDownDistance;
         const feetForCollision = player.feet.clone();
         if (canStep) feetForCollision.y = nextGround;
-        if (isMovementBlocked(feetForCollision, moveX, moveZ)) continue;
+        const hit = isMovementBlocked(feetForCollision, moveX, moveZ);
+        if (hit) {
+          recordMovementBlock({ name: hit.object.userData.sourceObject?.name || hit.object.name || 'Unnamed collider',
+            position: hit.point.toArray(), player: player.feet.toArray() });
+          continue;
+        }
         if (skyMode && !keys.has('Space')) {
           const ground = findGroundHeight(nextX, nextZ, player.feet.y, playerStepHeight, 0.03);
           if (ground !== null && ground >= player.feet.y - 0.02) {
@@ -2505,6 +2599,7 @@
           player.grounded = false;
         }
       }
+      updateNewLandRegionStatus();
     }
 
     function moveSkyVertically(delta) {
@@ -2614,6 +2709,7 @@
         player.grounded = true;
         skyMode = false;
       }
+      updateNewLandRegionStatus();
       camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
     }
     // ===== VILLAGE CHARACTERS =====
@@ -2949,12 +3045,279 @@
       if (t >= 1) turn.done = true;
     }
 
-    const valleyScene = { active: false, height: 0, storm: 0, turn: null, saved: null, delay: 0 };
+    const valleyScene = { active: false, height: 0, storm: 0, turn: null, saved: null, delay: 0, effectsEnabled: true };
+    const valleyAudioBuffers = { rain: null, earthquake: null };
+    const valleyAudioInstances = new Set();
+    let valleyAudio = null;
+    let valleyMusicTimer = null;
+    let valleyMusicState = null;
+    let valleyMusicRestoring = null;
+    let valleyMusicRestoreTimer = null;
+    const valleyAudioLoader = new THREE.AudioLoader();
+    for (const [name, file] of [
+      ['earthquake', 'freesound_community-052256_cracking-earthquake-cracking-soil-cracking-stone-86770.mp3'],
+      ['rain', 'audiopapkin-rain-and-little-storm-298087.mp3']
+    ]) {
+      valleyAudioLoader.load(`./${encodeURIComponent(file)}`, (buffer) => {
+        valleyAudioBuffers[name] = buffer;
+        if (valleyAudio && valleyScene.active) startValleySources(valleyAudio);
+      }, undefined, (error) => console.error(`[Valley] Could not load ${file}.`, error));
+    }
+
+    function startValleySources(audio) {
+      const context = listener.context;
+      if (!audio.rain && valleyAudioBuffers.rain) {
+        startValleyRainLoop(audio, context.currentTime);
+        fadeAudioGain(audio.rainGain.gain, RAIN_VOLUME, 2);
+      }
+      if (!audio.earthquake && valleyAudioBuffers.earthquake) {
+        const elapsed = Math.max(0, context.currentTime - audio.started);
+        if (elapsed < 1 + VALLEY_RISE_SECONDS) {
+          const source = context.createBufferSource();
+          source.buffer = valleyAudioBuffers.earthquake;
+          source.connect(audio.quakeGain);
+          const start = context.currentTime + Math.max(0, 0.95 - elapsed);
+          const end = Math.max(start + 0.05, audio.started + 1 + VALLEY_RISE_SECONDS);
+          audio.quakeGain.gain.setValueAtTime(EARTHQUAKE_VOLUME, start);
+          audio.quakeGain.gain.setValueAtTime(EARTHQUAKE_VOLUME, Math.max(start, end - 0.6));
+          audio.quakeGain.gain.linearRampToValueAtTime(0, end);
+          source.start(start);
+          source.stop(end);
+          audio.earthquake = source;
+        }
+      }
+    }
+
+    function startValleyRainLoop(audio, when, fadeIn = 0) {
+      if (valleyAudio !== audio || !valleyScene.active) return;
+      const context = listener.context;
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = valleyAudioBuffers.rain;
+      const overlap = Math.min(1.5, source.buffer.duration / 4);
+      const next = when + source.buffer.duration - overlap;
+      gain.gain.setValueAtTime(fadeIn ? 0 : 1, when);
+      if (fadeIn) gain.gain.linearRampToValueAtTime(1, when + fadeIn);
+      gain.gain.setValueAtTime(1, next);
+      gain.gain.linearRampToValueAtTime(0, next + overlap);
+      source.connect(gain);
+      gain.connect(audio.filter);
+      audio.rain = source;
+      audio.rainSources.add(source);
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+        audio.rainSources.delete(source);
+      };
+      source.start(when);
+      audio.loopTimer = setTimeout(() => startValleyRainLoop(audio, next, overlap),
+        Math.max(0, (next - context.currentTime - 0.2) * 1000));
+    }
+
+    function startValleyAudio() {
+      const context = listener.context;
+      context.resume().catch((error) => console.warn('[Valley] Audio unlock failed:', error.message));
+      for (const previous of valleyAudioInstances) disposeValleyAudio(previous);
+      clearTimeout(valleyMusicTimer);
+      clearTimeout(valleyMusicRestoreTimer);
+      if (!valleyMusicState) valleyMusicState = valleyMusicRestoring || { playing: music.isPlaying, volume: music.getVolume() };
+      valleyMusicRestoring = null;
+      if (music.isPlaying) fadeAudioGain(music.gain.gain, 0, VILLAGE_MUSIC_FADE_SECONDS);
+      valleyMusicTimer = setTimeout(() => { if (valleyScene.active && music.isPlaying) music.pause(); }, VILLAGE_MUSIC_FADE_SECONDS * 1000);
+      fadeAudioGain(valleyBirdGain.gain, 0, VILLAGE_MUSIC_FADE_SECONDS);
+      const mute = context.createGain();
+      mute.gain.value = painAudioMuted ? 0 : 1;
+      mute.connect(context.destination);
+      const filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = RAIN_LOWPASS_HZ;
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -24;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.02;
+      compressor.release.value = 0.3;
+      const rainGain = context.createGain();
+      rainGain.gain.value = 0;
+      const quakeGain = context.createGain();
+      quakeGain.gain.value = 0;
+      filter.connect(compressor);
+      compressor.connect(rainGain);
+      rainGain.connect(mute);
+      quakeGain.connect(mute);
+      valleyAudio = { mute, filter, compressor, rainGain, quakeGain, rain: null, rainSources: new Set(), loopTimer: null,
+        earthquake: null, started: context.currentTime, timer: null };
+      valleyAudioInstances.add(valleyAudio);
+      startValleySources(valleyAudio);
+    }
+
+    function disposeValleyAudio(audio) {
+      if (!valleyAudioInstances.has(audio)) return;
+      clearTimeout(audio.timer);
+      clearTimeout(audio.loopTimer);
+      for (const source of [...audio.rainSources, audio.earthquake]) {
+        if (!source) continue;
+        try { source.stop(); } catch (_) {}
+        source.disconnect();
+      }
+      for (const node of [audio.filter, audio.compressor, audio.rainGain, audio.quakeGain, audio.mute]) node.disconnect();
+      valleyAudioInstances.delete(audio);
+    }
+
+    function stopValleyAudio(immediate = false) {
+      if (!valleyAudio && !valleyAudioInstances.size && !valleyMusicState && !valleyMusicRestoring) return;
+      clearTimeout(valleyMusicTimer);
+      if (valleyAudio) {
+        const audio = valleyAudio;
+        valleyAudio = null;
+        clearTimeout(audio.loopTimer);
+        if (immediate) disposeValleyAudio(audio);
+        else {
+          fadeAudioGain(audio.rainGain.gain, 0, STORM_FADE_OUT_SECONDS);
+          fadeAudioGain(audio.quakeGain.gain, 0, 0.15);
+          if (audio.earthquake) {
+            try { audio.earthquake.stop(listener.context.currentTime + 0.15); } catch (_) {}
+          }
+          audio.timer = setTimeout(() => disposeValleyAudio(audio), STORM_FADE_OUT_SECONDS * 1000);
+        }
+      }
+      if (immediate) for (const audio of valleyAudioInstances) disposeValleyAudio(audio);
+      fadeAudioGain(valleyBirdGain.gain, 1, VILLAGE_MUSIC_FADE_SECONDS);
+      if (valleyMusicState) {
+        const saved = valleyMusicState;
+        valleyMusicState = null;
+        valleyMusicRestoring = saved;
+        if (saved.playing && !music.isPlaying) music.play();
+        fadeAudioGain(music.gain.gain, saved.volume, immediate ? 0 : VILLAGE_MUSIC_FADE_SECONDS);
+        clearTimeout(valleyMusicRestoreTimer);
+        valleyMusicRestoreTimer = setTimeout(() => { if (valleyMusicRestoring === saved) valleyMusicRestoring = null; },
+          immediate ? 0 : VILLAGE_MUSIC_FADE_SECONDS * 1000);
+      } else if (immediate && valleyMusicRestoring) {
+        clearTimeout(valleyMusicRestoreTimer);
+        fadeAudioGain(music.gain.gain, valleyMusicRestoring.volume, 0);
+        valleyMusicRestoring = null;
+      }
+    }
+
+    let valleyWeather = null;
+
+    function startValleyWeather() {
+      stopValleyWeather();
+      const rainCount = 1800;
+      const positions = new Float32Array(rainCount * 6);
+      const seeds = Array.from({ length: rainCount }, () => ({
+        x: THREE.MathUtils.randFloat(-28, 28), y: Math.random() * 30,
+        z: THREE.MathUtils.randFloat(-28, 28), speed: THREE.MathUtils.randFloat(24, 32)
+      }));
+      const rainGeometry = new THREE.BufferGeometry();
+      rainGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      const rainMaterial = new THREE.LineBasicMaterial({ color: 0xb4ccd6, transparent: true, opacity: 0.5, depthWrite: false });
+      const rain = new THREE.LineSegments(rainGeometry, rainMaterial);
+      rain.frustumCulled = false;
+      const rippleGeometry = new THREE.RingGeometry(0.7, 1, 16);
+      rippleGeometry.rotateX(-Math.PI / 2);
+      const rippleMaterial = new THREE.MeshBasicMaterial({ color: 0xc3dce2, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+      const ripples = new THREE.InstancedMesh(rippleGeometry, rippleMaterial, 28);
+      ripples.frustumCulled = false;
+      const rippleData = Array.from({ length: 28 }, () => ({ x: 0, y: 0, z: 0, phase: Math.random(), visible: false, nextSample: 0 }));
+      const lightningGeometry = new THREE.BufferGeometry();
+      lightningGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
+      const lightningMaterial = new THREE.LineBasicMaterial({ color: 0xb7d2ef, transparent: true, opacity: 0, depthWrite: false });
+      const lightning = new THREE.Line(lightningGeometry, lightningMaterial);
+      lightning.frustumCulled = false;
+      const group = new THREE.Group();
+      group.name = 'Valley storm';
+      group.add(rain, lightning);
+      scene.add(group, ripples);
+      valleyWeather = { group, rain, ripples, rippleData, lightning, seeds, started: performance.now(),
+        nextLightning: performance.now() + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000,
+        flashStart: 0, flashDuration: 0, flash: 0, quality: 1, nextQuality: 0,
+        dummy: new THREE.Object3D(), forward: new THREE.Vector3() };
+    }
+
+    function stopValleyWeather() {
+      if (!valleyWeather) return;
+      const { group, rain, ripples, lightning } = valleyWeather;
+      group.removeFromParent();
+      ripples.removeFromParent();
+      for (const mesh of [rain, ripples, lightning]) {
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      ripples.dispose();
+      valleyWeather = null;
+    }
+
+    function updateValleyWeather(time, delta) {
+      const weather = valleyWeather;
+      if (!weather || !valleyScene.active || painArcActive || genjutsu) return;
+      const visible = valleyScene.effectsEnabled;
+      weather.group.visible = visible;
+      weather.ripples.visible = visible;
+      weather.group.position.copy(camera.position);
+      if (time >= weather.nextQuality && displayedFps > 0) {
+        if (displayedFps < 50) weather.quality = Math.max(0.3, weather.quality * 0.7);
+        else if (displayedFps > 58) weather.quality = Math.min(1, weather.quality + 0.1);
+        weather.nextQuality = time + 2000;
+      }
+      const count = Math.floor(weather.seeds.length * weather.quality);
+      weather.rain.geometry.setDrawRange(0, count * 2);
+      if (visible) {
+        const positions = weather.rain.geometry.attributes.position;
+        const elapsed = (time - weather.started) * 0.001;
+        for (let index = 0; index < count; index++) {
+          const seed = weather.seeds[index];
+          const height = THREE.MathUtils.euclideanModulo(seed.y - elapsed * seed.speed, 30) - 7;
+          const x = seed.x + height * 0.12;
+          positions.setXYZ(index * 2, x, height, seed.z);
+          positions.setXYZ(index * 2 + 1, x - 0.18, height - 1.5, seed.z);
+        }
+        positions.needsUpdate = true;
+        for (let index = 0; index < weather.rippleData.length; index++) {
+          const ripple = weather.rippleData[index];
+          ripple.phase += delta * 0.8;
+          if ((ripple.visible && ripple.phase >= 1) || (!ripple.visible && time >= ripple.nextSample)) {
+            ripple.phase = Math.random() * 0.15;
+            ripple.x = player.feet.x + THREE.MathUtils.randFloat(-10, 10);
+            ripple.z = player.feet.z + THREE.MathUtils.randFloat(-10, 10);
+            const ground = findGroundHeight(ripple.x, ripple.z, player.feet.y, 3, 8);
+            ripple.visible = ground !== null;
+            if (ripple.visible) ripple.y = ground + 0.035;
+            else ripple.nextSample = time + 1000;
+          }
+          const size = ripple.visible ? 0.04 + Math.sin(ripple.phase * Math.PI) * 0.22 : 0;
+          weather.dummy.position.set(ripple.x, ripple.y, ripple.z);
+          weather.dummy.scale.setScalar(size);
+          weather.dummy.updateMatrix();
+          weather.ripples.setMatrixAt(index, weather.dummy.matrix);
+        }
+        weather.ripples.instanceMatrix.needsUpdate = true;
+      }
+      if (time >= weather.nextLightning) {
+        weather.flashStart = time;
+        weather.flashDuration = THREE.MathUtils.randFloat(...LIGHTNING_FLASH_SECONDS) * 1000;
+        weather.nextLightning = time + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000;
+        camera.getWorldDirection(weather.forward);
+        const angle = Math.atan2(weather.forward.x, weather.forward.z) + THREE.MathUtils.randFloat(-0.45, 0.45);
+        const x = Math.sin(angle) * 130;
+        const z = Math.cos(angle) * 130;
+        const positions = weather.lightning.geometry.attributes.position;
+        let offset = 0;
+        for (let index = 0; index < positions.count; index++) {
+          offset += THREE.MathUtils.randFloat(-1.3, 1.3);
+          positions.setXYZ(index, x + offset, 50 - index * 1.5, z);
+        }
+        positions.needsUpdate = true;
+      }
+      const progress = (time - weather.flashStart) / weather.flashDuration;
+      weather.flash = visible && weather.flashStart && progress >= 0 && progress <= 1 ? Math.sin(progress * Math.PI) : 0;
+      weather.lightning.material.opacity = weather.flash * 0.85;
+    }
     const valleyColors = {
-      background: new THREE.Color(0x28272d), fog: new THREE.Color(0x625455),
-      sun: new THREE.Color(0xd38c80), hemi: new THREE.Color(0x9b8585),
-      ground: new THREE.Color(0x544040), horizon: new THREE.Color(0x675757),
-      middle: new THREE.Color(0x414044), zenith: new THREE.Color(0x202126), cloud: new THREE.Color(0x40393c)
+      background: new THREE.Color(0x222b34), fog: new THREE.Color(0x4c5d68),
+      sun: new THREE.Color(0x8c9faa), hemi: new THREE.Color(0x7d919e),
+      ground: new THREE.Color(0x3e4a4b), horizon: new THREE.Color(0x536571),
+      middle: new THREE.Color(0x354752), zenith: new THREE.Color(0x202c38), cloud: new THREE.Color(0x394b59)
     };
     function restoreValleyWeather() {
       const saved = valleyScene.saved;
@@ -2981,7 +3344,9 @@
       valleyScene.saved = null;
     }
 
-    function resetValleyScene() {
+    function resetValleyScene(immediateAudio = true) {
+      stopValleyAudio(immediateAudio);
+      stopValleyWeather();
       const valley = characters.find((character) => character.valley);
       if (valley?.group) valley.group.visible = false;
       restoreValleyWeather();
@@ -2997,6 +3362,8 @@
       }
       valleyScene.active = !valleyScene.active;
       if (!valleyScene.active) {
+        stopValleyAudio();
+        stopValleyWeather();
         valleyScene.turn = null;
         return;
       }
@@ -3008,12 +3375,16 @@
           sunOpacity: [sunCore, sunHalo, sunOuterGlow].map((sprite) => sprite.material.opacity)
         };
       }
+      startValleyAudio();
+      startValleyWeather();
+      valleyScene.storm = Math.max(valleyScene.storm, 0.45);
       camera.far = Math.max(camera.far, 2500);
       camera.updateProjectionMatrix();
       valley.group.visible = true;
-      const target = new THREE.Vector3(valley.x, valley.y + valley.offset + valley.sourceHeight * valley.scale * 0.4, valley.z);
-      const turn = createCameraTurn(target, true);
-      valleyScene.turn = { yawDelta: turn.yawDelta, pitchDelta: turn.pitchDelta, elapsed: 0, eased: 0 };
+      const targetYaw = -THREE.MathUtils.degToRad(VALLEY_LOOK_DIRECTION_DEGREES);
+      const yawDelta = THREE.MathUtils.euclideanModulo(targetYaw - camera.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+      valleyScene.turn = { yawDelta, pitchDelta: THREE.MathUtils.degToRad(VALLEY_LOOK_PITCH_DEGREES) - camera.rotation.x,
+        elapsed: 0, eased: 0 };
       valleyScene.delay = valleyScene.height === 0 ? 1 : 0;
     }
 
@@ -3026,11 +3397,11 @@
       if (state.turn) {
         const turn = state.turn;
         turn.elapsed += delta;
-        const eased = THREE.MathUtils.smootherstep(Math.min(turn.elapsed, 1), 0, 1);
+        const eased = THREE.MathUtils.smootherstep(Math.min(turn.elapsed / VALLEY_CAMERA_TURN_SECONDS, 1), 0, 1);
         camera.rotation.y += turn.yawDelta * (eased - turn.eased);
         camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + turn.pitchDelta * (eased - turn.eased), -1.55, 1.55);
         turn.eased = eased;
-        if (turn.elapsed >= 1) state.turn = null;
+        if (turn.elapsed >= VALLEY_CAMERA_TURN_SECONDS) state.turn = null;
       }
       if (state.delay > 0) state.delay = Math.max(0, state.delay - delta);
       else state.height = THREE.MathUtils.clamp(state.height + (state.active ? 1 : -1) * delta / VALLEY_RISE_SECONDS, 0, 1);
@@ -3061,12 +3432,22 @@
         cloud.material.color.copy(saved.clouds[index].color).lerp(valleyColors.cloud, strength);
         cloud.material.opacity = THREE.MathUtils.lerp(saved.clouds[index].opacity, 0.96, strength);
       });
+      updateValleyWeather(time, delta);
+      const flash = valleyWeather?.flash || 0;
+      if (flash) {
+        const lightningColor = new THREE.Color(0xb7d2ef);
+        scene.fog.color.lerp(lightningColor, flash * 0.16);
+        skyMaterial.uniforms.horizonColor.value.lerp(lightningColor, flash * 0.2);
+        skyMaterial.uniforms.middleColor.value.lerp(lightningColor, flash * 0.16);
+        skyMaterial.uniforms.zenithColor.value.lerp(lightningColor, flash * 0.12);
+        clouds.children.forEach((cloud) => cloud.material.color.lerp(lightningColor, flash * 0.22));
+      }
       [sunCore, sunHalo, sunOuterGlow].forEach((sprite, index) => { sprite.material.opacity = saved.sunOpacity[index] * (1 - strength * 0.9); });
       sunDisc.material.opacity *= 1 - strength * 0.9;
       sunLensGlow.material.opacity *= 1 - strength;
       sunGhosts.forEach((ghost) => { ghost.material.opacity *= 1 - strength; });
       godRayMaterial.uniforms.uStrength.value *= 1 - strength;
-      if (!state.active && state.height === 0 && state.storm === 0) resetValleyScene();
+      if (!state.active && state.height === 0 && state.storm === 0) resetValleyScene(false);
     }
 
     function beginPainFlight(previewOnly = false) {
@@ -3214,8 +3595,25 @@
     }
 
     function isNearPainButton() {
-      const button = characters.find((character) => character.proceduralButton && character.group);
+      const button = characters.find((character) => character.proceduralButton && !character.valleyButton && character.group);
       return !!button && button.group.position.distanceTo(player.feet) <= 3;
+    }
+
+    function jumpToPainButton() {
+      const button = characters.find((character) => character.proceduralButton && !character.valleyButton && character.group);
+      if (!button) {
+        updateModelSelection('Pain button is still loading or unavailable.');
+        return;
+      }
+      const position = button.group.position;
+      const angle = button.group.rotation.y;
+      player.feet.set(position.x + Math.sin(angle) * 2, position.y, position.z + Math.cos(angle) * 2);
+      player.velocity.set(0, 0, 0);
+      horizontalVelocity.set(0, 0);
+      targetVelocity.set(0, 0);
+      player.grounded = false;
+      camera.position.set(player.feet.x, player.feet.y + eyeHeight, player.feet.z);
+      camera.lookAt(position.x, position.y + 0.8 * button.scale, position.z);
     }
 
     function isNearValleyButton() {
@@ -4570,8 +4968,6 @@
       if (!button) return;
       button.buttonPad.position.y = button.buttonPad.userData.restY - (painArcActive ? 0.08 : 0);
       button.buttonPadOutline.position.y = button.buttonPad.position.y;
-      button.buttonPad.material.emissiveIntensity = painArcActive ? 3 : 1.1 + 0.25 * Math.sin(time * 0.002);
-      button.buttonGlow.material.opacity = painArcActive ? 1 : 0.65 + 0.2 * Math.sin(time * 0.002);
       if (!painArcActive) {
         const valleyNear = isNearValleyButton();
         const show = !genjutsu && controls.isLocked && modelPanel.hidden && (valleyNear || isNearPainButton());
@@ -4690,8 +5086,9 @@
       console.log(`[Pain] Roof height ${roof.toFixed(3)}, support height ${ground.toFixed(3)}, feet height ${(ground + character.offset).toFixed(3)}.`);
     }
 
-    function applyModelPlacement(character, rayTop, villageOnly = false) {
-      const y = character.valley ? character.y : modelGroundHeight(character.x, character.z, rayTop, villageOnly);
+    function applyModelPlacement(character, rayTop, villageOnly = false, restoreButtonPosition = false) {
+      const y = character.valley || (restoreButtonPosition && Number.isFinite(character.y))
+        ? character.y : modelGroundHeight(character.x, character.z, rayTop, villageOnly);
       if (y === null) {
         console.error(`[Models] No ground under ${character.name} at (${character.x.toFixed(2)}, ${character.z.toFixed(2)}).`);
         updateModelSelection(`No ground for ${character.name}; placement unchanged.`);
@@ -5127,6 +5524,12 @@
       const character = selectedCharacter();
       if (!character) return;
       character.rotation += Math.PI / 2;
+      if (character.proceduralButton && !character.valleyButton) {
+        character.group.rotation.y = character.rotation;
+        saveModelPlacements();
+        updateModelSelection();
+        return;
+      }
       if (applyModelPlacement(character, character.y + 0.6)) saveModelPlacements();
       else character.rotation -= Math.PI / 2;
     }
@@ -5516,7 +5919,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       pedestal.position.y = 0.46;
       model.add(pedestal);
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.12, 32),
-        new THREE.MeshStandardMaterial({ color: valley ? 0x145cb6 : 0xa60810, emissive: valley ? 0x268bff : 0xff1010, emissiveIntensity: 1.1, roughness: 0.35 }));
+        new THREE.MeshStandardMaterial({ color: valley ? 0x145cb6 : 0xa60810, emissive: valley ? 0x268bff : 0x000000, emissiveIntensity: 1.1, roughness: 0.35 }));
       pad.name = 'Pain button pad';
       pad.position.y = 0.83;
       pad.userData.restY = pad.position.y;
@@ -5537,7 +5940,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       glow.name = 'Pain button glow';
       glow.rotation.x = -Math.PI / 2;
       glow.position.y = 0.065;
-      pad.add(glow);
+      if (valley) pad.add(glow);
       const canvas = document.createElement('canvas');
       canvas.width = 256;
       canvas.height = 128;
@@ -5702,7 +6105,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           group.name = character.name;
           group.add(model);
           let collider = null;
-          if (!character.hover && !character.office && !character.kunai && !character.itachi && !character.valley) {
+            if (!character.hover && !character.office && !character.kunai && !character.itachi && !character.valley &&
+              !(character.proceduralButton && !character.valleyButton)) {
             const geometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
             geometry.translate(0, 0.5, 0);
             geometry.computeBoundsTree();
@@ -5723,12 +6127,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           if (character.hover) setupHoverEffect(character);
           if (character.aboveHokage) setupPainPower(character);
           const rayTop = Number.isFinite(character.y) ? character.y + 0.6 : 20;
-          if (!applyModelPlacement(character, rayTop, !Number.isFinite(character.y))) {
+          if (!applyModelPlacement(character, rayTop, !Number.isFinite(character.y),
+            character.proceduralButton && !character.valleyButton && character.hasSavedPlacement)) {
             if (collider) collider.geometry.dispose();
             character.group = null;
             failed = true;
             continue;
           }
+          if (character.proceduralButton && !character.valleyButton) painButtonSupport = group;
           scene.add(group);
           if (character.valley) group.visible = false;
           if (character.itachi) setupItachiMandala(character);
@@ -5750,20 +6156,73 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       else updateModelSelection();
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
       createNewLand();
+      createNewLand(new THREE.Vector2(-1, 0), new THREE.Vector2(0, 20));
+      window.__landInspect = { scene, player, camera, THREE, villageSolidMeshes, newLandColliders, solidMeshes, down, findGroundHeight };
+      window.__valleyInspect = { state: valleyScene, music, get audio() { return valleyAudio; }, get weather() { return valleyWeather; },
+        get bufferReady() { return !!valleyAudioBuffers.rain && !!valleyAudioBuffers.earthquake; }, buffers: valleyAudioBuffers, controls };
       queuePainEffects();
     }
 
     function isNewLandGround(x, z, y) {
-      if (!newLandCollider) return false;
+      if (!newLandColliders.length) return false;
       groundRaycaster.set(groundRayOrigin.set(x, y + playerStepHeight, z), down);
       groundRaycaster.far = playerStepHeight + snapDownDistance;
-      return groundRaycaster.intersectObject(newLandCollider, false).length > 0;
+      return groundRaycaster.intersectObjects(newLandColliders, false).length > 0;
     }
 
-    function createNewLand() {
+    function inNewLandRegion(x, z) {
+      const button = painButtonSupport?.position;
+      const nearLand = button && button.x >= NEW_LAND_REGION.minX - PAIN_BUTTON_WALK_MARGIN &&
+        button.x <= NEW_LAND_REGION.maxX + PAIN_BUTTON_WALK_MARGIN &&
+        button.z >= NEW_LAND_REGION.minZ - PAIN_BUTTON_WALK_MARGIN &&
+        button.z <= NEW_LAND_REGION.maxZ + PAIN_BUTTON_WALK_MARGIN;
+      return x >= Math.min(NEW_LAND_REGION.minX, nearLand ? button.x - PAIN_BUTTON_WALK_MARGIN : NEW_LAND_REGION.minX) &&
+        x <= Math.max(NEW_LAND_REGION.maxX, nearLand ? button.x + PAIN_BUTTON_WALK_MARGIN : NEW_LAND_REGION.maxX) &&
+        z >= Math.min(NEW_LAND_REGION.minZ, nearLand ? button.z - PAIN_BUTTON_WALK_MARGIN : NEW_LAND_REGION.minZ) &&
+        z <= Math.max(NEW_LAND_REGION.maxZ, nearLand ? button.z + PAIN_BUTTON_WALK_MARGIN : NEW_LAND_REGION.maxZ);
+    }
+
+    function painButtonSupportHeight(x, z) {
+      const button = painButtonSupport?.position;
+      if (!button || !inNewLandRegion(button.x, button.z) ||
+          Math.abs(x - button.x) > PAIN_BUTTON_WALK_MARGIN || Math.abs(z - button.z) > PAIN_BUTTON_WALK_MARGIN) return null;
+      return button.y;
+    }
+
+    function updateNewLandRegionStatus() {
+      if (!newLandColliders.length) return;
+      const inside = inNewLandRegion(player.feet.x, player.feet.z);
+      if (inside === playerInNewLandRegion) return;
+      playerInNewLandRegion = inside;
+      console.log(`[New land] ${inside ? 'Entered' : 'Left'} NEW_LAND_REGION.`);
+    }
+
+    function westLandHeight(x, z, referenceY, below = 1) {
+      if (!inNewLandRegion(x, z)) return null;
+      const land = newLandColliders.find((collider) => collider.userData.sourceObject?.name === 'West land');
+      if (!land) return null;
+      groundRaycaster.set(groundRayOrigin.set(x, referenceY + 1, z), down);
+      groundRaycaster.far = 1 + below;
+      const hits = groundRaycaster.intersectObject(land, false).filter((hit) => hit.face && hit.face.normal.y > 0);
+      const closest = hits.reduce((best, hit) => !best || Math.abs(hit.point.y - referenceY) < Math.abs(best.point.y - referenceY) ? hit : best, null);
+      if (closest) return closest.point.y;
+      const support = painButtonSupportHeight(x, z);
+      return support !== null && support <= referenceY + 1 && support >= referenceY - below ? support : null;
+    }
+
+    function villageGroundNear(x, z, referenceY) {
+      groundRaycaster.set(groundRayOrigin.set(x, referenceY + 1, z), down);
+      groundRaycaster.far = 2;
+      return groundRaycaster.intersectObjects(villageSolidMeshes, false).some((hit) => hit.face &&
+        wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y >= 0.55);
+    }
+
+    function createNewLand(extensionDirection = null, extensionOrigin = null) {
       const valley = characters.find((character) => character.valley && character.group);
       if (!valley || !villageWorldBounds) return;
-      const direction = new THREE.Vector2(valley.x - safeSpawn.x, valley.z - safeSpawn.z).normalize();
+      const direction = extensionDirection || new THREE.Vector2(valley.x - safeSpawn.x, valley.z - safeSpawn.z).normalize();
+      const origin = extensionOrigin || new THREE.Vector2(safeSpawn.x, safeSpawn.z);
+      const width = extensionDirection ? 200 : NEW_LAND_WIDTH;
       if (direction.lengthSq() === 0) return;
       const side = new THREE.Vector2(-direction.y, direction.x);
       const ray = new THREE.Raycaster();
@@ -5782,15 +6241,23 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           Math.abs(candidate.point.y - safeSpawn.y) < Math.abs(best.point.y - safeSpawn.y) ? candidate : best, null);
       };
       for (let column = 0; column <= columns; column++) {
-        const lateral = (column / columns - 0.5) * NEW_LAND_WIDTH;
+        const lateral = (column / columns - 0.5) * width;
         let last = null;
         let misses = 0;
         for (let distance = 0; distance <= maxDistance; distance += 1) {
-          const x = safeSpawn.x + direction.x * distance + side.x * lateral;
-          const z = safeSpawn.z + direction.y * distance + side.y * lateral;
+          const x = origin.x + direction.x * distance + side.x * lateral;
+          const z = origin.y + direction.y * distance + side.y * lateral;
           const hit = groundAt(x, z);
           if (hit) { last = hit; misses = 0; }
           else if (last && ++misses >= 4) break;
+        }
+        if (extensionDirection && origin.y + side.y * lateral > 75 && (!last || last.point.x > -80)) {
+          const reference = last || groundAt(-110, 40);
+          if (reference) {
+            edges.push(new THREE.Vector3(-80, -5, origin.y + side.y * lateral));
+            edgeHits.push(reference);
+            continue;
+          }
         }
         if (!last) {
           console.warn('[New land] Could not measure the full village edge; land was not created.');
@@ -5799,7 +6266,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         edges.push(last.point.clone());
         edgeHits.push(last);
       }
-      const averageHeight = edges.reduce((sum, point) => sum + point.y, 0) / edges.length;
+      const averageHeight = extensionDirection ? -5 : edges.reduce((sum, point) => sum + point.y, 0) / edges.length;
       const positions = [];
       const colors = [];
       const uvs = [];
@@ -5822,7 +6289,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const existing = distance <= 4 ? groundAt(x, z) : null;
           const blend = THREE.MathUtils.smoothstep(Math.max(0, distance), 0, 35);
           const bumps = (Math.sin(x * 0.09) * Math.cos(z * 0.08) + Math.sin(x * 0.21 + z * 0.17) * 0.25) * 0.16 * blend;
-          const y = existing ? existing.point.y - 0.025 : THREE.MathUtils.lerp(edge.y, averageHeight, blend) + bumps;
+          const slope = extensionDirection ? 8 * THREE.MathUtils.smoothstep(progress, 0.7, 1) : 0;
+          const y = existing ? existing.point.y - 0.025 : THREE.MathUtils.lerp(edge.y, averageHeight, blend) + bumps - slope;
           grid[row][column] = new THREE.Vector3(x, y, z);
           positions.push(x, y, z);
           const variation = 0.88 + 0.12 * Math.sin(x * 0.17) * Math.cos(z * 0.13) + 0.05 * Math.sin(x * 0.39 + z * 0.22);
@@ -5877,13 +6345,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D(map, vMapUv);\ndiffuseColor *= mix(sampledDiffuseColor, vec4(1.0), vLandBlend);\n#endif');
       };
       const ground = new THREE.Mesh(geometry, groundMaterial);
-      ground.name = 'New land';
+      ground.name = extensionDirection ? 'West land' : 'New land';
       scene.add(ground);
-      newLandCollider = new THREE.Mesh(geometry, colliderMaterial);
+      const newLandCollider = new THREE.Mesh(geometry, colliderMaterial);
       newLandCollider.matrixAutoUpdate = false;
       newLandCollider.updateMatrixWorld(true);
       newLandCollider.userData.sourceObject = ground;
       solidMeshes.push(newLandCollider);
+      newLandColliders.push(newLandCollider);
 
       const wallPositions = [];
       const wallQuad = (first, second) => {
@@ -5898,12 +6367,21 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         wallQuad(grid[row][0], grid[row + 1][0]);
         wallQuad(grid[row][columns], grid[row + 1][columns]);
       }
-      for (let column = 0; column < columns; column++) wallQuad(grid[rows][column], grid[rows][column + 1]);
+      if (extensionDirection) {
+        for (let column = 0; column < columns; column++) {
+          const midpoint = grid[0][column].clone().add(grid[0][column + 1]).multiplyScalar(0.5);
+          const outside = groundAt(midpoint.x - direction.x, midpoint.z - direction.y);
+          if (!outside) wallQuad(grid[0][column], grid[0][column + 1]);
+        }
+      }
+      const endRow = rows;
+      for (let column = 0; column < columns; column++) wallQuad(grid[endRow][column], grid[endRow][column + 1]);
       const wallGeometry = new THREE.BufferGeometry();
       wallGeometry.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
       wallGeometry.computeVertexNormals();
       wallGeometry.computeBoundsTree();
       const walls = new THREE.Mesh(wallGeometry, colliderMaterial);
+      walls.name = extensionDirection ? 'West land outer boundary' : 'New land outer boundary';
       walls.matrixAutoUpdate = false;
       walls.updateMatrixWorld(true);
       solidMeshes.push(walls);
@@ -5972,6 +6450,20 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         flowers: addDetails('New land flowers', flowerGeometry, new THREE.MeshStandardMaterial({ color: 0xe9d9be, roughness: 1 }), FLOWER_COUNT, 0.6, 1.2),
         bushes: addDetails('New land bushes', bushGeometry, new THREE.MeshStandardMaterial({ color: 0x426b38, roughness: 1 }), 8, 0.7, 1.3)
       };
+      if (extensionDirection) {
+        const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.32, 3.2, 7);
+        const canopyGeometry = new THREE.IcosahedronGeometry(1.7, 1);
+        const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x695a45, roughness: 1 });
+        const canopyMaterial = new THREE.MeshStandardMaterial({ color: 0x426b38, roughness: 1 });
+        for (const [row, column] of [[17, 7], [25, 16], [32, 25], [35, 10]]) {
+          const point = grid[row][column];
+          const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+          const canopy = new THREE.Mesh(canopyGeometry, canopyMaterial);
+          trunk.position.set(point.x, point.y + 1.6, point.z);
+          canopy.position.set(point.x, point.y + 3.7, point.z);
+          scene.add(trunk, canopy);
+        }
+      }
       console.log('[New land] Edge:', JSON.stringify(edges.map((point) => point.toArray())), 'instances:', JSON.stringify(counts));
     }
 
