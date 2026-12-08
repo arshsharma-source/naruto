@@ -158,7 +158,7 @@
   <div id="debug-overlay" aria-live="polite"></div>
   <div id="model-hud">
     <div id="model-selection">Selected model: loading...</div>
-    <div id="tree-tool-help">F3 coords | F2 Valley storm effects | 2 collision debug (panel closed) | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | Ctrl+Y/N front/back | Ctrl+G/V up/down | Shift big step | Alt tiny step | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | End jump to Pain button | 1 save Pain button (panel closed) | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
+    <div id="tree-tool-help">F3 coords | F2 Valley storm effects | 3 Valley test bolt (panel closed) | 2 collision debug (panel closed) | T place tree | U undo | R remove nearest | O copy list | K mark canal | J undo mark | L copy canal | M toggle marks | B bridge outline | I select model | H move | Ctrl+Y/N front/back | Ctrl+G/V up/down | Shift big step | Alt tiny step | F rotate | Q/E size | Z customize | C credits | ` Pain glow | F7 Pain gaze | F8 Pain rocks/ring | 0 Naruto clip | ; pause | ' speed | \ random | F6 sky mode | Space/Shift up/down | X save Pain start | End jump to Pain button | 1 save Pain button (panel closed) | F5 preview Pain fly-in | Enter awaken Pain | F9 test | Backspace abort | F4 cinematic mute | F10 log audio times | F11 save destruction time</div>
   </div>
   <div id="model-panel" hidden></div>
   <div id="dark-world-help" hidden>F2 extra effects | F3 coords | Q/E Itachi size | Home/End closer/farther from moon | Backspace return<br>Numpad 1/3 clip | 4/6 start | 2/8 speed | 0 copy mapping<br>Numpad 5 fit | 7/9 focus left/right | / * focus up/down | -/+ bottom crop | . zoom (Shift + . reduce)<br>Chapter 7: Shift + Numpad 1/3 move clip earlier/later</div>
@@ -196,6 +196,12 @@
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
     import { createSkyEffects } from './sky-effects.js';
+    import { createValleyDuel } from './valley-duel.js';
+
+    document.querySelector('#tree-tool-help').append(' | 7 jump to Naruto Sasuke button | 8 save Naruto Sasuke button | 9 save Valley cast/heads (panel closed)');
+    document.querySelector('#credits').append(document.createElement('br'),
+      'Valley Sasuke Hebi model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]',
+      document.createElement('br'), 'Valley Naruto model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]');
 
     const NEW_LAND_WIDTH = 80;
     const NEW_LAND_LENGTH = 100;
@@ -225,8 +231,16 @@
     const RAIN_LOWPASS_HZ = 6000;
     const VILLAGE_MUSIC_FADE_SECONDS = 1;
     const STORM_FADE_OUT_SECONDS = 2;
-    const LIGHTNING_INTERVAL_SECONDS = [6, 12];
-    const LIGHTNING_FLASH_SECONDS = [0.3, 0.5];
+    const CLOUD_LAYERS = 3;
+    const CLOUD_COLOR = 0x354655;
+    const BOLT_DISTANCE_MIN = 150;
+    const BOLT_DISTANCE_MAX = 400;
+    const LIGHTNING_INTERVAL_SECONDS = [5, 10];
+    const BOLT_MAIN_FLASH_SECONDS = 0.15;
+    const BOLT_SECOND_PULSE_DELAY_SECONDS = 0.3;
+    const BOLT_FADE_SECONDS = 0.5;
+    const BOLTS_IN_VIEW_PERCENT = 60;
+    const MAX_PULSES_PER_SECOND = 3;
 
     // Sun settings: adjust these to change the sun and its lighting.
     const SUN_DIRECTION = new THREE.Vector3(-38, 110, -180).normalize(); // late-morning direction; other times keep its azimuth
@@ -2296,6 +2310,11 @@
         console.log(`[Valley] Storm effects ${valleyScene.effectsEnabled ? 'on' : 'off'}.`);
         return;
       }
+      if (event.code === 'Digit3' && !event.repeat && valleyScene.active && modelPanel.hidden) {
+        event.preventDefault();
+        if (valleyWeather && valleyScene.effectsEnabled) valleyWeather.lightning.testRequested = true;
+        return;
+      }
       if (event.code === 'Insert' && !event.repeat) {
         event.preventDefault();
         toggleValley();
@@ -2329,6 +2348,12 @@
         if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
           event.preventDefault();
           startPainArc();
+          return;
+        }
+        if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && valleyDuel?.near()) {
+          event.preventDefault();
+          listener.context.resume().catch((error) => console.warn('[Valley duel] Audio unlock:', error.message));
+          valleyDuel.start();
           return;
         }
       }
@@ -2384,6 +2409,13 @@
         return;
       }
       if (!modelPanel.hidden && handleModelPanelKey(event)) return;
+      if (modelPanel.hidden && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+        ['Digit7', 'Digit8', 'Digit9'].includes(event.code)) {
+        event.preventDefault();
+        if (event.code === 'Digit7') valleyDuel?.jump();
+        else valleyDuel?.save(event.code === 'Digit8' ? 'button' : 'cast');
+        return;
+      }
       if (event.code === 'Digit2' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault();
         if (lastMovementBlock) {
@@ -3084,6 +3116,7 @@
           source.start(start);
           source.stop(end);
           audio.earthquake = source;
+          audio.earthquakeStartedAt = start;
         }
       }
     }
@@ -3200,6 +3233,263 @@
     }
 
     let valleyWeather = null;
+    let valleyDuel = null;
+
+    function createValleyStormClouds() {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      const context = canvas.getContext('2d');
+      const image = context.createImageData(256, 256);
+      const fields = [8, 16, 32, 64].map((size) => ({ size,
+        values: Float32Array.from({ length: size * size }, () => Math.random()) }));
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 256; x++) {
+          let noise = 0;
+          fields.forEach(({ size, values }, octave) => {
+            const px = x * size / 256, py = y * size / 256;
+            const ix = Math.floor(px), iy = Math.floor(py);
+            const fx = THREE.MathUtils.smoothstep(px - ix, 0, 1);
+            const fy = THREE.MathUtils.smoothstep(py - iy, 0, 1);
+            const sample = (dx, dy) => values[((iy + dy) % size) * size + (ix + dx) % size];
+            noise += THREE.MathUtils.lerp(THREE.MathUtils.lerp(sample(0, 0), sample(1, 0), fx),
+              THREE.MathUtils.lerp(sample(0, 1), sample(1, 1), fx), fy) * Math.pow(0.5, octave + 1);
+          });
+          const offset = (y * 256 + x) * 4;
+          image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = noise * 255;
+          image.data[offset + 3] = 255;
+        }
+      }
+      context.putImageData(image, 0, 0);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      const root = new THREE.Group();
+      root.name = 'Valley storm cloud sky';
+      const geometry = new THREE.SphereGeometry(700, 32, 20);
+      for (let index = 0; index < CLOUD_LAYERS; index++) {
+        const material = new THREE.ShaderMaterial({
+          uniforms: { noiseMap: { value: texture }, time: { value: 0 }, layer: { value: index }, fade: { value: 1 },
+            cloudColor: { value: new THREE.Color(CLOUD_COLOR) },
+            strikeDirection: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },
+            strikeStrength: { value: new THREE.Vector2() }, sheet: { value: new THREE.Vector2() } },
+          side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, fog: false,
+          toneMapped: false,
+          vertexShader: `varying vec3 skyDirection;
+            void main() { skyDirection = position;
+              vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              gl_Position = vec4(clip.xy, clip.w * 0.9999, clip.w); }`,
+          fragmentShader: `uniform sampler2D noiseMap; uniform float time; uniform float layer; uniform float fade;
+            uniform vec3 cloudColor; uniform vec3 strikeDirection[2];
+            uniform vec2 strikeStrength; uniform vec2 sheet; varying vec3 skyDirection;
+            void main() {
+              vec3 direction = normalize(skyDirection);
+              vec3 weights = pow(abs(direction), vec3(4.0)); weights /= dot(weights, vec3(1.0));
+              vec2 drift = vec2(time * (0.002 + layer * 0.001), time * (0.0007 - layer * 0.0005));
+              vec3 samplePoint = direction * (1.3 + layer * 0.65) + layer * 2.37;
+              float noise = texture2D(noiseMap, samplePoint.yz + drift).r * weights.x
+                + texture2D(noiseMap, samplePoint.xz + drift).r * weights.y
+                + texture2D(noiseMap, samplePoint.xy + drift).r * weights.z;
+              float density = smoothstep(0.22, 0.69, noise);
+              vec3 color = cloudColor * (0.30 + density * 1.4);
+              for (int index = 0; index < 2; index++) {
+                float glow = exp((dot(direction, strikeDirection[index]) - 1.0) * mix(24.0, 7.0, sheet[index]));
+                color += vec3(0.18, 0.29, 0.40) * glow * strikeStrength[index] * (0.5 + density);
+              }
+              gl_FragColor = vec4(color, (layer < 0.5 ? 1.0 : density * 0.32) * fade);
+            }`
+        });
+        const dome = new THREE.Mesh(geometry, material);
+        dome.frustumCulled = false;
+        dome.renderOrder = -30 + index;
+        root.add(dome);
+      }
+      scene.add(root);
+      return { root, texture, geometry };
+    }
+
+    function valleyLightningEnvelope(age, sheet) {
+      if (age < 0) return 0;
+      if (sheet) return age < 0.6 ? Math.sin(Math.PI * age / 0.6) * 0.32 : 0;
+      if (age < BOLT_MAIN_FLASH_SECONDS) {
+        return THREE.MathUtils.smoothstep(age, 0, 0.018) * (1 - 0.92 * THREE.MathUtils.smoothstep(age, 0.04, BOLT_MAIN_FLASH_SECONDS));
+      }
+      if (age < BOLT_SECOND_PULSE_DELAY_SECONDS) return 0.025;
+      const secondAge = age - BOLT_SECOND_PULSE_DELAY_SECONDS;
+      if (secondAge < BOLT_MAIN_FLASH_SECONDS) {
+        return THREE.MathUtils.lerp(0.025, 0.48, THREE.MathUtils.smoothstep(secondAge, 0, 0.035));
+      }
+      return 0.48 * (1 - THREE.MathUtils.smoothstep(secondAge - BOLT_MAIN_FLASH_SECONDS, 0, BOLT_FADE_SECONDS));
+    }
+
+    function createValleyLightning() {
+      const root = new THREE.Group();
+      root.name = 'Valley lightning';
+      const surfaceLight = new THREE.DirectionalLight(0x9ab8d5, 0);
+      surfaceLight.castShadow = false;
+      root.add(surfaceLight, surfaceLight.target);
+      const slots = Array.from({ length: 2 }, () => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(192 * 18), 3).setUsage(THREE.DynamicDrawUsage));
+        geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(192 * 12), 2).setUsage(THREE.DynamicDrawUsage));
+        geometry.setDrawRange(0, 0);
+        const material = new THREE.ShaderMaterial({
+          uniforms: { opacity: { value: 0 } }, transparent: true, depthWrite: false, depthTest: false,
+          fog: false, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+          vertexShader: `varying vec2 boltUv;
+            void main() { boltUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `uniform float opacity; varying vec2 boltUv;
+            void main() {
+              float core = 1.0 - smoothstep(0.16, 0.16 + fwidth(boltUv.x) * 0.8, abs(boltUv.x));
+              float halo = exp(-boltUv.x * boltUv.x * 5.0);
+              vec3 cool = mix(vec3(0.25, 0.43, 0.68), vec3(0.64, 0.79, 0.92), core);
+              gl_FragColor = vec4(cool, (core * 0.72 + halo * 0.22) * boltUv.y * opacity);
+            }`
+        });
+        const bolt = new THREE.Mesh(geometry, material);
+        bolt.renderOrder = 30;
+        bolt.frustumCulled = false;
+        bolt.visible = false;
+        const glows = Array.from({ length: 3 }, (_, index) => {
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTextures[index], color: 0x94b7da,
+            transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+            depthTest: false, fog: false, toneMapped: false }));
+          glow.renderOrder = 29;
+          root.add(glow);
+          return glow;
+        });
+        root.add(bolt);
+        return { bolt, glows, origin: new THREE.Vector3(), started: -Infinity, sheet: false, flash: 0 };
+      });
+      scene.add(root);
+      return { root, slots, surfaceLight, nextSlot: 0, pairedAt: Infinity, lastEvent: -Infinity,
+        side: new THREE.Vector3(), view: new THREE.Vector3(), segment: new THREE.Vector3(), cloudPosition: new THREE.Vector3(),
+        terrainBounds: new THREE.Box3(), sightline: new THREE.Ray(), intersection: new THREE.Vector3(),
+        color: new THREE.Color(0x9bb7d1) };
+    }
+
+    function strikeValleyLightning(weather, time, sheet, forceInView = false) {
+      const lightning = weather.lightning;
+      const slot = lightning.slots[lightning.nextSlot++ % lightning.slots.length];
+      camera.getWorldDirection(weather.forward);
+      const inView = forceInView || Math.random() * 100 < BOLTS_IN_VIEW_PERCENT;
+      const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+      const angle = Math.atan2(weather.forward.x, weather.forward.z) +
+        (inView ? THREE.MathUtils.randFloat(-halfFov * 0.65, halfFov * 0.65) : THREE.MathUtils.randFloat(-Math.PI, Math.PI));
+      const distance = THREE.MathUtils.randFloat(BOLT_DISTANCE_MIN, BOLT_DISTANCE_MAX);
+      const elevation = THREE.MathUtils.clamp(Math.asin(weather.forward.y) + 0.22, 0.18, 1.15);
+      slot.origin.set(camera.position.x + Math.sin(angle) * distance, camera.position.y + Math.tan(elevation) * distance,
+        camera.position.z + Math.cos(angle) * distance);
+      const groundY = Math.max(camera.position.y - 35, slot.origin.y - Math.max(80, distance * 0.5));
+      slot.started = time;
+      slot.sheet = sheet;
+      slot.bolt.visible = !sheet;
+      lightning.lastEvent = time;
+      slot.glows.forEach((glow, index) => {
+        glow.position.copy(slot.origin);
+        glow.position.x += (index - 1) * (sheet ? 54 : 22);
+        glow.position.y += index * 6 - 4;
+        glow.position.z += index * 5;
+        glow.scale.set(sheet ? 210 : 100, sheet ? 66 : 52, 1);
+      });
+      if (sheet) return;
+      const positions = slot.bolt.geometry.attributes.position;
+      const uvs = slot.bolt.geometry.attributes.uv;
+      let vertex = 0;
+      const writePath = (start, end, levels, displacement, strength) => {
+        const subdivide = (first, last, depth, spread) => {
+          if (depth > 0) {
+            const middle = first.clone().lerp(last, 0.5);
+            middle.x += THREE.MathUtils.randFloatSpread(spread);
+            middle.z += THREE.MathUtils.randFloatSpread(spread);
+            middle.y += THREE.MathUtils.randFloatSpread(spread * 0.25);
+            subdivide(first, middle, depth - 1, spread * 0.52);
+            subdivide(middle, last, depth - 1, spread * 0.52);
+            return;
+          }
+          lightning.segment.subVectors(last, first);
+          lightning.view.subVectors(camera.position, first);
+          lightning.side.crossVectors(lightning.segment, lightning.view).normalize()
+            .multiplyScalar(THREE.MathUtils.clamp(camera.position.distanceTo(slot.origin) * 0.009, 1.8, 4) * strength);
+          for (const [point, side] of [[first, -1], [last, -1], [first, 1], [first, 1], [last, -1], [last, 1]]) {
+            positions.setXYZ(vertex, point.x + lightning.side.x * side, point.y + lightning.side.y * side, point.z + lightning.side.z * side);
+            uvs.setXY(vertex++, side, strength);
+          }
+        };
+        subdivide(start, end, levels, displacement);
+      };
+      const end = slot.origin.clone().add(new THREE.Vector3(THREE.MathUtils.randFloat(-24, 24), 0, THREE.MathUtils.randFloat(-18, 18)));
+      end.y = groundY;
+      const detailed = weather.quality >= 0.7;
+      writePath(slot.origin, end, detailed ? 6 : 4, 36, 1);
+      const mainVertices = vertex;
+      for (let branch = 0; branch < (detailed ? 4 : 1); branch++) {
+        const attachment = Math.floor(THREE.MathUtils.randFloat(0.15, 0.72) * mainVertices / 6) * 6;
+        const start = new THREE.Vector3().fromBufferAttribute(positions, attachment);
+        const tip = start.clone().add(new THREE.Vector3(THREE.MathUtils.randFloatSpread(48), -THREE.MathUtils.randFloat(12, 32), THREE.MathUtils.randFloatSpread(28)));
+        writePath(start, tip, detailed ? 4 : 3, 13, 0.48);
+      }
+      slot.bolt.geometry.setDrawRange(0, vertex);
+      positions.needsUpdate = true;
+      uvs.needsUpdate = true;
+    }
+
+    function updateValleyLightning(weather, time, visible) {
+      const lightning = weather.lightning;
+      lightning.root.visible = visible;
+      const quakeStart = valleyAudio?.earthquakeStartedAt ?? ((valleyAudio?.started ?? 0) + 0.95);
+      const allowed = visible && valleyScene.active && (!valleyAudio || listener.context.currentTime >= quakeStart + 2);
+      if (!allowed) {
+        lightning.pairedAt = Infinity;
+        lightning.slots.forEach((slot) => { slot.started = -Infinity; });
+      }
+      if (!visible) lightning.testRequested = false;
+      if (allowed && lightning.testRequested && time - lightning.lastEvent >= 1150) {
+        strikeValleyLightning(weather, time, false, true);
+        lightning.testRequested = false;
+        lightning.pairedAt = Infinity;
+        weather.nextLightning = time + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000;
+      } else if (allowed && time >= weather.nextLightning) {
+        const sheet = Math.random() < 1 / 3;
+        strikeValleyLightning(weather, time, sheet);
+        weather.nextLightning = time + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000;
+        if (!sheet && Math.random() < 0.2) {
+          lightning.pairedAt = time + Math.max(1.15, 2 / MAX_PULSES_PER_SECOND + BOLT_SECOND_PULSE_DELAY_SECONDS) * 1000;
+        }
+      } else if (allowed && time >= lightning.pairedAt) {
+        strikeValleyLightning(weather, time, false);
+        lightning.pairedAt = Infinity;
+      }
+      weather.flash = 0;
+      for (const slot of lightning.slots) {
+        slot.flash = allowed ? valleyLightningEnvelope((time - slot.started) * 0.001, slot.sheet) : 0;
+        slot.bolt.material.uniforms.opacity.value = slot.flash;
+        slot.glows.forEach((glow) => { glow.material.opacity = slot.flash * (slot.sheet ? 0.22 : 0.18); });
+        weather.flash = Math.max(weather.flash, slot.flash * (slot.sheet ? 0.35 : 1));
+        if (slot.flash > 0) {
+          lightning.surfaceLight.position.copy(slot.origin);
+          lightning.surfaceLight.target.position.set(slot.origin.x * 0.5, 0, slot.origin.z * 0.5);
+          for (const cloud of clouds.children) {
+            cloud.getWorldPosition(lightning.cloudPosition);
+            const proximity = Math.exp(-lightning.cloudPosition.distanceToSquared(slot.origin) / (slot.sheet ? 26000 : 14000));
+            cloud.material.color.lerp(lightning.color, slot.flash * proximity * 0.48);
+          }
+        }
+      }
+      lightning.surfaceLight.intensity = weather.flash * 0.65;
+      const cloudSky = weather.cloudSky;
+      cloudSky.root.visible = visible;
+      cloudSky.root.position.copy(camera.position);
+      cloudSky.root.children.forEach((dome, index) => {
+        dome.visible = index < (weather.quality < 0.7 ? 1 : CLOUD_LAYERS);
+        const uniforms = dome.material.uniforms;
+        uniforms.fade.value = weather.exitFade ?? 1;
+        uniforms.time.value = (time - weather.started) * 0.001;
+        lightning.slots.forEach((slot, slotIndex) => {
+          uniforms.strikeDirection.value[slotIndex].subVectors(slot.origin, camera.position).normalize();
+          uniforms.strikeStrength.value.setComponent(slotIndex, slot.flash);
+          uniforms.sheet.value.setComponent(slotIndex, slot.sheet ? 1 : 0);
+        });
+      });
+    }
 
     function startValleyWeather() {
       stopValleyWeather();
@@ -3220,27 +3510,33 @@
       const ripples = new THREE.InstancedMesh(rippleGeometry, rippleMaterial, 28);
       ripples.frustumCulled = false;
       const rippleData = Array.from({ length: 28 }, () => ({ x: 0, y: 0, z: 0, phase: Math.random(), visible: false, nextSample: 0 }));
-      const lightningGeometry = new THREE.BufferGeometry();
-      lightningGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24 * 3), 3));
-      const lightningMaterial = new THREE.LineBasicMaterial({ color: 0xb7d2ef, transparent: true, opacity: 0, depthWrite: false });
-      const lightning = new THREE.Line(lightningGeometry, lightningMaterial);
-      lightning.frustumCulled = false;
+      const lightning = createValleyLightning();
       const group = new THREE.Group();
       group.name = 'Valley storm';
-      group.add(rain, lightning);
+      group.add(rain);
       scene.add(group, ripples);
-      valleyWeather = { group, rain, ripples, rippleData, lightning, seeds, started: performance.now(),
+      valleyWeather = { group, rain, ripples, rippleData, lightning, cloudSky: createValleyStormClouds(), seeds, started: performance.now(),
         nextLightning: performance.now() + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000,
-        flashStart: 0, flashDuration: 0, flash: 0, quality: 1, nextQuality: 0,
+        flash: 0, quality: 1, nextQuality: 0,
         dummy: new THREE.Object3D(), forward: new THREE.Vector3() };
     }
 
     function stopValleyWeather() {
       if (!valleyWeather) return;
-      const { group, rain, ripples, lightning } = valleyWeather;
+      const { group, rain, ripples, lightning, cloudSky } = valleyWeather;
+      cloudSky.root.removeFromParent();
+      cloudSky.root.children.forEach((dome) => dome.material.dispose());
+      cloudSky.geometry.dispose();
+      cloudSky.texture.dispose();
       group.removeFromParent();
       ripples.removeFromParent();
-      for (const mesh of [rain, ripples, lightning]) {
+      lightning.root.removeFromParent();
+      lightning.root.traverse((object) => {
+        object.geometry?.dispose();
+        object.material?.dispose();
+      });
+      lightning.surfaceLight.dispose();
+      for (const mesh of [rain, ripples]) {
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
@@ -3250,7 +3546,11 @@
 
     function updateValleyWeather(time, delta) {
       const weather = valleyWeather;
-      if (!weather || !valleyScene.active || painArcActive || genjutsu) return;
+      if (!weather || painArcActive || genjutsu) return;
+      weather.exitFade = valleyScene.active ? 1 : Math.max(0, (weather.exitFade ?? 1) - delta / STORM_FADE_OUT_SECONDS);
+      if (weather.exitFade === 0) { stopValleyWeather(); return; }
+      weather.rain.material.opacity = 0.5 * weather.exitFade;
+      weather.ripples.material.opacity = 0.38 * weather.exitFade;
       const visible = valleyScene.effectsEnabled;
       weather.group.visible = visible;
       weather.ripples.visible = visible;
@@ -3293,25 +3593,7 @@
         }
         weather.ripples.instanceMatrix.needsUpdate = true;
       }
-      if (time >= weather.nextLightning) {
-        weather.flashStart = time;
-        weather.flashDuration = THREE.MathUtils.randFloat(...LIGHTNING_FLASH_SECONDS) * 1000;
-        weather.nextLightning = time + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000;
-        camera.getWorldDirection(weather.forward);
-        const angle = Math.atan2(weather.forward.x, weather.forward.z) + THREE.MathUtils.randFloat(-0.45, 0.45);
-        const x = Math.sin(angle) * 130;
-        const z = Math.cos(angle) * 130;
-        const positions = weather.lightning.geometry.attributes.position;
-        let offset = 0;
-        for (let index = 0; index < positions.count; index++) {
-          offset += THREE.MathUtils.randFloat(-1.3, 1.3);
-          positions.setXYZ(index, x + offset, 50 - index * 1.5, z);
-        }
-        positions.needsUpdate = true;
-      }
-      const progress = (time - weather.flashStart) / weather.flashDuration;
-      weather.flash = visible && weather.flashStart && progress >= 0 && progress <= 1 ? Math.sin(progress * Math.PI) : 0;
-      weather.lightning.material.opacity = weather.flash * 0.85;
+      updateValleyLightning(weather, time, visible);
     }
     const valleyColors = {
       background: new THREE.Color(0x222b34), fog: new THREE.Color(0x4c5d68),
@@ -3345,6 +3627,7 @@
     }
 
     function resetValleyScene(immediateAudio = true) {
+      valleyDuel?.stop();
       stopValleyAudio(immediateAudio);
       stopValleyWeather();
       const valley = characters.find((character) => character.valley);
@@ -3362,8 +3645,8 @@
       }
       valleyScene.active = !valleyScene.active;
       if (!valleyScene.active) {
+        valleyDuel?.stop();
         stopValleyAudio();
-        stopValleyWeather();
         valleyScene.turn = null;
         return;
       }
@@ -3393,7 +3676,8 @@
       if (!state.saved) return;
       const valley = characters.find((character) => character.valley && character.group);
       if (!valley) return;
-      state.storm = THREE.MathUtils.clamp(state.storm + (state.active ? 1 : -1) * delta / STORM_SKY_FADE_SECONDS, 0, 1);
+      state.storm = THREE.MathUtils.clamp(state.storm + (state.active ? 1 : -1) * delta /
+        (state.active ? STORM_SKY_FADE_SECONDS : STORM_FADE_OUT_SECONDS), 0, 1);
       if (state.turn) {
         const turn = state.turn;
         turn.elapsed += delta;
@@ -3433,15 +3717,6 @@
         cloud.material.opacity = THREE.MathUtils.lerp(saved.clouds[index].opacity, 0.96, strength);
       });
       updateValleyWeather(time, delta);
-      const flash = valleyWeather?.flash || 0;
-      if (flash) {
-        const lightningColor = new THREE.Color(0xb7d2ef);
-        scene.fog.color.lerp(lightningColor, flash * 0.16);
-        skyMaterial.uniforms.horizonColor.value.lerp(lightningColor, flash * 0.2);
-        skyMaterial.uniforms.middleColor.value.lerp(lightningColor, flash * 0.16);
-        skyMaterial.uniforms.zenithColor.value.lerp(lightningColor, flash * 0.12);
-        clouds.children.forEach((cloud) => cloud.material.color.lerp(lightningColor, flash * 0.22));
-      }
       [sunCore, sunHalo, sunOuterGlow].forEach((sprite, index) => { sprite.material.opacity = saved.sunOpacity[index] * (1 - strength * 0.9); });
       sunDisc.material.opacity *= 1 - strength * 0.9;
       sunLensGlow.material.opacity *= 1 - strength;
@@ -5478,6 +5753,7 @@
         delta.y = 0;
         delta.normalize().multiplyScalar(event.code === 'KeyY' ? distance : -distance);
       }
+      if (character.duelEntity) { valleyDuel.edit(character, 'nudge', delta); return; }
       if (character.valley && selectedValleyObject) {
         const object = selectedValleyObject;
         object.parent.updateWorldMatrix(true, false);
@@ -5508,6 +5784,7 @@
     function moveSelectedModel() {
       const character = selectedCharacter();
       if (!character) return;
+      if (character.duelEntity) { valleyDuel.edit(character, 'move'); return; }
       const previous = { x: character.x, z: character.z, rotation: character.rotation };
       camera.getWorldDirection(modelDirection);
       character.x = player.feet.x;
@@ -5523,6 +5800,7 @@
     function turnSelectedModel() {
       const character = selectedCharacter();
       if (!character) return;
+      if (character.duelEntity) { valleyDuel.edit(character, 'rotate'); return; }
       character.rotation += Math.PI / 2;
       if (character.proceduralButton && !character.valleyButton) {
         character.group.rotation.y = character.rotation;
@@ -5537,6 +5815,7 @@
     function resizeSelectedModel(factor) {
       const character = selectedCharacter();
       if (!character) return;
+      if (character.duelEntity) { valleyDuel.edit(character, 'resize', factor); return; }
       if (character.valley) {
         character.scale *= factor;
         applyModelPlacement(character, character.y);
@@ -5705,6 +5984,11 @@
       if (modelPanel.hidden) return;
       const c = characters[selectedModelIndex];
       if (!c?.group) { modelPanel.textContent = 'No model selected. Press I to select; Z closes.'; return; }
+      if (c.duelEntity) {
+        const selected = selectedObjectInfo();
+        modelPanel.textContent = `${c.name}\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}\nArrows: X/Z | Page Up/Down: height | , / .: rotate | - / =: size | ${c.kind === 'button' ? '8' : '9'} saves when panel closed`;
+        return;
+      }
       if (c.valley && selectedValleyObject) {
         const selected = selectedObjectInfo();
         modelPanel.textContent = `Selected: ${selected.name} (Z closes; I selects)
@@ -5879,6 +6163,14 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (event.repeat) return true;
       const c = selectedCharacter();
       if (!c) return true;
+      if (c.duelEntity) {
+        const moves = { ArrowLeft: [-0.2, 0, 0], ArrowRight: [0.2, 0, 0], ArrowUp: [0, 0, -0.2], ArrowDown: [0, 0, 0.2],
+          PageUp: [0, event.shiftKey ? 1 : 0.1, 0], PageDown: [0, event.shiftKey ? -1 : -0.1, 0] };
+        if (moves[event.code]) valleyDuel.edit(c, 'nudge', new THREE.Vector3(...moves[event.code]));
+        else if (['Comma', 'Period', 'Slash'].includes(event.code)) valleyDuel.edit(c, 'rotate');
+        else if (['Minus', 'Equal'].includes(event.code)) valleyDuel.edit(c, 'resize', event.code === 'Minus' ? 0.95 : 1.05);
+        return true;
+      }
       if (c.valley && /^Digit/.test(event.code)) return true;
       const previous = { x: c.x, z: c.z, offset: c.offset, rotation: c.rotation, scale: c.scale };
       switch (event.code) {
@@ -6157,8 +6449,26 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
       createNewLand();
       createNewLand(new THREE.Vector2(-1, 0), new THREE.Vector2(0, 20));
+      valleyDuel = createValleyDuel({ scene, camera, player, characters, loader,
+        getEnvironment: () => valleyScene,
+        getQuality: () => valleyWeather?.quality ?? 1,
+        getValley: () => characters.find((character) => character.valley && character.group),
+        isBlocked: () => !!(painArcActive || genjutsu || painFlight || painStorm.restoring),
+        canInteract: () => controls.isLocked && modelPanel.hidden && !isNearPainButton() && !isNearValleyButton(),
+        notify: updateModelSelection,
+        jump: (button) => {
+          if (painArcActive || genjutsu) return;
+          player.feet.copy(button.position).add(new THREE.Vector3(0, 0, 2));
+          player.velocity.set(0, 0, 0);
+          player.grounded = false;
+          horizontalVelocity.set(0, 0);
+          targetVelocity.set(0, 0);
+          camera.position.copy(player.feet).add(new THREE.Vector3(0, eyeHeight, 0));
+          camera.lookAt(button.position.x, button.position.y + 0.5, button.position.z);
+        } });
       window.__landInspect = { scene, player, camera, THREE, villageSolidMeshes, newLandColliders, solidMeshes, down, findGroundHeight };
       window.__valleyInspect = { state: valleyScene, music, get audio() { return valleyAudio; }, get weather() { return valleyWeather; },
+        duel: valleyDuel,
         get bufferReady() { return !!valleyAudioBuffers.rain && !!valleyAudioBuffers.earthquake; }, buffers: valleyAudioBuffers, controls };
       queuePainEffects();
     }
@@ -6469,7 +6779,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
 
     function updateModels(delta) {
       for (const character of characters) {
-        if (!character.group) continue;
+        if (!character.group || character.duelEntity) continue;
         if (character.aboveHokage && !character.group.visible) continue;
         const dx = character.group.position.x - player.feet.x;
         const dy = character.group.position.y - player.feet.y;
@@ -10793,8 +11103,9 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updateModels(delta);
       updateItachiMandala(time * 0.001, delta);
       updatePainButton(performance.now(), delta);
+      valleyDuel?.update(performance.now(), delta);
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
-        isNearPainButton() || isNearValleyButton() || !isNearItachi();
+        isNearPainButton() || isNearValleyButton() || valleyDuel?.near() || !isNearItachi();
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
     }
