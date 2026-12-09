@@ -196,7 +196,7 @@
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
     import { createSkyEffects } from './sky-effects.js';
-    import { createValleyDuel } from './valley-duel.js';
+    import { createValleyDuel, GIANT_ADJUST_STEP } from './valley-duel.js';
 
     document.querySelector('#credits').append(document.createElement('br'),
       'Sasuke Susanoo model: SASUKE SUSANNO Idle Fbx Pbr by Alien Haircut (NHI 377) - license: [fill in]');
@@ -2418,7 +2418,26 @@
         if (selected) console.log(`[Selected object] ${selected.name}: X ${selected.position.x.toFixed(3)}, Y ${selected.position.y.toFixed(3)}, Z ${selected.position.z.toFixed(3)}`);
         return;
       }
+      const selectedGiant = characters[selectedModelIndex];
+      if (valleyScene.active && ['susanoo', 'kurama'].includes(selectedGiant?.kind) &&
+        !event.ctrlKey && !event.metaKey && ['BracketLeft', 'BracketRight', 'Comma', 'Period', 'Numpad0'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) {
+          const step = GIANT_ADJUST_STEP * (event.altKey ? 0.1 : event.shiftKey ? 10 : 1);
+          const action = event.code === 'Numpad0' ? 'reset' : ['BracketLeft', 'BracketRight'].includes(event.code) ? 'height' : 'depth';
+          const direction = ['BracketLeft', 'Comma'].includes(event.code) ? -1 : 1;
+          valleyDuel?.adjustGiant(selectedGiant, action, step * direction);
+          updateModelSelection();
+        }
+        return;
+      }
       if (!modelPanel.hidden && handleModelPanelKey(event)) return;
+      if (event.code === 'F1' && !event.repeat && valleyScene.active && modelPanel.hidden &&
+        !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        valleyDuel?.nextViewPoint();
+        return;
+      }
       if (modelPanel.hidden && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
         ['Digit4', 'Digit5', 'Digit6', 'Digit9'].includes(event.code)) {
         event.preventDefault();
@@ -3245,6 +3264,7 @@
     }
 
     let valleyWeather = null;
+    let preparedValleyWeather = null;
     let valleyDuel = null;
 
     function createValleyStormClouds() {
@@ -3505,6 +3525,21 @@
 
     function startValleyWeather() {
       stopValleyWeather();
+      if (preparedValleyWeather) {
+        valleyWeather = preparedValleyWeather;
+        preparedValleyWeather = null;
+        const { group, ripples, lightning, cloudSky } = valleyWeather;
+        scene.add(group, ripples, lightning.root, cloudSky.root);
+        valleyWeather.started = performance.now();
+        valleyWeather.nextLightning = performance.now() + THREE.MathUtils.randFloat(...LIGHTNING_INTERVAL_SECONDS) * 1000;
+        valleyWeather.exitFade = 1;
+        valleyWeather.flash = 0;
+        valleyWeather.nextQuality = 0;
+        lightning.pairedAt = Infinity;
+        lightning.surfaceLight.intensity = 0;
+        for (const slot of lightning.slots) { slot.started = -Infinity; slot.flash = 0; }
+        return;
+      }
       const rainCount = 1800;
       const positions = new Float32Array(rainCount * 6);
       const seeds = Array.from({ length: rainCount }, () => ({
@@ -3535,24 +3570,12 @@
 
     function stopValleyWeather() {
       if (!valleyWeather) return;
-      const { group, rain, ripples, lightning, cloudSky } = valleyWeather;
+      const { group, ripples, lightning, cloudSky } = valleyWeather;
       cloudSky.root.removeFromParent();
-      cloudSky.root.children.forEach((dome) => dome.material.dispose());
-      cloudSky.geometry.dispose();
-      cloudSky.texture.dispose();
       group.removeFromParent();
       ripples.removeFromParent();
       lightning.root.removeFromParent();
-      lightning.root.traverse((object) => {
-        object.geometry?.dispose();
-        object.material?.dispose();
-      });
-      lightning.surfaceLight.dispose();
-      for (const mesh of [rain, ripples]) {
-        mesh.geometry.dispose();
-        mesh.material.dispose();
-      }
-      ripples.dispose();
+      preparedValleyWeather = valleyWeather;
       valleyWeather = null;
     }
 
@@ -5293,7 +5316,8 @@
         ? `\nNaruto: ${animation.clips[animation.index].name} | ${animation.paused ? 'paused' : 'playing'} | ${animationSpeeds[animation.speedIndex]}x | random ${animation.random ? 'on' : 'off'}${animation.calmIndices.length ? '' : ' (no alternate calm clips)'}`
         : '';
       modelSelection.textContent = (message || `Selected model: ${character?.group ? selected.name : 'none'}`) +
-        (selected ? `\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}` : '') + animationStatus;
+        (selected ? `\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}` : '') +
+        (['susanoo', 'kurama'].includes(character?.kind) ? `\n${valleyDuel.giantInfo(character)}` : '') + animationStatus;
       updateModelPanel();
     }
 
@@ -6018,6 +6042,10 @@
       if (!c?.group) { modelPanel.textContent = 'No model selected. Press I to select; Z closes.'; return; }
       if (c.duelEntity) {
         const selected = selectedObjectInfo();
+        if (['susanoo', 'kurama'].includes(c.kind)) {
+          modelPanel.textContent = `${c.name}\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}\n${valleyDuel.giantInfo(c)}\n[ / ]: height | , / .: closer / farther\nShift: 5 units | Alt: 0.05 units | Keypad 0: reset\nArrows / Ctrl keys: move | F: rotate | Q / E: size | 9 saves when panel closed`;
+          return;
+        }
         modelPanel.textContent = `${c.name}\nPosition X ${selected.position.x.toFixed(3)} Y ${selected.position.y.toFixed(3)} Z ${selected.position.z.toFixed(3)}\nArrows: X/Z | Page Up/Down: height | , / .: rotate | - / =: size | ${c.kind === 'button' ? '8' : '9'} saves when panel closed`;
         return;
       }
@@ -6481,6 +6509,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
       createNewLand();
       createNewLand(new THREE.Vector2(-1, 0), new THREE.Vector2(0, 20));
+      startValleyWeather();
+      stopValleyWeather();
+      renderer.initTexture(preparedValleyWeather.cloudSky.texture);
+      for (const group of [preparedValleyWeather.group, preparedValleyWeather.ripples,
+        preparedValleyWeather.lightning.root, preparedValleyWeather.cloudSky.root]) {
+        await renderer.compileAsync(group, camera, scene);
+      }
       valleyDuel = createValleyDuel({ scene, camera, player, characters, loader,
         getEnvironment: () => valleyScene,
         getQuality: () => valleyWeather?.quality ?? 1,
@@ -6514,6 +6549,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       window.__valleyInspect = { state: valleyScene, music, get audio() { return valleyAudio; }, get weather() { return valleyWeather; },
         duel: valleyDuel,
         get bufferReady() { return !!valleyAudioBuffers.rain && !!valleyAudioBuffers.earthquake; }, buffers: valleyAudioBuffers, controls };
+      document.querySelector('#tree-tool-help').append(' | F1 Valley viewpoints | Giant: [ / ] height, , / . closer/farther, Shift big, Alt tiny, Keypad 0 reset');
       queuePainEffects();
     }
 
@@ -11152,6 +11188,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
       renderer.render(scene, camera);
+      valleyDuel?.afterRender(renderer.domElement);
     }
 
 // ===== SAKURA AVENUE =====

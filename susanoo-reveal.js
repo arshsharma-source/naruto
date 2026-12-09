@@ -41,7 +41,6 @@ export async function createSusanooReveal({ parent, texture }) {
   const carrier = new THREE.Group();
   carrier.add(model);
   group.add(carrier);
-  parent.add(group);
   const meshes = [], wings = [], shaders = [];
   let head = null;
   model.traverse(object => {
@@ -138,7 +137,8 @@ export async function createSusanooReveal({ parent, texture }) {
   }
   function reset() {
     stop();
-    state.time = 0; state.age = -Infinity;
+    state.time = 0; state.age = -Infinity; state.progress = 0;
+    carrier.position.set(0, 0, 0);
     mixer?.setTime(0);
     const root = new THREE.Group();
     root.name = 'Susanoo removable chakra burst';
@@ -182,7 +182,7 @@ export async function createSusanooReveal({ parent, texture }) {
     state.time += Math.min(delta, 0.05);
     const progress = THREE.MathUtils.smootherstep(Math.min(age / SUSANOO_RISE_SECONDS, 1), 0, 1);
     state.progress = progress;
-    carrier.position.set(Math.sin(progress * Math.PI) * height * 0.12, -height * (1 - progress) + Math.sin(state.time * 0.65) * 3 * progress, 0);
+    carrier.position.set(0, 0, 0);
     mixer?.update(Math.min(delta, 0.05));
     for (const wing of wings) wing.bone.scale.copy(wing.scale).multiplyScalar(0.6 + progress * 0.4);
     if (!mixer) model.scale.y = scale * (1 + Math.sin(state.time * 0.8) * 0.005);
@@ -234,7 +234,9 @@ export async function createSusanooReveal({ parent, texture }) {
     }
     rainPositions.needsUpdate = true;
   }
-  cameraVolume();
   group.visible = false;
+  parent.add(group);
+  try { cameraVolume(); }
+  catch (error) { group.removeFromParent(); throw error; }
   return { state, reset, update, stop, facePosition, faceDirection, cameraVolume, protectCamera };
 }

@@ -170,8 +170,8 @@ export async function createKuramaReveal({ loader, parent, texture }) {
     poseTime = -Infinity;
     for (const sway of swayBones) { sway.bone.rotation.z -= sway.offset; sway.offset = 0; }
     model.scale.copy(restScale);
-    carrier.position.y = -height * 0.8;
-    carrier.scale.setScalar(KURAMA_START_SCALE_PERCENT / 100);
+    carrier.position.set(0, 0, 0);
+    carrier.scale.setScalar(1);
     mixer?.setTime(0);
     const root = new THREE.Group();
     root.name = 'Kurama chakra particles and glow';
@@ -206,8 +206,8 @@ export async function createKuramaReveal({ loader, parent, texture }) {
     if (age < 0 || !state.effects) return;
     state.revealed = true;
     state.progress = THREE.MathUtils.smootherstep(Math.min(age / KURAMA_RISE_SECONDS, 1), 0, 1);
-    carrier.position.y = -height * 0.8 * (1 - state.progress);
-    carrier.scale.setScalar(THREE.MathUtils.lerp(KURAMA_START_SCALE_PERCENT / 100, 1, state.progress));
+    carrier.position.set(0, 0, 0);
+    carrier.scale.setScalar(1);
     for (const mesh of meshes) {
       mesh.material.emissiveIntensity = enabled ? 0.35 : 0.08;
     }
