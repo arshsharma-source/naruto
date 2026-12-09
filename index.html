@@ -15,9 +15,13 @@
       background: linear-gradient(#27485caa, transparent 150px); cursor: pointer;
     }
     #instructions.hidden { display: none; }
-    #visitor-guide-start { width: min(540px, calc(100vw - 40px)); margin-top: 16px; padding: 12px 16px;
+    #visitor-guide-start { position: fixed; z-index: 2; top: 76px; left: 50%; transform: translateX(-50%);
+      width: min(540px, calc(100vw - 40px)); padding: 12px 16px; opacity: 1;
       color: #fff; background: #101820d9; border: 1px solid #ffffff55; font: 13px/1.6 system-ui, sans-serif;
-      letter-spacing: 0; text-align: left; text-shadow: 0 1px 5px #000; }
+      letter-spacing: 0; text-align: left; text-shadow: 0 1px 5px #000; pointer-events: none;
+      transition: opacity var(--start-guide-fade, 1s) ease; }
+    #visitor-guide-start.fading { opacity: 0; }
+    #visitor-guide-start[hidden] { display: none; }
     #visitor-guide-start strong { display: block; margin-bottom: 4px; font-size: 14px; }
     #visitor-guide-start ol { margin: 0; padding-left: 22px; }
     #debug-overlay, #tree-tool-help, #credits, #model-selection, #model-panel {
@@ -188,15 +192,15 @@
 <body>
   <div id="instructions">
     <span>Click to enter the Genjutsu. Use WASD to move and Space to jump.</span>
-    <div id="visitor-guide-start">
-      <strong>Visitor Guide</strong>
-      <ol>
-        <li>Explore the village, then go to 1 - PAIN SCENE</li>
-        <li>1 - PAIN SCENE: press Enter near the Pain button</li>
-        <li>2 - ITACHI STORY: press Enter near Itachi</li>
-        <li>3 - VALLEY OF THE END: press Enter near its button</li>
-      </ol>
-    </div>
+  </div>
+  <div id="visitor-guide-start">
+    <strong>Visitor Guide</strong>
+    <ol>
+      <li>Explore the village, then go to 1 - PAIN SCENE</li>
+      <li>1 - PAIN SCENE: press Enter near the Pain button</li>
+      <li>2 - ITACHI STORY: press Enter near Itachi</li>
+      <li>3 - VALLEY OF THE END: press Enter near its button</li>
+    </ol>
   </div>
   <div id="visitor-guide-labels" hidden aria-hidden="true">
     <div class="visitor-guide-label" data-guide-label="pain">1 - PAIN SCENE<span>Press Enter near the Pain button</span></div>
@@ -208,7 +212,7 @@
     <span id="visitor-guide-content">
       <span id="visitor-guide-text"></span>
       <span id="visitor-guide-distance"></span>
-      <span id="visitor-guide-toggle">8 hides guide</span>
+      <span id="visitor-guide-toggle">/ hide/show guide</span>
     </span>
   </aside>
   <textarea id="valley-position" aria-label="Valley placement" readonly hidden></textarea>
@@ -264,7 +268,11 @@
     import { USE_BAKED_WORLD_DATA, CUSTOM_SAKURA_TREES_DEFAULT, CANAL_PATH_DEFAULT,
       CANAL_WIDTHS_DEFAULT, MODEL_PLACEMENTS_DEFAULT } from './world-defaults.js';
 
-    const GUIDE_KEY = 'Digit8';
+    const GUIDE_KEY = 'Slash';
+    const START_GUIDE_SECONDS = 3.5;
+    const START_GUIDE_FADE_SECONDS = 1;
+    const EXPLORE_MIN_WALK_METERS = 150;
+    const EXPLORE_MAX_SECONDS = 60;
     const LABEL_HEIGHT_ABOVE = 4;
     const LABEL_FONT_SIZE = 18;
     const LABEL_COLOR = '#ffffff';
@@ -822,6 +830,7 @@
     controls.minPolarAngle = Math.PI / 180;
     controls.maxPolarAngle = Math.PI - Math.PI / 180;
     const overlay = document.querySelector('#instructions');
+    const visitorGuideStartPanel = document.querySelector('#visitor-guide-start');
     const visitorGuideLabels = new Map([...document.querySelectorAll('[data-guide-label]')]
       .map((label) => [label.dataset.guideLabel, label]));
     const visitorGuideLabelLayer = document.querySelector('#visitor-guide-labels');
@@ -831,11 +840,17 @@
     const visitorGuideArrow = document.querySelector('#visitor-guide-arrow');
     const visitorGuideCompleted = new Set();
     const visitorGuideTargetCache = new Map();
-    const visitorGuideWorldPoint = new THREE.Vector3();
     const visitorGuideDirection = new THREE.Vector3();
     let visitorGuideEnabled = HINT_SHOW_ON_START;
     let visitorGuidePainArc = null;
     let visitorGuideGenjutsu = null;
+    let visitorGuideStartTimer = 0;
+    let visitorGuideStartFadeTimer = 0;
+    let visitorExploreStartedAt = 0;
+    let visitorExploreDistance = 0;
+    let visitorExploreComplete = false;
+    let visitorExploreLastPosition = new THREE.Vector3();
+    visitorGuideStartPanel.style.setProperty('--start-guide-fade', `${START_GUIDE_FADE_SECONDS}s`);
     visitorGuideHint.hidden = !HINT_SHOW_ON_START;
     document.documentElement.style.setProperty('--label-color', LABEL_COLOR);
     document.documentElement.style.setProperty('--label-font-size', `${LABEL_FONT_SIZE}px`);
@@ -910,11 +925,48 @@
 
     overlay.addEventListener('click', () => {
       startMusic();
+      beginVisitorExploration();
+      scheduleVisitorGuideStartFade();
       overlay.classList.add('hidden');
       controls.lock();
     });
     controls.addEventListener('lock', () => overlay.classList.add('hidden'));
     controls.addEventListener('unlock', () => overlay.classList.remove('hidden'));
+
+    function hideVisitorGuideStart() {
+      if (visitorGuideStartTimer) clearTimeout(visitorGuideStartTimer);
+      if (visitorGuideStartFadeTimer) clearTimeout(visitorGuideStartFadeTimer);
+      visitorGuideStartTimer = visitorGuideStartFadeTimer = 0;
+      visitorGuideStartPanel.classList.remove('fading');
+      visitorGuideStartPanel.hidden = true;
+    }
+
+    function scheduleVisitorGuideStartFade(fadeDelaySeconds = START_GUIDE_SECONDS) {
+      if (visitorGuideStartTimer) clearTimeout(visitorGuideStartTimer);
+      if (visitorGuideStartFadeTimer) clearTimeout(visitorGuideStartFadeTimer);
+      if (!visitorGuideEnabled) {
+        hideVisitorGuideStart();
+        return;
+      }
+      visitorGuideStartPanel.hidden = false;
+      visitorGuideStartPanel.classList.remove('fading');
+      visitorGuideStartTimer = window.setTimeout(() => {
+        visitorGuideStartTimer = 0;
+        visitorGuideStartPanel.classList.add('fading');
+        visitorGuideStartFadeTimer = window.setTimeout(() => {
+          visitorGuideStartFadeTimer = 0;
+          visitorGuideStartPanel.hidden = true;
+          visitorGuideStartPanel.classList.remove('fading');
+        }, START_GUIDE_FADE_SECONDS * 1000);
+      }, fadeDelaySeconds * 1000);
+    }
+
+    function beginVisitorExploration() {
+      visitorExploreStartedAt = performance.now();
+      visitorExploreDistance = 0;
+      visitorExploreComplete = false;
+      visitorExploreLastPosition.copy(player.feet);
+    }
 
     function getVisitorGuideTarget(step) {
       const character = characters.find((entry) => entry.file === step.target && entry.group);
@@ -938,6 +990,16 @@
     function updateVisitorGuide() {
       const cinematicActive = painArcActive || !!painFlight || !!genjutsu || valleyScene.active ||
         !!valleyDuel?.state.pending || !!valleyDuel?.cameraActive;
+      if (visitorExploreStartedAt && !visitorExploreComplete) {
+        if (controls.isLocked && !cinematicActive) {
+          const walked = Math.hypot(player.feet.x - visitorExploreLastPosition.x,
+            player.feet.z - visitorExploreLastPosition.z);
+          if (walked <= 3) visitorExploreDistance += walked;
+        }
+        visitorExploreLastPosition.copy(player.feet);
+        if (visitorExploreDistance >= EXPLORE_MIN_WALK_METERS ||
+          (performance.now() - visitorExploreStartedAt) / 1000 >= EXPLORE_MAX_SECONDS) visitorExploreComplete = true;
+      }
       if (painArc && !painArc.previewOnly) visitorGuidePainArc = painArc;
       if (visitorGuidePainArc && !painArcActive) {
         if (visitorGuidePainArc.speechEnded) visitorGuideCompleted.add('pain');
@@ -975,11 +1037,14 @@
         visitorGuideArrow.hidden = true;
         return;
       }
+      if (!visitorExploreComplete) {
+        visitorGuideText.textContent = 'Next: Explore the village first. Walk around with WASD.';
+        visitorGuideDistance.textContent = `${Math.floor(visitorExploreDistance)} / ${EXPLORE_MIN_WALK_METERS} m walked`;
+        visitorGuideArrow.hidden = true;
+        return;
+      }
       visitorGuideArrow.hidden = false;
-      const isOpeningStep = next.id === 'pain' && visitorGuideCompleted.size === 0;
-      visitorGuideText.textContent = isOpeningStep
-        ? `Next: Explore the village, then go to ${next.label}`
-        : `Next: ${next.label}`;
+      visitorGuideText.textContent = next.id === 'pain' ? `Next: go to ${next.label}` : `Next: ${next.label}`;
       const target = getVisitorGuideTarget(next);
       if (!target) {
         visitorGuideDistance.textContent = 'Distance: -- m';
@@ -2669,7 +2734,18 @@
       if (event.code === GUIDE_KEY && !event.repeat && modelPanel.hidden &&
         !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault();
+        if (!visitorGuideStartPanel.hidden) hideVisitorGuideStart();
         visitorGuideEnabled = !visitorGuideEnabled;
+        if (visitorGuideEnabled) {
+          if (!visitorExploreStartedAt) {
+            visitorGuideStartPanel.hidden = false;
+            visitorGuideStartPanel.classList.remove('fading');
+          } else {
+            const elapsed = (performance.now() - visitorExploreStartedAt) / 1000;
+            const remaining = START_GUIDE_SECONDS + START_GUIDE_FADE_SECONDS - elapsed;
+            if (remaining > 0) scheduleVisitorGuideStartFade(Math.max(0, START_GUIDE_SECONDS - elapsed));
+          }
+        }
         visitorGuideLabelLayer.hidden = !visitorGuideEnabled;
         visitorGuideHint.hidden = !visitorGuideEnabled;
         return;
@@ -11467,6 +11543,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const delta = Math.min(clock.getDelta(), maximumFrameDelta);
       const time = performance.now();
       if (genjutsu) updateGenjutsu(time, delta);
+      updateVisitorGuide();
       if (genjutsu?.world) {
         updateDebugOverlay(delta);
         const state = genjutsu;
@@ -11534,7 +11611,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updatePainButton(performance.now(), delta);
       valleyDuel?.update(performance.now(), delta);
       updateValleyCinematicMusic();
-      updateVisitorGuide();
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
         isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
