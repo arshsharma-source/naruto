@@ -7010,6 +7010,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       createNewLand();
       createNewLand(new THREE.Vector2(-1, 0), new THREE.Vector2(0, 20));
       applyOutsideLandRamp();
+      createVillageClimbJoin();
       startValleyWeather();
       stopValleyWeather();
       renderer.initTexture(preparedValleyWeather.cloudSky.texture);
@@ -7092,6 +7093,12 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (!inNewLandRegion(x, z)) return null;
       const land = newLandColliders.find((collider) => collider.userData.sourceObject?.name === 'West land');
       if (!land) return null;
+      if (Math.hypot(x + 100.06, z - 72.68) <= 30) {
+        groundRaycaster.set(groundRayOrigin.set(x, referenceY + playerStepHeight, z), down);
+        groundRaycaster.far = playerStepHeight + below;
+        const hits = groundRaycaster.intersectObjects(newLandColliders, false).filter((hit) => hit.face && hit.face.normal.y >= 0.55);
+        if (hits.length) return hits[0].point.y;
+      }
       groundRaycaster.set(groundRayOrigin.set(x, referenceY + 1, z), down);
       groundRaycaster.far = 1 + below;
       const hits = groundRaycaster.intersectObject(land, false).filter((hit) => hit.face && hit.face.normal.y > 0);
@@ -7208,6 +7215,135 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         geometry.boundsTree?.refit();
       }
       console.info(`[Outside ramp] Joined all three starts to original terrain at X ${target.x.toFixed(2)}, Y ${target.y.toFixed(2)}, Z ${target.z.toFixed(2)}; grade ${rampGrade.toFixed(3)}.`);
+    }
+
+    function createVillageClimbJoin() {
+      const center = new THREE.Vector3(-100.06, -1.73, 72.68);
+      const grass = newLandColliders.find((collider) => collider.userData.sourceObject?.name === 'New land');
+      if (!grass) return;
+      const ray = new THREE.Raycaster();
+      const sample = (meshes, x, z, village) => {
+        if (Math.hypot(x - center.x, z - center.z) > 30) return null;
+        ray.set(new THREE.Vector3(x, center.y + 1, z), down);
+        ray.far = 3;
+        return ray.intersectObjects(meshes, false).find((hit) => hit.face &&
+          wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y >= (village ? 0.9 : 0.55) &&
+          (!village || hit.object.userData.sourceObject?.name.startsWith('NB_GP_Terrain003')) &&
+          Math.abs(hit.point.y - center.y) < (village ? 0.8 : 2));
+      };
+      const sampleRow = (z) => {
+        let village = null;
+        for (let distance = 0; distance <= 8 && !village; distance += 0.25) {
+          for (const sign of distance ? [1, -1] : [1]) {
+            const x = center.x + distance * sign;
+            const hit = sample(villageSolidMeshes, x, z, true);
+            if (hit) { village = { x, y: hit.point.y }; break; }
+          }
+        }
+        if (!village) return null;
+        while (village.x > center.x - 30) {
+          const x = village.x - 0.1;
+          const hit = sample(villageSolidMeshes, x, z, true);
+          if (!hit) break;
+          village = { x, y: hit.point.y };
+        }
+        for (let x = village.x - 0.1; x >= village.x - 5; x -= 0.1) {
+          const hit = sample([grass], x, z, false);
+          if (hit && Math.abs(hit.point.y - village.y) <= 0.6) {
+            return { z, village, grass: { x, y: hit.point.y } };
+          }
+        }
+        return null;
+      };
+      const middle = sampleRow(center.z);
+      if (!middle) {
+        console.warn('[Village climb] Could not measure the grass-to-village gap.');
+        return;
+      }
+      const rows = [middle];
+      for (const direction of [-1, 1]) {
+        for (let step = 1; step <= 120; step++) {
+          const row = sampleRow(center.z + direction * step * 0.25);
+          if (!row) break;
+          rows.push(row);
+        }
+      }
+      rows.sort((first, second) => first.z - second.z);
+      if (rows.length < 2) return;
+      const west = newLandColliders.find((collider) => collider.userData.sourceObject?.name === 'West land');
+      const rampRows = rows.map((row) => {
+        if (!west) return null;
+        let upper = row.grass;
+        while (Math.hypot(upper.x - 0.1 - center.x, row.z - center.z) <= 30) {
+          const x = upper.x - 0.1;
+          const hit = sample([grass], x, row.z, false);
+          if (!hit) break;
+          upper = { x, y: hit.point.y };
+        }
+        for (let distance = 0.25; distance <= 30; distance += 0.25) {
+          const x = upper.x - distance;
+          if (Math.hypot(x - center.x, row.z - center.z) > 30) break;
+          ray.set(new THREE.Vector3(x, center.y + 1, row.z), down);
+          ray.far = 10;
+          const hit = ray.intersectObject(west, false).find((candidate) => candidate.face && candidate.face.normal.y >= 0.55);
+          if (!hit) continue;
+          const rise = upper.y - hit.point.y;
+          if (rise >= 0 && rise / distance <= 0.35) {
+            return { z: row.z, grass: { x, y: hit.point.y }, village: upper };
+          }
+        }
+        return null;
+      });
+      const addJoin = (joinRows, name) => {
+        const positions = [], colors = [], uvs = [], blends = [], indices = [];
+        const grassColor = new THREE.Color(0x60894b);
+        const dirtColor = new THREE.Color(0x806f50);
+        const color = new THREE.Color();
+        for (const row of joinRows) {
+          if (!row) {
+            positions.push(center.x, center.y, center.z, center.x, center.y, center.z);
+            colors.push(0, 0, 0, 0, 0, 0);
+            uvs.push(0, 0, 0, 0);
+            blends.push(1, 1);
+            continue;
+          }
+          for (const point of [row.grass, row.village]) {
+            const x = point.x, z = row.z;
+            positions.push(x, point.y, z);
+            const variation = 0.88 + 0.12 * Math.sin(x * 0.17) * Math.cos(z * 0.13) + 0.05 * Math.sin(x * 0.39 + z * 0.22);
+            const dirt = THREE.MathUtils.smoothstep(Math.sin(x * 0.11 + 1) * Math.cos(z * 0.12), 0.82, 0.97) * 0.45;
+            color.copy(grassColor).multiplyScalar(variation).lerp(dirtColor, dirt);
+            colors.push(color.r, color.g, color.b);
+            uvs.push(0, 0);
+            blends.push(1);
+          }
+        }
+        for (let row = 0; row < joinRows.length - 1; row++) {
+          if (!joinRows[row] || !joinRows[row + 1]) continue;
+          const index = row * 2;
+          indices.push(index, index + 2, index + 1, index + 1, index + 2, index + 3);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setAttribute('localGrassColor', new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.setAttribute('landBlend', new THREE.Float32BufferAttribute(blends, 1));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        geometry.computeBoundsTree();
+        const join = new THREE.Mesh(geometry, grass.userData.sourceObject.material);
+        join.name = name;
+        scene.add(join);
+        const collider = new THREE.Mesh(geometry, colliderMaterial);
+        collider.matrixAutoUpdate = false;
+        collider.updateMatrixWorld(true);
+        collider.userData.sourceObject = join;
+        solidMeshes.push(collider);
+        newLandColliders.push(collider);
+      };
+      addJoin(rows, 'Village climb grass join');
+      addJoin(rampRows, 'Village climb grass ramp');
     }
 
     function createNewLand(extensionDirection = null, extensionOrigin = null) {
