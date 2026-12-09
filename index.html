@@ -197,6 +197,8 @@
     import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh';
     import { createSkyEffects } from './sky-effects.js';
     import { createValleyDuel, GIANT_ADJUST_STEP } from './valley-duel.js';
+    import { USE_BAKED_WORLD_DATA, CUSTOM_SAKURA_TREES_DEFAULT, CANAL_PATH_DEFAULT,
+      CANAL_WIDTHS_DEFAULT, MODEL_PLACEMENTS_DEFAULT } from './world-defaults.js';
 
     document.querySelector('#credits').append(document.createElement('br'),
       'Sasuke Susanoo model: SASUKE SUSANNO Idle Fbx Pbr by Alien Haircut (NHI 377) - license: [fill in]');
@@ -5323,12 +5325,16 @@
 
     function readModelPlacements() {
       let saved = null;
-      try {
-        saved = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || 'null');
-        localStorage.removeItem('genjutsu.sasukePlacement.v1');
-      } catch (error) {
-        console.error('[Models] Could not read saved placements.', error);
-        updateModelSelection('Model placement storage could not be read; see console.');
+      if (USE_BAKED_WORLD_DATA) {
+        saved = MODEL_PLACEMENTS_DEFAULT;
+      } else {
+        try {
+          saved = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || 'null');
+          localStorage.removeItem('genjutsu.sasukePlacement.v1');
+        } catch (error) {
+          console.error('[Models] Could not read saved placements.', error);
+          updateModelSelection('Model placement storage could not be read; see console.');
+        }
       }
       return MODEL_PLACEMENTS.map((defaults) => {
         const stored = saved?.[defaults.file];
@@ -11953,7 +11959,9 @@ function persistCanalWidths() {
 
 function loadCanalWidths() {
   try {
-    const stored = JSON.parse(localStorage.getItem(CANAL_WIDTH_STORAGE_KEY));
+    const stored = USE_BAKED_WORLD_DATA
+      ? CANAL_WIDTHS_DEFAULT
+      : JSON.parse(localStorage.getItem(CANAL_WIDTH_STORAGE_KEY));
     if (Array.isArray(stored) && stored.length === CANAL_PATH.length &&
         stored.every((width) => Number.isFinite(width))) {
       CANAL_WIDTHS.splice(0, CANAL_WIDTHS.length, ...stored);
@@ -12051,11 +12059,15 @@ function persistCanalPath() {
 
 function loadCanalPath() {
   let savedPath = null;
-  try {
-    const stored = localStorage.getItem(CANAL_STORAGE_KEY);
-    if (stored !== null) savedPath = JSON.parse(stored);
-  } catch (error) {
-    console.error('Could not load canal waypoints from localStorage.', error);
+  if (USE_BAKED_WORLD_DATA) {
+    savedPath = CANAL_PATH_DEFAULT;
+  } else {
+    try {
+      const stored = localStorage.getItem(CANAL_STORAGE_KEY);
+      if (stored !== null) savedPath = JSON.parse(stored);
+    } catch (error) {
+      console.error('Could not load canal waypoints from localStorage.', error);
+    }
   }
   if (savedPath !== null) {
     if (!Array.isArray(savedPath) ||
@@ -12705,11 +12717,15 @@ function addCustomSakuraTree(x, z, seed = Math.floor(Math.random() * 0xffffffff)
 
 function loadCustomSakuraTrees() {
   let savedTrees = [];
-  try {
-    const stored = localStorage.getItem(CUSTOM_SAKURA_STORAGE_KEY);
-    if (stored !== null) savedTrees = JSON.parse(stored);
-  } catch (error) {
-    console.error('Could not load custom sakura trees from localStorage.', error);
+  if (USE_BAKED_WORLD_DATA) {
+    savedTrees = CUSTOM_SAKURA_TREES_DEFAULT;
+  } else {
+    try {
+      const stored = localStorage.getItem(CUSTOM_SAKURA_STORAGE_KEY);
+      if (stored !== null) savedTrees = JSON.parse(stored);
+    } catch (error) {
+      console.error('Could not load custom sakura trees from localStorage.', error);
+    }
   }
   if (!Array.isArray(savedTrees)) {
     console.error('Saved custom sakura trees must be an array.');

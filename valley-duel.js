@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createSafeCamera, CAMERA_FOV_DEGREES } from './cinematic-camera.js';
 import { createKuramaReveal, KURAMA_RISE_SECONDS,
   KURAMA_CAMERA_SHAKE_SECONDS, STORM_SOUND_BOOST_PERCENT } from './kurama-reveal.js';
+import { USE_BAKED_WORLD_DATA, VALLEY_DUEL_DEFAULT } from './world-defaults.js';
 
 export const CAMERA_TURN_SECONDS = 1.5;
 export const LOOK_DIRECTION_DEGREES = 11.3;
@@ -75,13 +76,18 @@ const layoutVersion = () => GIANT_LAYOUT_VERSION;
 export function createValleyDuel({ scene, camera, player, characters, loader, getEnvironment,
   getValley, getQuality, getAudio, getAudioTime, getObstacles, setCinematicMode, requestLightning, setStormBoost, warmup, isBlocked, notify }) {
   let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
-  catch { notify('Naruto Sasuke placements could not be read; using defaults.'); }
+  if (USE_BAKED_WORLD_DATA) {
+    saved = VALLEY_DUEL_DEFAULT || {};
+  } else {
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
+    catch { notify('Naruto Sasuke placements could not be read; using defaults.'); }
+  }
   const entries = [];
   function register(name, id, group, kind) {
     const entry = { name, file: `valley-duel-${id}`, group, duelEntity: true, kind,
       x: 0, y: 0, z: 0, offset: 0, rotation: 0, scale: 1, duelId: id };
-    restore(group, ['susanoo', 'kurama'].includes(id) && saved[id]?.layoutVersion !== layoutVersion(id) ? null : saved[id]);
+    restore(group, ['susanoo', 'kurama'].includes(id) && !USE_BAKED_WORLD_DATA &&
+      saved[id]?.layoutVersion !== layoutVersion(id) ? null : saved[id]);
     sync(entry);
     entries.push(entry);
     characters.push(entry);
