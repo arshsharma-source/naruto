@@ -198,10 +198,12 @@
     import { createSkyEffects } from './sky-effects.js';
     import { createValleyDuel } from './valley-duel.js';
 
-    document.querySelector('#tree-tool-help').append(' | 4 jump to Valley button | 5 save Valley button | 6 replay Valley cinematic | Tab skip cinematic | 9 save Valley cast/heads (panel closed)');
+    document.querySelector('#tree-tool-help').append(' | Enter at Valley button: enter/leave (after cinematic) | 4 jump to Valley button | 5 save Valley button | 6 replay Valley cinematic | Tab skip cinematic | 9 save Valley cast/heads (panel closed)');
     document.querySelector('#credits').append(document.createElement('br'),
       'Valley Sasuke Hebi model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]',
       document.createElement('br'), 'Valley Naruto model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]');
+    document.querySelector('#credits').append(document.createElement('br'),
+      'Kurama 3D model: Kurama by Witsanu Superball (Sketchfab) - license: [fill in]');
 
     const NEW_LAND_WIDTH = 80;
     const NEW_LAND_LENGTH = 100;
@@ -2353,7 +2355,7 @@
         if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && isNearValleyButton()) {
           event.preventDefault();
           listener.context.resume().catch((error) => console.warn('[Valley] Audio unlock:', error.message));
-          if (!valleyScene.active) toggleValley();
+          if (!valleyScene.active || (!valleyDuel?.cameraActive && !valleyDuel?.state.pending)) toggleValley();
           return;
         }
         if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
@@ -3915,7 +3917,7 @@
       const button = characters.find((character) => character.valleyButton && character.group);
       const pain = characters.find((character) => character.proceduralButton && !character.valleyButton && character.group);
       const distance = button?.group.position.distanceTo(player.feet) ?? Infinity;
-      return distance <= 3 && (!pain || distance < pain.group.position.distanceTo(player.feet));
+      return distance <= ENTER_RANGE && (!isNearPainButton() || distance < pain.group.position.distanceTo(player.feet));
     }
 
     function createPainEyes() {
@@ -5267,7 +5269,9 @@
         const valleyNear = isNearValleyButton();
         const show = !genjutsu && controls.isLocked && modelPanel.hidden && (valleyNear || isNearPainButton());
         painMessage.hidden = !show;
-        if (show) painMessage.textContent = valleyNear ? 'Press Enter for Valley of the End' : 'Press Enter to awaken Pain';
+        if (show) painMessage.textContent = valleyNear
+          ? (valleyScene.active ? 'Press Enter to leave Valley of the End' : 'Press Enter for Valley of the End')
+          : 'Press Enter to awaken Pain';
       }
       const valleyButton = characters.find((character) => character.valleyButton && character.group);
       if (valleyButton) {
@@ -6487,6 +6491,12 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           targetVelocity.set(0, 0);
         },
         requestLightning: () => { if (valleyWeather && valleyScene.effectsEnabled) valleyWeather.lightning.testRequested = true; },
+        setStormBoost: (factor) => {
+          if (!valleyAudio) return;
+          const now = listener.context.currentTime;
+          valleyAudio.rainGain.gain.cancelScheduledValues(now);
+          valleyAudio.rainGain.gain.setTargetAtTime(RAIN_VOLUME * factor, now, 0.18);
+        },
         getValley: () => characters.find((character) => character.valley && character.group),
         isBlocked: () => !!(painArcActive || genjutsu || painFlight || painStorm.restoring),
         notify: updateModelSelection });
