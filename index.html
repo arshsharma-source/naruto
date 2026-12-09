@@ -3461,22 +3461,6 @@
       });
     }
     const optionalPainAudio = {};
-    for (const [kind, file] of [
-      ['feelPain', 'pain_feel_pain.mp3'],
-      ['rinnegan', 'rinnegan_sound.mp3'],
-      ['destructionAudio', 'destruction_sound.mp3']
-    ]) {
-      fetch(`./${file}`).then((response) => {
-        if (response.status === 404) {
-          console.info(`[Pain arc] Optional audio not found: ${file}; using synthesized sound where needed.`);
-          return null;
-        }
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.arrayBuffer();
-      }).then((data) => data && listener.context.decodeAudioData(data))
-        .then((buffer) => { if (buffer) optionalPainAudio[kind] = buffer; })
-        .catch((error) => console.error(`[Pain arc] Could not load ${file}.`, error));
-    }
     let narutoAnimation = null;
     let selectedModelIndex = 0;
     let selectedValleyObject = null;
@@ -10023,26 +10007,6 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         audio.filter.frequency.setTargetAtTime(chapter === 4 ? 1700 : 420, now, 0.3);
         audio.ambient.gain.setTargetAtTime(chapter ? STORY_AMBIENT_VOLUME : 0, now, 0.67);
         audio.nextCue = now + 1;
-        if (chapter) {
-          const abort = new AbortController(); audio.abort = abort;
-          const load = Object.hasOwn(audio.fileStatus, chapter) ? audio.fileStatus[chapter] : fetch(`./story_ambient_${chapter}.mp3`, { signal: abort.signal })
-            .then((response) => response.ok ? response.arrayBuffer() : null)
-            .then((buffer) => buffer ? audio.context.decodeAudioData(buffer) : null);
-          Promise.resolve(load).then((buffer) => {
-            if (abort.signal.aborted || story.stopped || audio.chapter !== chapter) return;
-            audio.fileStatus[chapter] = buffer;
-            if (!buffer) return;
-            for (const retired of audio.retiring) if (retired.chapter === chapter) {
-              try { retired.source.stop(); } catch (error) {}
-            }
-            const source = audio.context.createBufferSource(); source.buffer = buffer; source.loop = true;
-            const gain = audio.context.createGain(); gain.gain.value = 0;
-            source.connect(gain); gain.connect(audio.ambient); source.start();
-            gain.gain.setTargetAtTime(1, audio.context.currentTime, 0.67);
-            audio.synth.gain.setTargetAtTime(0, audio.context.currentTime, 0.67);
-            audio.fileSource = source; audio.fileGain = gain; audio.fileChapter = chapter;
-          }).catch((error) => { if (error.name !== 'AbortError') console.warn('[Story audio] Ambient unavailable:', error.message); });
-        }
       }
       const elapsed = chapter ? (time - story.activeAt) / 1000 : 0;
       if (chapter === 6 && elapsed >= 7) audio.ambient.gain.setTargetAtTime(0, now, 0.67);
