@@ -83,6 +83,16 @@
     #story-title-name { display: block; margin: 8px 18px 0; font-size: 42px; line-height: 1.2; }
     #story-opening, #story-exit { position: fixed; inset: 0; display: grid; place-items: center; text-align: center;
       pointer-events: none; opacity: 0; color: #f1d9d8; font: 42px/1.2 Georgia, serif; text-shadow: 0 2px 12px #000; }
+    #valley-thanks { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+      padding: 24px; color: #fff; text-align: center; pointer-events: none; opacity: 0;
+      transition: opacity var(--thanks-fade-out, 2s) ease; }
+    #valley-thanks[hidden] { display: none; }
+    #valley-thanks.visible { opacity: 1; transition-duration: var(--thanks-fade-in, 2s); }
+    #valley-thanks-content { max-width: min(900px, calc(100vw - 40px));
+      text-shadow: 0 2px 7px rgba(0, 0, 0, .95), 0 0 14px rgba(255, 255, 255, .45), 0 0 30px rgba(255, 255, 255, .25); }
+    #valley-thanks-title { font: var(--thanks-font-size, 42px)/1.2 Georgia, 'Times New Roman', serif; }
+    #valley-thanks-subtitle { margin-top: 12px; font: 20px/1.4 Georgia, 'Times New Roman', serif; }
+    #valley-thanks-prompt { margin-top: 22px; font: 12px/1.4 Georgia, 'Times New Roman', serif; }
     #story-opening { z-index: 6; }
     #story-opening img { position: absolute; width: min(65vh, 85vw); opacity: .14; }
     #story-opening span { position: relative; margin: 0 20px; }
@@ -165,6 +175,13 @@
   <div id="story-media-status" hidden aria-live="polite"></div>
   <div id="story-opening" aria-live="polite"><img alt=""><span>The Story of Itachi Uchiha</span></div>
   <div id="story-exit" aria-live="polite"></div>
+  <div id="valley-thanks" hidden aria-hidden="true">
+    <div id="valley-thanks-content">
+      <div id="valley-thanks-title"></div>
+      <div id="valley-thanks-subtitle"></div>
+      <div id="valley-thanks-prompt"></div>
+    </div>
+  </div>
   <div id="story-title" aria-live="polite"><span id="story-title-number" aria-hidden="true"></span><span id="story-title-label"></span><span id="story-title-name"></span></div>
   <div id="story-subtitle" aria-live="polite"></div>
   <div id="story-bars" aria-hidden="true"></div><div id="story-night-vignette" aria-hidden="true"></div>
@@ -199,6 +216,46 @@
     import { createValleyDuel, GIANT_ADJUST_STEP } from './valley-duel.js';
     import { USE_BAKED_WORLD_DATA, CUSTOM_SAKURA_TREES_DEFAULT, CANAL_PATH_DEFAULT,
       CANAL_WIDTHS_DEFAULT, MODEL_PLACEMENTS_DEFAULT } from './world-defaults.js';
+
+    const THANKS_TEXT = 'Thank you for visiting my world';
+    const THANKS_SUBTEXT = 'Created by Arsh Sharma';
+    const THANKS_FADE_IN_SECONDS = 2;
+    const THANKS_HOLD_SECONDS = 6;
+    const THANKS_FADE_OUT_SECONDS = 2;
+    const THANKS_FONT_SIZE = 42;
+    const VALLEY_MUSIC_FILE = './akatsuki_battle.mp3';
+    const VALLEY_MUSIC_VOLUME_PERCENT = 60;
+    const VALLEY_MUSIC_FADE_IN_SECONDS = 2;
+    const VALLEY_MUSIC_FADE_OUT_SECONDS = 2;
+    const VALLEY_MUSIC_LOOP = true;
+    const valleyCinematicMusic = new Audio(VALLEY_MUSIC_FILE);
+    const valleyThanksOverlay = document.querySelector('#valley-thanks');
+    valleyThanksOverlay.querySelector('#valley-thanks-title').textContent = THANKS_TEXT;
+    valleyThanksOverlay.querySelector('#valley-thanks-subtitle').textContent = THANKS_SUBTEXT;
+    valleyThanksOverlay.querySelector('#valley-thanks-prompt').textContent = 'Press C for credits';
+    valleyThanksOverlay.style.setProperty('--thanks-fade-in', `${THANKS_FADE_IN_SECONDS}s`);
+    valleyThanksOverlay.style.setProperty('--thanks-fade-out', `${THANKS_FADE_OUT_SECONDS}s`);
+    valleyThanksOverlay.style.setProperty('--thanks-font-size', `${THANKS_FONT_SIZE}px`);
+    valleyCinematicMusic.id = 'valley-cinematic-music';
+    valleyCinematicMusic.hidden = true;
+    valleyCinematicMusic.setAttribute('aria-hidden', 'true');
+    valleyCinematicMusic.preload = 'auto';
+    valleyCinematicMusic.loop = VALLEY_MUSIC_LOOP;
+    valleyCinematicMusic.volume = 1;
+    document.body.append(valleyCinematicMusic);
+    valleyCinematicMusic.load();
+    const valleyMusicContext = new AudioContext();
+    const valleyMusicSource = valleyMusicContext.createMediaElementSource(valleyCinematicMusic);
+    const valleyMusicGain = valleyMusicContext.createGain();
+    valleyMusicGain.gain.value = 0;
+    valleyMusicSource.connect(valleyMusicGain);
+    valleyMusicGain.connect(valleyMusicContext.destination);
+    let valleyMusicFadeTimeout = 0;
+    let valleyMusicSession = false;
+    let valleyMusicCinematicObserved = false;
+    let valleyThanksTimer = 0;
+    let valleyThanksFinishTimer = 0;
+    let valleyThanksShowing = false;
 
     document.querySelector('#credits').append(document.createElement('br'),
       'Sasuke Susanoo model: SASUKE SUSANNO Idle Fbx Pbr by Alien Haircut (NHI 377) - license: [fill in]');
@@ -2281,6 +2338,7 @@
         if (genjutsu?.world?.story?.audio) genjutsu.world.story.audio.master.gain.value = painAudioMuted ? 0 : 1;
         if (painArc?.master) painArc.master.gain.value = painAudioMuted ? 0 : PAIN_AUDIO_VOLUME;
         for (const audio of valleyAudioInstances) audio.mute.gain.value = painAudioMuted ? 0 : 1;
+        valleyCinematicMusic.muted = painAudioMuted;
         if (painAudioMuted) stopFadingPainAudio();
         console.log(`[Pain arc] Cinematic audio ${painAudioMuted ? 'muted' : 'on'}.`);
         return;
@@ -2315,6 +2373,7 @@
       if (event.code === 'Tab' && !event.repeat && valleyScene.active && (valleyDuel?.cameraActive || valleyDuel?.state.pending)) {
         event.preventDefault();
         valleyDuel.skip();
+        stopValleyCinematicMusic();
         return;
       }
       if (valleyDuel?.cameraActive && !['F2', 'F3', 'F4', 'Backspace', 'Insert', 'Digit3', 'Digit6', 'Digit9'].includes(event.code)) {
@@ -2360,7 +2419,17 @@
         if (event.code === 'Enter' && controls.isLocked && modelPanel.hidden && isNearValleyButton()) {
           event.preventDefault();
           listener.context.resume().catch((error) => console.warn('[Valley] Audio unlock:', error.message));
-          if (!valleyScene.active || (!valleyDuel?.cameraActive && !valleyDuel?.state.pending)) toggleValley();
+          if (valleyThanksShowing) {
+            toggleValley();
+            const restartValley = () => {
+              if (painStorm.restoring) {
+                window.setTimeout(restartValley, 50);
+                return;
+              }
+              if (!valleyScene.active) toggleValley();
+            };
+            window.setTimeout(restartValley, 0);
+          } else if (!valleyScene.active || (!valleyDuel?.cameraActive && !valleyDuel?.state.pending)) toggleValley();
           return;
         }
         if (event.code === 'F9' || (controls.isLocked && modelPanel.hidden && isNearPainButton())) {
@@ -2451,7 +2520,9 @@
         event.preventDefault();
         if (event.code === 'Digit4') jumpToValleyButton();
         else if (event.code === 'Digit5') { saveModelPlacements(); updateModelSelection('Valley button position saved.'); }
-        else if (event.code === 'Digit6') valleyDuel?.start();
+        else if (event.code === 'Digit6') {
+          if (valleyDuel?.start()) startValleyCinematicMusic();
+        }
         else valleyDuel?.save('cast');
         return;
       }
@@ -2800,6 +2871,105 @@
     let painFlight = null;
     let painExit = null;
     let painAudioMuted = false;
+
+    function fadeValleyCinematicMusic(targetVolume, duration, onComplete) {
+      if (valleyMusicFadeTimeout) clearTimeout(valleyMusicFadeTimeout);
+      const gain = valleyMusicGain.gain;
+      const now = valleyMusicContext.currentTime;
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else {
+        const currentVolume = gain.value;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(currentVolume, now);
+      }
+      gain.linearRampToValueAtTime(targetVolume, now + duration);
+      valleyMusicFadeTimeout = onComplete
+        ? window.setTimeout(() => {
+          valleyMusicFadeTimeout = 0;
+          onComplete();
+        }, duration * 1000)
+        : 0;
+    }
+
+    function startValleyCinematicMusic() {
+      hideValleyThanks();
+      if (valleyMusicFadeTimeout) clearTimeout(valleyMusicFadeTimeout);
+      valleyMusicFadeTimeout = 0;
+      valleyMusicSession = true;
+      valleyMusicCinematicObserved = false;
+      valleyCinematicMusic.pause();
+      valleyCinematicMusic.currentTime = 0;
+      valleyCinematicMusic.loop = VALLEY_MUSIC_LOOP;
+      const now = valleyMusicContext.currentTime;
+      valleyMusicGain.gain.cancelScheduledValues(now);
+      valleyMusicGain.gain.setValueAtTime(0, now);
+      valleyCinematicMusic.muted = painAudioMuted;
+      valleyMusicContext.resume().catch((error) => console.error('[Valley music] Could not resume audio.', error));
+      const playback = valleyCinematicMusic.play();
+      playback?.catch((error) => console.error('[Valley music] Could not start playback.', error));
+      fadeValleyCinematicMusic(VALLEY_MUSIC_VOLUME_PERCENT / 100, VALLEY_MUSIC_FADE_IN_SECONDS);
+    }
+
+    function stopValleyCinematicMusic(immediate = false) {
+      if (!valleyMusicSession && valleyCinematicMusic.paused) return;
+      valleyMusicSession = false;
+      valleyMusicCinematicObserved = false;
+      if (immediate) {
+        if (valleyMusicFadeTimeout) clearTimeout(valleyMusicFadeTimeout);
+        valleyMusicFadeTimeout = 0;
+        const now = valleyMusicContext.currentTime;
+        if (valleyMusicGain.gain.cancelAndHoldAtTime) valleyMusicGain.gain.cancelAndHoldAtTime(now);
+        else valleyMusicGain.gain.cancelScheduledValues(now);
+        valleyMusicGain.gain.setValueAtTime(0, now);
+        valleyCinematicMusic.pause();
+        valleyCinematicMusic.currentTime = 0;
+        return;
+      }
+      fadeValleyCinematicMusic(0, VALLEY_MUSIC_FADE_OUT_SECONDS, () => {
+        if (valleyMusicSession) return;
+        valleyCinematicMusic.pause();
+        valleyCinematicMusic.currentTime = 0;
+      });
+    }
+
+    function hideValleyThanks() {
+      if (valleyThanksTimer) clearTimeout(valleyThanksTimer);
+      if (valleyThanksFinishTimer) clearTimeout(valleyThanksFinishTimer);
+      valleyThanksTimer = valleyThanksFinishTimer = 0;
+      valleyThanksShowing = false;
+      valleyThanksOverlay.classList.remove('visible');
+      valleyThanksOverlay.hidden = true;
+      valleyThanksOverlay.setAttribute('aria-hidden', 'true');
+    }
+
+    function showValleyThanks() {
+      hideValleyThanks();
+      valleyThanksShowing = true;
+      valleyThanksOverlay.hidden = false;
+      valleyThanksOverlay.setAttribute('aria-hidden', 'false');
+      requestAnimationFrame(() => {
+        if (valleyThanksShowing) valleyThanksOverlay.classList.add('visible');
+      });
+      valleyThanksTimer = window.setTimeout(() => {
+        valleyThanksTimer = 0;
+        if (!valleyThanksShowing) return;
+        valleyThanksOverlay.classList.remove('visible');
+        stopValleyCinematicMusic();
+        valleyThanksFinishTimer = window.setTimeout(() => {
+          valleyThanksFinishTimer = 0;
+          if (valleyThanksShowing && valleyScene.active) toggleValley();
+        }, THANKS_FADE_OUT_SECONDS * 1000);
+      }, (THANKS_FADE_IN_SECONDS + THANKS_HOLD_SECONDS) * 1000);
+    }
+
+    function updateValleyCinematicMusic() {
+      if (!valleyMusicSession) return;
+      if (valleyDuel?.cameraActive) valleyMusicCinematicObserved = true;
+      else if (valleyMusicCinematicObserved) {
+        valleyMusicCinematicObserved = false;
+        showValleyThanks();
+      }
+    }
     let preparedDestruction = null;
     let preparedEyes = null;
     let preparedFlight = null;
@@ -3670,7 +3840,10 @@
     }
 
     function resetValleyScene(immediateAudio = true) {
+      const endingWasShowing = valleyThanksShowing;
+      hideValleyThanks();
       valleyDuel?.stop();
+      stopValleyCinematicMusic(endingWasShowing);
       stopValleyAudio(immediateAudio);
       stopValleyWeather();
       const valley = characters.find((character) => character.valley);
@@ -3688,7 +3861,10 @@
       }
       valleyScene.active = !valleyScene.active;
       if (!valleyScene.active) {
+        const endingWasShowing = valleyThanksShowing;
+        hideValleyThanks();
         valleyDuel?.stop();
+        stopValleyCinematicMusic(endingWasShowing);
         stopValleyAudio();
         valleyScene.turn = null;
         return;
@@ -3701,6 +3877,7 @@
           sunOpacity: [sunCore, sunHalo, sunOuterGlow].map((sprite) => sprite.material.opacity)
         };
       }
+      startValleyCinematicMusic();
       startValleyAudio();
       startValleyWeather();
       valleyScene.storm = Math.max(valleyScene.storm, 0.45);
@@ -11178,7 +11355,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         return;
       }
-      if (!painArcActive && !genjutsu && !valleyDuel?.cameraActive && !valleyDuel?.viewpointEditing) updatePlayer(delta);
+      if (!painArcActive && !genjutsu && !valleyDuel?.cameraActive && !valleyDuel?.viewpointEditing && !valleyThanksShowing) updatePlayer(delta);
       updatePetals(performance.now(), delta);
       updateSakuraWind(performance.now());
       updateCanalWater(delta);
@@ -11191,6 +11368,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       updateItachiMandala(time * 0.001, delta);
       updatePainButton(performance.now(), delta);
       valleyDuel?.update(performance.now(), delta);
+      updateValleyCinematicMusic();
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
         isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
