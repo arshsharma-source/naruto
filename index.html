@@ -492,6 +492,15 @@
     const HOKAGE_OFFICE_HIDDEN_MESHES = new Set(['Object_2', 'Object_6', 'Object_7', 'Object_9', 'Object_10', 'Object_12']);
     const HIDE_HOKAGE_ROOM_PANEL = true;
     const HOKAGE_ROOM_PANEL_MESH_NAMES = new Set(['Object_13']);
+    const OFFICE_BLOCK_ENABLED = true;
+    const OFFICE_BLOCK_CENTER_X = -5.78;
+    const OFFICE_BLOCK_CENTER_Y = 4.63;
+    const OFFICE_BLOCK_CENTER_Z = -28.63;
+    const OFFICE_BLOCK_DISTANCE_AHEAD = 1.5;
+    const OFFICE_BLOCK_HEIGHT = 3;
+    const OFFICE_BLOCK_WIDTH = 6.51;
+    const OFFICE_BLOCK_ACTIVE_RADIUS = 6;
+    const OFFICE_BLOCK_FACING = THREE.MathUtils.degToRad(54.4);
 
     const KUNAI_START_POSITION = Object.freeze({ x: -65.86, y: -1.23, z: 14.53, facing: THREE.MathUtils.degToRad(215.8), distance: 3 });
     const KUNAI_START_ROTATION = 0;
@@ -2275,6 +2284,9 @@
       side: THREE.DoubleSide,
       visible: false
     });
+    let officeBlockCollider = null;
+    let officeBlockDebug = null;
+    let officeBlockDebugEnabled = false;
     const groundRayOrigin = new THREE.Vector3();
     const wallRayOrigin = new THREE.Vector3();
 
@@ -2417,9 +2429,65 @@
       wallRaycaster.far = distance + playerRadius;
       wallHits.length = 0;
       wallRaycaster.intersectObjects(solidMeshes, false, wallHits);
+      if (officeBlockCollider && !skyMode &&
+          Math.hypot(player.feet.x - OFFICE_BLOCK_CENTER_X, player.feet.z - OFFICE_BLOCK_CENTER_Z) <= OFFICE_BLOCK_ACTIVE_RADIUS &&
+          player.feet.y >= OFFICE_BLOCK_CENTER_Y - 0.25 && player.feet.y <= OFFICE_BLOCK_CENTER_Y + OFFICE_BLOCK_HEIGHT) {
+        wallRaycaster.intersectObject(officeBlockCollider, false, wallHits);
+        wallHits.sort((first, second) => first.distance - second.distance);
+      }
       return wallHits.find((hit) => hit.face &&
         Math.abs(wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y) <
           (newLandColliders.includes(hit.object) ? 0.55 : 0.65)) || null;
+    }
+
+    function createOfficeBlock() {
+      if (!OFFICE_BLOCK_ENABLED) return;
+      const forward = new THREE.Vector3(Math.sin(OFFICE_BLOCK_FACING), 0, -Math.cos(OFFICE_BLOCK_FACING));
+      const right = new THREE.Vector3(Math.cos(OFFICE_BLOCK_FACING), 0, Math.sin(OFFICE_BLOCK_FACING));
+      const center = new THREE.Vector3(OFFICE_BLOCK_CENTER_X, OFFICE_BLOCK_CENTER_Y, OFFICE_BLOCK_CENTER_Z)
+        .addScaledVector(forward, OFFICE_BLOCK_DISTANCE_AHEAD);
+      const ray = new THREE.Raycaster();
+      const findWall = (sign) => {
+        ray.set(center.clone().add(new THREE.Vector3(0, chestRayHeight, 0)), right.clone().multiplyScalar(sign));
+        ray.far = OFFICE_BLOCK_WIDTH;
+        return ray.intersectObjects(villageSolidMeshes, false).find((hit) => hit.face &&
+          Math.abs(hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y) < 0.65);
+      };
+      const left = findWall(-1), rightWall = findWall(1);
+      ray.set(center.clone().add(new THREE.Vector3(0, 2, 0)), down);
+      ray.far = 4;
+      const floor = ray.intersectObjects(villageSolidMeshes, false).find((hit) => hit.face &&
+        hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y >= 0.55);
+      if (!left || !rightWall || !floor || left.distance + rightWall.distance > OFFICE_BLOCK_WIDTH) {
+        console.warn('[Office block] Could not measure the stairs corridor; wall not created.');
+        return;
+      }
+      center.addScaledVector(right, (rightWall.distance - left.distance) / 2);
+      center.y = floor.point.y - 0.1 + OFFICE_BLOCK_HEIGHT / 2;
+      const geometry = new THREE.BoxGeometry(OFFICE_BLOCK_WIDTH, OFFICE_BLOCK_HEIGHT, 0.08);
+      officeBlockCollider = new THREE.Mesh(geometry, colliderMaterial);
+      officeBlockCollider.name = 'Hokage office stairs block';
+      officeBlockCollider.position.copy(center);
+      officeBlockCollider.rotation.y = -OFFICE_BLOCK_FACING;
+      officeBlockCollider.updateMatrixWorld(true);
+      const debugPoints = [];
+      for (let index = 0; index <= 8; index++) {
+        const x = THREE.MathUtils.lerp(-OFFICE_BLOCK_WIDTH / 2, OFFICE_BLOCK_WIDTH / 2, index / 8);
+        debugPoints.push(new THREE.Vector3(x, -OFFICE_BLOCK_HEIGHT / 2, 0.041), new THREE.Vector3(x, OFFICE_BLOCK_HEIGHT / 2, 0.041));
+      }
+      for (let index = 0; index <= 6; index++) {
+        const y = THREE.MathUtils.lerp(-OFFICE_BLOCK_HEIGHT / 2, OFFICE_BLOCK_HEIGHT / 2, index / 6);
+        debugPoints.push(new THREE.Vector3(-OFFICE_BLOCK_WIDTH / 2, y, 0.041), new THREE.Vector3(OFFICE_BLOCK_WIDTH / 2, y, 0.041));
+      }
+      officeBlockDebug = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(debugPoints),
+        new THREE.LineBasicMaterial({ color: 0x00ffff, depthTest: false }));
+      officeBlockDebug.name = 'Hokage office stairs block debug';
+      officeBlockDebug.position.copy(center);
+      officeBlockDebug.rotation.y = -OFFICE_BLOCK_FACING;
+      officeBlockDebug.renderOrder = 999;
+      officeBlockDebug.raycast = () => {};
+      officeBlockDebug.visible = false;
+      scene.add(officeBlockDebug);
     }
 
     function inspectHokageOfficeRoom() {
@@ -2521,6 +2589,7 @@
       });
       addSolidMeshes(village);
       villageSolidMeshes.push(...solidMeshes);
+      createOfficeBlock();
       const mountainProbe = new THREE.Raycaster();
       mountainProbe.firstHitOnly = true;
       let mountainPeak = null;
@@ -2821,6 +2890,7 @@
       }
       if (event.code === 'Digit2' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
         event.preventDefault();
+        officeBlockDebugEnabled = !officeBlockDebugEnabled;
         if (lastMovementBlock) {
           const [x, y, z] = lastMovementBlock.position;
           console.log(`[Collision debug] Last blocked move: ${lastMovementBlock.name} at X ${x.toFixed(2)}, Y ${y.toFixed(2)}, Z ${z.toFixed(2)}.`, lastMovementBlock);
@@ -12079,6 +12149,8 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       itachiMessage.hidden = !!genjutsu || painArcActive || !controls.isLocked || !modelPanel.hidden ||
         isNearPainButton() || isNearValleyButton() || !isNearItachi();
       updateDebugOverlay(delta);
+      if (officeBlockDebug) officeBlockDebug.visible = officeBlockDebugEnabled && !skyMode &&
+        !painArcActive && !painFlight && !genjutsu && !valleyScene.active && !valleyDuel?.cameraActive;
       renderer.render(scene, camera);
       valleyDuel?.afterRender(renderer.domElement);
     }
