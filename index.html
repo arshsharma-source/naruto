@@ -3503,7 +3503,7 @@
           ...(['susanoo', 'kurama'].includes(entry.kind) ? valleyDuel.giantPlacement(entry) : {}) };
       }) ?? null;
       const text = JSON.stringify({
-        activeSource: USE_BAKED_WORLD_DATA ? 'baked defaults' : 'browser storage',
+        activeSource: VISITOR_MODE ? 'baked defaults' : 'developer storage overrides with baked defaults',
         spawn: { x: SPAWN_X, y: SPAWN_Y, z: SPAWN_Z, facingDegrees: SPAWN_FACING_DEG },
         painButton: { current: positionOf('pain-button'), saved: modelSaved?.['pain-button'] ?? null,
           baked: MODEL_PLACEMENTS_DEFAULT['pain-button'] },
@@ -5993,9 +5993,7 @@
 
     function readModelPlacements() {
       let saved = null;
-      if (USE_BAKED_WORLD_DATA) {
-        saved = MODEL_PLACEMENTS_DEFAULT;
-      } else {
+      if (!VISITOR_MODE) {
         try {
           saved = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || 'null');
           localStorage.removeItem('genjutsu.sasukePlacement.v1');
@@ -6006,24 +6004,14 @@
       }
       return MODEL_PLACEMENTS.map((defaults) => {
         const stored = saved?.[defaults.file];
-        const entry = (defaults.kunai || defaults.itachi) && stored?.placementVersion !== defaults.placementVersion ? null : stored;
+        const storedValid = stored && ['x', 'z', 'rotation', 'scale'].every((key) => Number.isFinite(stored[key])) && stored.scale > 0;
+        const entry = storedValid ? stored : MODEL_PLACEMENTS_DEFAULT[defaults.file];
         const valid = entry && ['x', 'z', 'rotation', 'scale'].every((key) => Number.isFinite(entry[key])) && entry.scale > 0;
-        const validPlacement = valid && (!defaults.placementVersion || entry.placementVersion === defaults.placementVersion) &&
-          (!defaults.aboveHokage || (entry.painRoofHeight === PAIN_HEIGHT_ABOVE_ROOF &&
-            entry.painDefaultScale === PAIN_SCALE && entry.painDefaultFacing === PAIN_FACING_Y));
-        const relocatePain = defaults.aboveHokage && valid && [3, 4, 5].includes(entry.placementVersion) &&
-          entry.painRoofHeight === 30 && entry.painDefaultScale === PAIN_SCALE &&
-          entry.painDefaultFacing === PAIN_FACING_Y && Number.isFinite(entry.y) && Number.isFinite(entry.offset);
         if (entry && !valid) console.error(`[Models] Invalid saved placement for ${defaults.name}; using defaults.`);
         return { ...defaults, ...(valid ? {
-          ...(validPlacement ? (defaults.aboveHokage
-            ? { x: defaults.x, z: defaults.z, rotation: defaults.rotation, scale: defaults.scale, offset: 0 }
-            : { x: entry.x, z: entry.z, rotation: entry.rotation, scale: entry.scale,
+          x: entry.x, z: entry.z, rotation: entry.rotation, scale: entry.scale,
             y: Number.isFinite(entry.y) ? entry.y : undefined,
-            offset: Number.isFinite(entry.offset) ? entry.offset : 0 }) : relocatePain
-              ? { ...(entry.placementVersion === 5 ? { x: entry.x, z: entry.z } : {}),
-                rotation: entry.rotation, scale: entry.scale, previousFeetHeight: entry.y + entry.offset + 25, offset: 0 }
-              : { offset: 0 }),
+            offset: Number.isFinite(entry.offset) ? entry.offset : 0,
           brightness: Number.isFinite(entry.brightness) ? entry.brightness : 1,
           tint: Number.isFinite(entry.tint) ? entry.tint : 0,
           outline: entry.outline === true, aura: entry.aura === true,
@@ -6032,11 +6020,12 @@
           hoverGlow: entry.hoverGlow !== false,
           painEffects: entry.painEffects !== false
         } : { offset: 0, brightness: 1, tint: 0, outline: false, aura: false, auraColor: 0, auraStrength: 0.5, hoverGlow: true, painEffects: true }),
-          hasSavedPlacement: defaults.aboveHokage ? false : !!validPlacement, group: null, collider: null };
+          hasSavedPlacement: !!valid, group: null, collider: null };
       });
     }
 
     function saveModelPlacements() {
+      if (VISITOR_MODE) return;
       try {
         const saved = {};
         if (!SHOW_HOKAGE_OFFICE_MODEL) {
@@ -6093,8 +6082,8 @@
       console.log(`[Pain] Roof height ${roof.toFixed(3)}, support height ${ground.toFixed(3)}, feet height ${(ground + character.offset).toFixed(3)}.`);
     }
 
-    function applyModelPlacement(character, rayTop, villageOnly = false, restoreButtonPosition = false) {
-      const y = character.valley || (restoreButtonPosition && Number.isFinite(character.y))
+    function applyModelPlacement(character, rayTop, villageOnly = false, restoreSavedPosition = false) {
+      const y = character.valley || (restoreSavedPosition && Number.isFinite(character.y))
         ? character.y : modelGroundHeight(character.x, character.z, rayTop, villageOnly);
       if (y === null) {
         console.error(`[Models] No ground under ${character.name} at (${character.x.toFixed(2)}, ${character.z.toFixed(2)}).`);
@@ -7210,7 +7199,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           if (character.aboveHokage) setupPainPower(character);
           const rayTop = Number.isFinite(character.y) ? character.y + 0.6 : 20;
           if (!applyModelPlacement(character, rayTop, !Number.isFinite(character.y),
-            character.proceduralButton && character.hasSavedPlacement)) {
+            character.hasSavedPlacement)) {
             if (collider) collider.geometry.dispose();
             character.group = null;
             failed = true;
