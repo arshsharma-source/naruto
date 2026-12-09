@@ -339,6 +339,20 @@
     const NEW_LAND_LENGTH = 100;
     const NEW_LAND_REGION = { minX: -251, maxX: -72, minZ: -80, maxZ: 120 };
     const PAIN_BUTTON_WALK_MARGIN = 40;
+    const SAFETY_FLOOR_Y = -15.593376980712723;
+    const OUTSIDE_LAND_COLLISION_ENABLED = true;
+    const FALL_RESCUE_ENABLED = true;
+    const FALL_RESCUE_DISTANCE_BELOW_GROUND = 2.5;
+    const OUTSIDE_FIX_MIN_X = -115;
+    const OUTSIDE_FIX_MAX_X = -70;
+    const OUTSIDE_FIX_MIN_Z = 75;
+    const OUTSIDE_FIX_MAX_Z = 110;
+    const RAMP_ENABLED = true;
+    const OUTSIDE_RAMP_MAX_GRADE = 0.14;
+    const SLOPE_FIX_CENTER_X = -111.78;
+    const SLOPE_FIX_CENTER_Z = 82.93;
+    const SLOPE_FIX_RADIUS_METERS = 30;
+    const GROUND_COLLISION_PADDING = 0.08;
     const GRASS_TUFT_COUNT = 300;
     const ROCK_COUNT = 18;
     const FLOWER_COUNT = 90;
@@ -2229,6 +2243,7 @@
       grounded: false
     };
     const safeSpawn = player.feet.clone();
+    const lastSafeGround = { position: safeSpawn.clone(), y: null };
     const horizontalVelocity = new THREE.Vector2();
     const targetVelocity = new THREE.Vector2();
     const moveForwardVector = new THREE.Vector3();
@@ -2246,6 +2261,10 @@
     let valleyMountain = null;
     let villageWorldBounds = null;
     const newLandColliders = [];
+    const outsideLandGroundMeshes = [];
+    const outsideRampRay = new THREE.Raycaster();
+    const outsideRampOrigin = new THREE.Vector3();
+    const outsideRampHits = [];
     let painButtonSupport = null;
     let lastMovementBlock = null;
     let lastPainAreaBlockLog = -Infinity;
@@ -2256,6 +2275,27 @@
     });
     const groundRayOrigin = new THREE.Vector3();
     const wallRayOrigin = new THREE.Vector3();
+
+    function extrapolateGroundUv(sourceHit, x, z) {
+      const geometry = sourceHit.object.geometry;
+      const positions = geometry.attributes.position;
+      const uvs = geometry.attributes.uv;
+      if (!sourceHit.face || !uvs || !sourceHit.uv) return sourceHit.uv?.clone() || new THREE.Vector2();
+      const indices = [sourceHit.face.a, sourceHit.face.b, sourceHit.face.c];
+      const points = indices.map((index) => new THREE.Vector3()
+        .fromBufferAttribute(positions, index).applyMatrix4(sourceHit.object.matrixWorld));
+      const textureCoords = indices.map((index) => new THREE.Vector2().fromBufferAttribute(uvs, index));
+      const first = points[0], second = points[1], third = points[2];
+      const determinant = (second.x - first.x) * (third.z - first.z) - (third.x - first.x) * (second.z - first.z);
+      if (Math.abs(determinant) < 1e-6) return sourceHit.uv.clone();
+      const offsetX = x - first.x, offsetZ = z - first.z;
+      const secondWeight = (offsetX * (third.z - first.z) - (third.x - first.x) * offsetZ) / determinant;
+      const thirdWeight = ((second.x - first.x) * offsetZ - offsetX * (second.z - first.z)) / determinant;
+      const firstWeight = 1 - secondWeight - thirdWeight;
+      return textureCoords[0].multiplyScalar(firstWeight)
+        .addScaledVector(textureCoords[1], secondWeight)
+        .addScaledVector(textureCoords[2], thirdWeight);
+    }
 
     function addSolidMeshes(root) {
       root.updateMatrixWorld(true);
@@ -2271,7 +2311,7 @@
       });
     }
 
-    function findGroundHeight(x, z, referenceY, maxAbove, maxBelow) {
+    function findGroundHeight(x, z, referenceY, maxAbove, maxBelow, allowPainButtonSupport = true) {
       if (solidMeshes.length === 0) return null;
       groundHits.length = 0;
       groundRaycaster.set(groundRayOrigin.set(x, referenceY + maxAbove, z), down);
@@ -2282,6 +2322,7 @@
         const normalY = wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y;
         if (normalY >= 0.55) return hit.point.y;
       }
+      if (!allowPainButtonSupport) return null;
       const support = painButtonSupportHeight(x, z);
       if (support !== null && support <= referenceY + maxAbove && support >= referenceY - maxBelow) return support;
       return null;
@@ -2492,6 +2533,13 @@
       const spawnGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y, 100, 200);
       if (spawnGround !== null) player.feet.y = spawnGround;
       safeSpawn.copy(player.feet);
+      const measuredSpawnGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y,
+        GROUND_COLLISION_PADDING, GROUND_COLLISION_PADDING, false);
+      if (measuredSpawnGround !== null) {
+        lastSafeGround.position.copy(player.feet);
+        lastSafeGround.position.y = measuredSpawnGround;
+        lastSafeGround.y = measuredSpawnGround;
+      }
       player.grounded = true;
       sakuraVillageReady = true;
       inspectHokageOfficeRoom();
@@ -3082,6 +3130,31 @@
           player.grounded = true;
         } else {
           player.feet.y = nextY;
+        }
+      }
+
+      if (!skyMode && FALL_RESCUE_ENABLED && !painArcActive && !painFlight && !genjutsu && !valleyScene.active &&
+          !painStorm.restoring && Number.isFinite(lastSafeGround.y)) {
+        const currentGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y,
+          GROUND_COLLISION_PADDING, FALL_RESCUE_DISTANCE_BELOW_GROUND, false);
+        const dropFromSafe = lastSafeGround.y - player.feet.y;
+        if (player.feet.y < SAFETY_FLOOR_Y ||
+          (dropFromSafe >= FALL_RESCUE_DISTANCE_BELOW_GROUND && currentGround === null)) {
+          player.feet.copy(lastSafeGround.position);
+          player.velocity.set(0, 0, 0);
+          horizontalVelocity.set(0, 0);
+          targetVelocity.set(0, 0);
+          player.grounded = true;
+          console.warn(`[Ground rescue] Returned to last supported ground at X ${player.feet.x.toFixed(2)}, Y ${player.feet.y.toFixed(2)}, Z ${player.feet.z.toFixed(2)}.`);
+        }
+      }
+      if (!skyMode && player.grounded) {
+        const supportedGround = findGroundHeight(player.feet.x, player.feet.z, player.feet.y,
+          GROUND_COLLISION_PADDING, GROUND_COLLISION_PADDING, false);
+        if (supportedGround !== null && Math.abs(player.feet.y - supportedGround) <= GROUND_COLLISION_PADDING * 2) {
+          lastSafeGround.position.copy(player.feet);
+          lastSafeGround.position.y = supportedGround;
+          lastSafeGround.y = supportedGround;
         }
       }
 
@@ -6934,6 +7007,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       if (failed) updateModelSelection('A model could not be loaded or placed; see console.');
       createNewLand();
       createNewLand(new THREE.Vector2(-1, 0), new THREE.Vector2(0, 20));
+      applyOutsideLandRamp();
       startValleyWeather();
       stopValleyWeather();
       renderer.initTexture(preparedValleyWeather.cloudSky.texture);
@@ -7032,6 +7106,108 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y >= 0.55);
     }
 
+    function sampleOutsideSurfaceY(meshes, x, z, sourcePrefix = null) {
+      outsideRampRay.set(outsideRampOrigin.set(x, villageWorldBounds.max.y + 20, z), down);
+      outsideRampRay.far = villageWorldBounds.max.y - villageWorldBounds.min.y + 40;
+      outsideRampHits.length = 0;
+      outsideRampRay.intersectObjects(meshes, false, outsideRampHits);
+      let highest = null;
+      for (const hit of outsideRampHits) {
+        if (!hit.face || wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y < 0.55) continue;
+        if (sourcePrefix && !hit.object.userData.sourceObject?.name.startsWith(sourcePrefix)) continue;
+        if (!highest || hit.point.y > highest.point.y) highest = hit;
+      }
+      return highest;
+    }
+
+    function applyOutsideLandRamp() {
+      if (!RAMP_ENABLED || !OUTSIDE_LAND_COLLISION_ENABLED || outsideLandGroundMeshes.length === 0) return;
+      const startPoints = [[-97.05, 92.79], [-89.14, 86.61], [-80, 103.71]];
+      const starts = startPoints.map(([x, z]) => {
+        const hit = sampleOutsideSurfaceY(newLandColliders, x, z);
+        return hit ? { x, z, y: hit.point.y } : null;
+      });
+      if (starts.some((start) => !start)) {
+        console.warn('[Outside ramp] Could not measure all three outside-land start surfaces.');
+        return;
+      }
+
+      const boundarySamples = [];
+      const heightBins = new Map();
+      for (let x = OUTSIDE_FIX_MIN_X; x <= OUTSIDE_FIX_MAX_X; x += 0.5) {
+        for (let z = OUTSIDE_FIX_MIN_Z; z <= OUTSIDE_FIX_MAX_Z; z += 0.5) {
+          if (x < OUTSIDE_FIX_MAX_X - 2 && z > OUTSIDE_FIX_MIN_Z + 2) continue;
+          const hit = sampleOutsideSurfaceY(villageSolidMeshes, x, z, 'NB_GP_Terrain003');
+          if (!hit || wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y < 0.85) continue;
+          const bin = Math.round(hit.point.y * 4) / 4;
+          heightBins.set(bin, (heightBins.get(bin) || 0) + 1);
+          boundarySamples.push({ x, z, y: hit.point.y });
+        }
+      }
+      const villageHeightMode = [...heightBins.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      let target = null;
+      let targetGrade = Infinity;
+      let targetDistanceTotal = Infinity;
+      if (Number.isFinite(villageHeightMode)) for (const candidate of boundarySamples) {
+        if (Math.abs(candidate.y - villageHeightMode) > 0.38) continue;
+        const targetY = candidate.y - GROUND_COLLISION_PADDING * 0.25;
+        const grades = starts.map((start) => (targetY - start.y) / Math.hypot(candidate.x - start.x, candidate.z - start.z));
+        if (grades.some((grade) => !Number.isFinite(grade) || grade <= 0)) continue;
+        const maximumGrade = Math.max(...grades);
+        const distanceTotal = starts.reduce((total, start) => total + Math.hypot(candidate.x - start.x, candidate.z - start.z), 0);
+        if (maximumGrade < targetGrade || (maximumGrade === targetGrade && distanceTotal < targetDistanceTotal)) {
+          target = { x: candidate.x, z: candidate.z, y: targetY };
+          targetGrade = maximumGrade;
+          targetDistanceTotal = distanceTotal;
+        }
+      }
+      if (!target || targetGrade > OUTSIDE_RAMP_MAX_GRADE) {
+        console.warn('[Outside ramp] Could not find a real terrain endpoint with a walkable grade.');
+        return;
+      }
+      const rampGrade = targetGrade;
+      const updates = [];
+      for (const mesh of outsideLandGroundMeshes) {
+        const geometry = mesh.geometry;
+        const positions = geometry.attributes.position;
+        const landBlend = geometry.getAttribute('landBlend');
+        const heights = new Float32Array(positions.count);
+        const blends = landBlend ? new Float32Array(landBlend.array) : null;
+        for (let index = 0; index < positions.count; index++) {
+          const x = positions.getX(index), z = positions.getZ(index), currentY = positions.getY(index);
+          heights[index] = currentY;
+          if (x < OUTSIDE_FIX_MIN_X || x > OUTSIDE_FIX_MAX_X || z < OUTSIDE_FIX_MIN_Z || z > OUTSIDE_FIX_MAX_Z) continue;
+          const edgeDistance = Math.min(x - OUTSIDE_FIX_MIN_X, OUTSIDE_FIX_MAX_X - x,
+            z - OUTSIDE_FIX_MIN_Z, OUTSIDE_FIX_MAX_Z - z);
+          const areaWeight = THREE.MathUtils.smoothstep(edgeDistance, 0, 2);
+          if (areaWeight <= 0) continue;
+          const existingTop = sampleOutsideSurfaceY(newLandColliders, x, z)?.point.y ?? currentY;
+          const rampY = target.y - rampGrade * Math.hypot(x - target.x, z - target.z);
+          let desiredY = Math.max(existingTop, rampY);
+          const originalGround = sampleOutsideSurfaceY(villageSolidMeshes, x, z, 'NB_GP_Terrain003');
+          if (originalGround && desiredY >= originalGround.point.y - GROUND_COLLISION_PADDING) {
+            desiredY = Math.min(desiredY, originalGround.point.y - GROUND_COLLISION_PADDING * 0.25);
+          }
+          heights[index] = THREE.MathUtils.lerp(currentY, desiredY, areaWeight);
+          if (blends) blends[index] = Math.max(blends[index], areaWeight);
+        }
+        updates.push({ geometry, positions, landBlend, heights, blends });
+      }
+      for (const { geometry, positions, landBlend, heights, blends } of updates) {
+        for (let index = 0; index < positions.count; index++) positions.setY(index, heights[index]);
+        positions.needsUpdate = true;
+        if (landBlend && blends) {
+          landBlend.array.set(blends);
+          landBlend.needsUpdate = true;
+        }
+        geometry.computeVertexNormals();
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        geometry.boundsTree?.refit();
+      }
+      console.info(`[Outside ramp] Joined all three starts to original terrain at X ${target.x.toFixed(2)}, Y ${target.y.toFixed(2)}, Z ${target.z.toFixed(2)}; grade ${rampGrade.toFixed(3)}.`);
+    }
+
     function createNewLand(extensionDirection = null, extensionOrigin = null) {
       const valley = characters.find((character) => character.valley && character.group);
       if (!valley || !villageWorldBounds) return;
@@ -7044,7 +7220,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const maxDistance = villageWorldBounds.getSize(new THREE.Vector3()).length();
       const columns = 32;
       const rows = 48;
-      const overlap = 8;
+      const overlap = 0;
       const edges = [];
       const edgeHits = [];
       const groundAt = (x, z) => {
@@ -7058,13 +7234,35 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       for (let column = 0; column <= columns; column++) {
         const lateral = (column / columns - 0.5) * width;
         let last = null;
+        let lastDistance = 0;
+        let firstMissDistance = null;
         let misses = 0;
         for (let distance = 0; distance <= maxDistance; distance += 1) {
           const x = origin.x + direction.x * distance + side.x * lateral;
           const z = origin.y + direction.y * distance + side.y * lateral;
           const hit = groundAt(x, z);
-          if (hit) { last = hit; misses = 0; }
-          else if (last && ++misses >= 4) break;
+          if (hit) {
+            last = hit;
+            lastDistance = distance;
+            firstMissDistance = null;
+            misses = 0;
+          } else if (last) {
+            if (misses === 0) firstMissDistance = distance;
+            misses++;
+            if (misses >= 4 && firstMissDistance !== null) {
+              let low = lastDistance;
+              let high = firstMissDistance;
+              for (let search = 0; search < 8; search++) {
+                const middle = (low + high) * 0.5;
+                const edgeX = origin.x + direction.x * middle + side.x * lateral;
+                const edgeZ = origin.y + direction.y * middle + side.y * lateral;
+                const edgeHit = groundAt(edgeX, edgeZ);
+                if (edgeHit) { low = middle; last = edgeHit; }
+                else high = middle;
+              }
+              break;
+            }
+          }
         }
         if (extensionDirection && origin.y + side.y * lateral > 75 && (!last || last.point.x > -80)) {
           const reference = last || groundAt(-110, 40);
@@ -7093,7 +7291,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const dirtColor = new THREE.Color(0x806f50);
       for (let row = 0; row <= rows; row++) {
         const progress = row / rows;
-        const distance = -overlap + progress * (NEW_LAND_LENGTH + overlap);
+        const distance = progress * NEW_LAND_LENGTH;
         grid[row] = [];
         for (let column = 0; column <= columns; column++) {
           const edge = edges[column];
@@ -7101,11 +7299,11 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const outward = distance + wave * THREE.MathUtils.smoothstep(progress, 0.6, 1);
           const x = edge.x + direction.x * outward;
           const z = edge.z + direction.y * outward;
-          const existing = distance <= 4 ? groundAt(x, z) : null;
+          const existing = distance <= GROUND_COLLISION_PADDING ? groundAt(x, z) : null;
           const blend = THREE.MathUtils.smoothstep(Math.max(0, distance), 0, 35);
           const bumps = (Math.sin(x * 0.09) * Math.cos(z * 0.08) + Math.sin(x * 0.21 + z * 0.17) * 0.25) * 0.16 * blend;
           const slope = extensionDirection ? 8 * THREE.MathUtils.smoothstep(progress, 0.7, 1) : 0;
-          const y = existing ? existing.point.y - 0.025 : THREE.MathUtils.lerp(edge.y, averageHeight, blend) + bumps - slope;
+          const y = existing ? existing.point.y : THREE.MathUtils.lerp(edge.y, averageHeight, blend) + bumps - slope;
           grid[row][column] = new THREE.Vector3(x, y, z);
           positions.push(x, y, z);
           const variation = 0.88 + 0.12 * Math.sin(x * 0.17) * Math.cos(z * 0.13) + 0.05 * Math.sin(x * 0.39 + z * 0.22);
@@ -7132,12 +7330,70 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
             color.lerp(sourceColor, 1 - textureBlend);
           } else if (textureBlend < 1) color.lerp(new THREE.Color(0xffffff), 1 - textureBlend);
           colors.push(color.r, color.g, color.b);
-          uvs.push(sourceHit.uv?.x ?? 0, sourceHit.uv?.y ?? 0);
+          const textureUv = extrapolateGroundUv(sourceHit, x, z);
+          uvs.push(textureUv.x, textureUv.y);
           blends.push(textureBlend);
           if (row && column) {
             const current = row * (columns + 1) + column;
             indices.push(current - columns - 2, current, current - 1, current - columns - 2, current - columns - 1, current);
           }
+        }
+      }
+      if (!extensionDirection) {
+        const center = new THREE.Vector3(SLOPE_FIX_CENTER_X, 0, SLOPE_FIX_CENTER_Z);
+        let startPoint = null;
+        let startDistance = Infinity;
+        for (const row of grid) for (const point of row) {
+          const distance = Math.hypot(point.x - center.x, point.z - center.z);
+          if (distance < startDistance) { startPoint = point; startDistance = distance; }
+        }
+        const slopeTargetRay = new THREE.Raycaster();
+        const slopeTargetHits = [];
+        let targetPoint = null;
+        let targetDistance = Infinity;
+        for (let x = SLOPE_FIX_CENTER_X - SLOPE_FIX_RADIUS_METERS; x <= SLOPE_FIX_CENTER_X + SLOPE_FIX_RADIUS_METERS; x += 1) {
+          for (let z = SLOPE_FIX_CENTER_Z - SLOPE_FIX_RADIUS_METERS; z <= SLOPE_FIX_CENTER_Z + SLOPE_FIX_RADIUS_METERS; z += 1) {
+            const distance = Math.hypot(x - SLOPE_FIX_CENTER_X, z - SLOPE_FIX_CENTER_Z);
+            if (distance < 5 || distance > SLOPE_FIX_RADIUS_METERS) continue;
+            slopeTargetHits.length = 0;
+            slopeTargetRay.set(new THREE.Vector3(x, villageWorldBounds.max.y + 10, z), down);
+            slopeTargetRay.far = villageWorldBounds.max.y - villageWorldBounds.min.y + 20;
+            slopeTargetRay.intersectObjects(villageSolidMeshes, false, slopeTargetHits);
+            const hit = slopeTargetHits.find((candidate) => candidate.face &&
+              candidate.object.userData.sourceObject?.name.startsWith('NB_GP_Terrain003') &&
+              wallNormal.copy(candidate.face.normal).transformDirection(candidate.object.matrixWorld).y >= 0.55 &&
+              candidate.point.y >= startPoint.y + playerStepHeight);
+            if (hit && distance < targetDistance) {
+              targetPoint = hit.point.clone();
+              targetDistance = distance;
+            }
+          }
+        }
+        if (startPoint && targetPoint && targetDistance > 0) {
+          const axisX = (targetPoint.x - startPoint.x) / targetDistance;
+          const axisZ = (targetPoint.z - startPoint.z) / targetDistance;
+          let columnSpacing = 0;
+          for (let column = 0; column < columns; column++) {
+            columnSpacing = Math.max(columnSpacing, grid[0][column].distanceTo(grid[0][column + 1]));
+          }
+          const rampHalfWidth = Math.min(SLOPE_FIX_RADIUS_METERS, columnSpacing * 2);
+          for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
+            const point = grid[row][column];
+            const offsetX = point.x - startPoint.x, offsetZ = point.z - startPoint.z;
+            const along = offsetX * axisX + offsetZ * axisZ;
+            const lateral = Math.abs(offsetX * axisZ - offsetZ * axisX);
+            if (along < 0 || along > targetDistance || lateral >= rampHalfWidth ||
+                Math.hypot(point.x - center.x, point.z - center.z) > SLOPE_FIX_RADIUS_METERS) continue;
+            const progress = THREE.MathUtils.smootherstep(along / targetDistance, 0, 1);
+            const weight = 1 - THREE.MathUtils.smoothstep(lateral, rampHalfWidth * 0.65, rampHalfWidth);
+            const rampHeight = THREE.MathUtils.lerp(startPoint.y, targetPoint.y + 0.01, progress);
+            point.y = Math.max(point.y, THREE.MathUtils.lerp(point.y, rampHeight, weight));
+            const index = row * (columns + 1) + column;
+            positions[index * 3 + 1] = point.y;
+            blends[index] = 1;
+          }
+        } else {
+          console.warn('[Outside slope] No higher original village terrain found inside the slope-fix radius.');
         }
       }
       const geometry = new THREE.BufferGeometry();
@@ -7162,15 +7418,27 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const ground = new THREE.Mesh(geometry, groundMaterial);
       ground.name = extensionDirection ? 'West land' : 'New land';
       scene.add(ground);
+      outsideLandGroundMeshes.push(ground);
       const newLandCollider = new THREE.Mesh(geometry, colliderMaterial);
       newLandCollider.matrixAutoUpdate = false;
       newLandCollider.updateMatrixWorld(true);
       newLandCollider.userData.sourceObject = ground;
-      solidMeshes.push(newLandCollider);
-      newLandColliders.push(newLandCollider);
+      if (OUTSIDE_LAND_COLLISION_ENABLED) {
+        solidMeshes.push(newLandCollider);
+        newLandColliders.push(newLandCollider);
+      }
 
       const wallPositions = [];
       const wallQuad = (first, second) => {
+        if (extensionDirection) {
+          const midpoint = first.clone().add(second).multiplyScalar(0.5);
+          if (midpoint.x >= OUTSIDE_FIX_MIN_X && midpoint.x <= OUTSIDE_FIX_MAX_X &&
+              midpoint.z >= OUTSIDE_FIX_MIN_Z && midpoint.z <= OUTSIDE_FIX_MAX_Z) return;
+        }
+        if (!extensionDirection) {
+          const midpoint = first.clone().add(second).multiplyScalar(0.5);
+          if (Math.hypot(midpoint.x - SLOPE_FIX_CENTER_X, midpoint.z - SLOPE_FIX_CENTER_Z) <= SLOPE_FIX_RADIUS_METERS) return;
+        }
         const lowFirst = first.clone().add(new THREE.Vector3(0, -1, 0));
         const lowSecond = second.clone().add(new THREE.Vector3(0, -1, 0));
         const highFirst = first.clone().add(new THREE.Vector3(0, 8, 0));
@@ -7199,7 +7467,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       walls.name = extensionDirection ? 'West land outer boundary' : 'New land outer boundary';
       walls.matrixAutoUpdate = false;
       walls.updateMatrixWorld(true);
-      solidMeshes.push(walls);
+      if (OUTSIDE_LAND_COLLISION_ENABLED) solidMeshes.push(walls);
 
       const random = createSakuraRandom(17421);
       const dummy = new THREE.Object3D();
