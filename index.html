@@ -817,6 +817,8 @@
     // Bird settings: adjust these to change the eagles and the small flock.
     const ENABLE_BIRD_SOUND = true;    // false removes the eagle cry entirely
     const BIRD_SOUND_VOLUME = 0.05;    // very quiet by design
+    const MUTE_BIRDS_IN_ITACHI_SCENE = true;
+    const BIRD_MUTE_FADE_SECONDS = 0.5;
     const EAGLE_COUNT = 3;
     const EAGLE_MIN_HEIGHT = 40;       // lowest eagle cruising height above the village ground
     const EAGLE_MAX_HEIGHT = 70;       // highest eagle cruising height
@@ -1393,7 +1395,9 @@
     let birdsEnabled = true;
     let birdsSoundMuted = false;
     const valleyBirdGain = listener.context.createGain();
-    valleyBirdGain.connect(listener.context.destination);
+    const itachiBirdGain = listener.context.createGain();
+    valleyBirdGain.connect(itachiBirdGain);
+    itachiBirdGain.connect(listener.context.destination);
     const activeBirdFilters = new Set();
     let birdsReady = false;
     const birdTime = { value: 0 };
@@ -11697,8 +11701,12 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         updateModelSelection('Itachi’s mandala is still loading; try again.');
         return false;
       }
-      for (const filter of activeBirdFilters) filter.disconnect();
-      activeBirdFilters.clear();
+      if (MUTE_BIRDS_IN_ITACHI_SCENE) {
+        fadeAudioGain(itachiBirdGain.gain, 0, BIRD_MUTE_FADE_SECONDS);
+      } else {
+        for (const filter of activeBirdFilters) filter.disconnect();
+        activeBirdFilters.clear();
+      }
       genjutsu = {
         phase: 'entrance', started: performance.now(), itachi, mandala: itachi.mandala,
         feet: player.feet.clone(), velocity: player.velocity.clone(),
@@ -12043,6 +12051,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         if (elapsed >= GENJUTSU_FADE_DURATION) {
           genjutsuBlack.style.background = '#000';
           genjutsu = null;
+          if (MUTE_BIRDS_IN_ITACHI_SCENE) fadeAudioGain(itachiBirdGain.gain, 1, BIRD_MUTE_FADE_SECONDS);
           keys.clear();
           if (musicRequested && musicReady && !music.isPlaying) startMusic();
         }
