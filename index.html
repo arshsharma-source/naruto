@@ -473,6 +473,7 @@
     const PAIN_STORM_WIND_STRENGTH = 1.1;
     const PAIN_STORM_RESTORE_SECONDS = 2.5;
 
+    const SHOW_HOKAGE_OFFICE_MODEL = false;
     const HOKAGE_OFFICE_FILE = 'hokage_office.glb';
     const HOKAGE_OFFICE_ROOM_SPOT = Object.freeze({ x: 2.14, y: 5.82, z: -37.58 });
     const HOKAGE_OFFICE_FACING_DEGREES = 264.4;
@@ -812,7 +813,7 @@
       { name: 'Valley of the End', file: 'valley_of_the_end.glb', x: 0, y: 0, z: 0,
         rotation: VALLEY_ROTATION_Y, scale: VALLEY_SCALE, valley: true, placementVersion: 'valley-v3' },
       VALLEY_BUTTON
-    ];
+    ].filter((entry) => SHOW_HOKAGE_OFFICE_MODEL || !entry.office);
 
     // Bird settings: adjust these to change the eagles and the small flock.
     const ENABLE_BIRD_SOUND = true;    // false removes the eagle cry entirely
@@ -5941,6 +5942,13 @@
     function saveModelPlacements() {
       try {
         const saved = {};
+        if (!SHOW_HOKAGE_OFFICE_MODEL) {
+          let previous = null;
+          try { previous = JSON.parse(localStorage.getItem(MODEL_STORAGE_KEY) || '{}'); } catch (_) {}
+          if (previous && Object.hasOwn(previous, HOKAGE_OFFICE_FILE)) {
+            saved[HOKAGE_OFFICE_FILE] = previous[HOKAGE_OFFICE_FILE];
+          }
+        }
         for (const { file, x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength, hoverGlow, placementVersion, aboveHokage, painEffects, itachi, group, hasSavedPlacement } of characters) {
           if ((itachi || file === 'valley_of_the_end.glb') && !group && !hasSavedPlacement) continue;
           saved[file] = { x, y, z, rotation, scale, offset, brightness, tint, outline, aura, auraColor, auraStrength,
