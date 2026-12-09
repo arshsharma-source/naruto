@@ -268,6 +268,11 @@
     import { USE_BAKED_WORLD_DATA, CUSTOM_SAKURA_TREES_DEFAULT, CANAL_PATH_DEFAULT,
       CANAL_WIDTHS_DEFAULT, MODEL_PLACEMENTS_DEFAULT } from './world-defaults.js';
 
+    const SPAWN_X = -91.03;
+    const SPAWN_Y = -1.85;
+    const SPAWN_Z = 75.25;
+    const SPAWN_FACING_DEG = 23.3;
+
     const GUIDE_KEY = 'Slash';
     const START_GUIDE_SECONDS = 3.5;
     const START_GUIDE_FADE_SECONDS = 1;
@@ -2629,6 +2634,10 @@
       loadCanalPath();
       startBirdTerrainScan(villageBounds);
       loadModels();
+      player.feet.set(SPAWN_X, SPAWN_Y, SPAWN_Z);
+      player.velocity.set(0, 0, 0);
+      player.grounded = false;
+      camera.rotation.y = -THREE.MathUtils.degToRad(SPAWN_FACING_DEG);
     }
 
     loader.load('./village.glb', addVillage, undefined, (error) => {
