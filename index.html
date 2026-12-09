@@ -291,6 +291,9 @@
     const THANKS_HOLD_SECONDS = 6;
     const THANKS_FADE_OUT_SECONDS = 2;
     const THANKS_FONT_SIZE = 42;
+    const VILLAGE_MUSIC_FILE = './Naruto - Main Theme.mp3'; // Previously ./naruto_theme.mp3
+    const VILLAGE_MUSIC_VOLUME_PERCENT = 45;
+    const VILLAGE_MUSIC_LOOP = true;
     const VALLEY_MUSIC_FILE = './akatsuki_battle.mp3';
     const VALLEY_MUSIC_VOLUME_PERCENT = 60;
     const VALLEY_MUSIC_FADE_IN_SECONDS = 2;
@@ -889,8 +892,8 @@
     const listener = new THREE.AudioListener();
     camera.add(listener);
     const music = new THREE.Audio(listener);
-    music.setLoop(true);
-    music.setVolume(0.22);
+    music.setLoop(VILLAGE_MUSIC_LOOP);
+    music.setVolume(VILLAGE_MUSIC_VOLUME_PERCENT / 100);
     let itachiThemeBuffer = null;
     new THREE.AudioLoader().load(`./${encodeURIComponent(THEME_FILE)}`, (buffer) => {
       itachiThemeBuffer = buffer;
@@ -935,20 +938,20 @@
       musicRequested = true;
       listener.context.resume().then(() => {
         if (musicReady && !music.isPlaying && !painArcActive && !genjutsu && !valleyScene.active) {
-          music.setLoop(true);
+          music.setLoop(VILLAGE_MUSIC_LOOP);
           music.play();
         }
-      }).catch((error) => console.error('Could not start naruto_theme.mp3', error));
+      }).catch((error) => console.error(`Could not start ${VILLAGE_MUSIC_FILE}`, error));
     }
 
-    new THREE.AudioLoader().load('./naruto_theme.mp3', (buffer) => {
+    new THREE.AudioLoader().load(encodeURI(VILLAGE_MUSIC_FILE), (buffer) => {
       music.setBuffer(buffer);
-      music.setLoop(true);
+      music.setLoop(VILLAGE_MUSIC_LOOP);
       musicReady = true;
       if (musicRequested) startMusic();
     }, undefined, (error) => {
-      console.error('Could not load naruto_theme.mp3', error);
-      overlay.textContent = 'Could not load naruto_theme.mp3. Keep it beside index.html and reload.';
+      console.error(`Could not load ${VILLAGE_MUSIC_FILE}`, error);
+      overlay.textContent = `Could not load ${VILLAGE_MUSIC_FILE}. Keep it beside index.html and reload.`;
     });
 
     overlay.addEventListener('click', () => {
