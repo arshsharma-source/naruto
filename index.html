@@ -198,6 +198,9 @@
     import { createSkyEffects } from './sky-effects.js';
     import { createValleyDuel } from './valley-duel.js';
 
+    document.querySelector('#credits').append(document.createElement('br'),
+      'Sasuke Susanoo model: SASUKE SUSANNO Idle Fbx Pbr by Alien Haircut (NHI 377) - license: [fill in]');
+
     document.querySelector('#tree-tool-help').append(' | Enter at Valley button: enter/leave (after cinematic) | 4 jump to Valley button | 5 save Valley button | 6 replay Valley cinematic | Tab skip cinematic | 9 save Valley cast/heads (panel closed)');
     document.querySelector('#credits').append(document.createElement('br'),
       'Valley Sasuke Hebi model: title [TITLE], creator [CREATOR], license [LICENSE], source [SOURCE]',
@@ -3285,7 +3288,7 @@
           vertexShader: `varying vec3 skyDirection;
             void main() { skyDirection = position;
               vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-              gl_Position = vec4(clip.xy, clip.w * 0.9999, clip.w); }`,
+              gl_Position = vec4(clip.xy, clip.w, clip.w); }`,
           fragmentShader: `uniform sampler2D noiseMap; uniform float time; uniform float layer; uniform float fade;
             uniform vec3 cloudColor; uniform vec3 strikeDirection[2];
             uniform vec2 strikeStrength; uniform vec2 sheet; varying vec3 skyDirection;
@@ -6484,6 +6487,13 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         getAudio: () => valleyAudio,
         getAudioTime: () => listener.context.currentTime,
         getObstacles: () => villageSolidMeshes,
+        warmup: async (group) => {
+          const parent = group.parent, visible = group.visible;
+          group.removeFromParent();
+          group.visible = true;
+          try { await renderer.compileAsync(group, camera, scene); }
+          finally { group.visible = visible; parent.add(group); }
+        },
         setCinematicMode: () => {
           keys.clear();
           player.velocity.set(0, 0, 0);

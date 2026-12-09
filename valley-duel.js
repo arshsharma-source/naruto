@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { createSafeCamera, CAMERA_FOV_DEGREES } from './cinematic-camera.js';
+import { createSusanooReveal, SUSANOO_SHOT_SECONDS } from './susanoo-reveal.js';
 import { createKuramaReveal, KURAMA_SHOT_SECONDS, KURAMA_HOLD_SECONDS,
-  KURAMA_CAMERA_SHAKE_SECONDS, STORM_SOUND_BOOST_PERCENT } from './kurama-reveal.js';
+  KURAMA_CAMERA_SHAKE_SECONDS, STORM_SOUND_BOOST_PERCENT, KURAMA_REVEAL_SECONDS,
+  KURAMA_ORBIT_SECONDS, KURAMA_FACE_SECONDS, KURAMA_CAMERA_FOV_DEGREES } from './kurama-reveal.js';
 
 export const CAMERA_TURN_SECONDS = 1.5;
 export const LOOK_DIRECTION_DEGREES = 11.3;
 export const LOOK_PITCH_DEGREES = 5;
 export const ARRIVAL_DELAY_SECONDS = 3;
 export const ARRIVAL_DURATION_SECONDS = 2;
+export const NARUTO_FACING_OFFSET_DEGREES = 180;
+export const NARUTO_TURN_SECONDS = 0.4;
 export const MAX_POINT_LIGHTS_FOR_AURAS = 2;
 export const CINEMATIC_START_AFTER_EARTHQUAKE_SECONDS = 5;
 export const SHOT_1_SECONDS = 3;
@@ -14,6 +19,7 @@ export const SHOT_2_SECONDS = 6;
 export const SHOT_3_SECONDS = 6;
 export const SHOT_4_SECONDS = 6;
 export const SHOT_5_SECONDS = 4;
+export const FINAL_WIDE_SHOT_SECONDS = 5;
 export const NARUTO_DELAY_AFTER_SASUKE_SECONDS = 4;
 export const SLOW_MOTION_SPEED = 0.4;
 export const SLOW_MOTION_SECONDS = 0.8;
@@ -21,7 +27,7 @@ export const RETURN_TO_PLAYER_SECONDS = 1.5;
 const STORAGE_KEY = 'genjutsu.valleyDuel.v1';
 
 export function createValleyDuel({ scene, camera, player, characters, loader, getEnvironment,
-  getValley, getQuality, getAudio, getAudioTime, getObstacles, setCinematicMode, requestLightning, setStormBoost, isBlocked, notify }) {
+  getValley, getQuality, getAudio, getAudioTime, getObstacles, setCinematicMode, requestLightning, setStormBoost, warmup, isBlocked, notify }) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
   catch { notify('Naruto Sasuke placements could not be read; using defaults.'); }
@@ -75,13 +81,40 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   const shotCenter = new THREE.Vector3();
   const across = new THREE.Vector3();
   const front = new THREE.Vector3();
+  const facingProbe = new THREE.Object3D();
+  const facingPosition = new THREE.Vector3();
+  const facingTarget = new THREE.Vector3();
+  const parentRotation = new THREE.Quaternion();
+  const facingRotation = new THREE.Quaternion();
   const kuramaFace = new THREE.Vector3();
   const kuramaFacing = new THREE.Vector3();
   const kuramaCamera = new THREE.Vector3();
   const kuramaLow = new THREE.Vector3();
+  const kuramaCenter = new THREE.Vector3();
+  const kuramaSize = new THREE.Vector3();
+  const kuramaSide = new THREE.Vector3();
+  const clearanceOrigin = new THREE.Vector3();
+  const giantCenter = new THREE.Vector3();
+  const giantSize = new THREE.Vector3();
+  const giantFace = new THREE.Vector3();
+  const giantDirection = new THREE.Vector3();
+  const giantSide = new THREE.Vector3();
+  const giantBase = new THREE.Vector3();
+  const finalBounds = new THREE.Box3();
   const revealStart = SHOT_1_SECONDS + SHOT_2_SECONDS + SHOT_3_SECONDS + SHOT_4_SECONDS;
   const shotDuration = SHOT_1_SECONDS + SHOT_2_SECONDS + SHOT_3_SECONDS + SHOT_4_SECONDS + SHOT_5_SECONDS;
   const ease = value => THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(value, 0, 1), 0, 1);
+  const safeCamera = createSafeCamera({
+    getActors: () => state.cast,
+    getTerrain: () => state.cinematic?.obstacles || [],
+    getSolids: () => {
+      const meshes = (state.cinematic?.obstacles || []).slice();
+      for (const actor of state.cast) if (actor.group.visible) actor.model.traverse(object => { if (object.isMesh) meshes.push(object); });
+      for (const giant of [state.susanoo, state.kurama]) if (giant?.state.group.visible) meshes.push(...giant.state.meshes);
+      return meshes;
+    },
+    getGiants: () => [state.susanoo, state.kurama].filter(Boolean)
+  });
 
   function frameHeads() {
     heads[0].group.updateWorldMatrix(true, true);
@@ -99,28 +132,20 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   }
 
   function clipCamera(position, target, from) {
-    const cinematic = state.cinematic;
-    const obstacles = state.kurama?.state.group.visible && (state.shot === 'kurama' || state.shot === 5)
-      ? cinematic.obstacles.concat(state.kurama.state.meshes) : cinematic.obstacles;
-    cameraDirection.subVectors(position, target);
-    const distance = cameraDirection.length();
-    if (distance > 0.1) {
-      cameraRay.set(target, cameraDirection.multiplyScalar(1 / distance));
-      cameraRay.far = distance + 4;
-      const hit = cameraRay.intersectObjects(obstacles, false)[0];
-      if (hit && hit.distance < distance + 4) position.copy(target).addScaledVector(cameraDirection, Math.max(8, hit.distance - 8));
-    }
-    cameraDirection.subVectors(position, from);
-    const travel = cameraDirection.length();
-    if (travel > 0.001) {
-      cameraRay.set(from, cameraDirection.multiplyScalar(1 / travel));
-      cameraRay.far = travel + 3;
-      const hit = cameraRay.intersectObjects(obstacles, false)[0];
-      if (hit && hit.distance <= travel + 3) {
-        cameraNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-        if (cameraNormal.dot(cameraDirection) > 0) cameraNormal.negate();
-        position.copy(hit.point).addScaledVector(cameraNormal, 6);
-      }
+    safeCamera.solve(position, target, from);
+  }
+
+  function clearKuramaTerrain(position) {
+    for (let pass = 0; pass < 2; pass++) {
+      state.kurama.protectCamera(position);
+      let minimumY = state.kuramaCameraPart === 'reveal' ? rightFoot.y + 3 : -Infinity;
+      clearanceOrigin.set(position.x, Math.max(position.y, rightFoot.y) + 1500, position.z);
+      cameraRay.set(clearanceOrigin, down);
+      cameraRay.far = 4000;
+      const surface = cameraRay.intersectObjects(state.cinematic.obstacles, false).find(hit => hit.face &&
+        cameraNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y > 0.4);
+      if (surface) minimumY = Math.max(minimumY, surface.point.y + 5);
+      position.y = Math.max(position.y, minimumY);
     }
   }
 
@@ -129,6 +154,10 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     if (!cinematic) return;
     camera.position.copy(cinematic.originalPosition);
     camera.quaternion.copy(cinematic.originalRotation);
+    camera.fov = cinematic.originalFov;
+    camera.near = cinematic.originalNear;
+    camera.far = cinematic.originalFar;
+    camera.updateProjectionMatrix();
     for (const [element, display] of cinematic.panels) element.style.display = display;
     state.cinematic = null;
     state.shot = 0;
@@ -146,11 +175,15 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   function updateCinematic(time, delta) {
     const cinematic = state.cinematic;
     if (!cinematic) return;
+    cinematic.previousSafe.copy(camera.position);
     cinematic.elapsed += Math.min(delta, 0.05);
     const age = cinematic.elapsed;
     const elapsed = age - RETURN_TO_PLAYER_SECONDS;
-    const extraDuration = state.kurama ? KURAMA_SHOT_SECONDS + KURAMA_HOLD_SECONDS : 0;
-    state.kuramaAge = elapsed - revealStart;
+    const susanooDuration = state.susanoo ? SUSANOO_SHOT_SECONDS : 0;
+    const kuramaStart = revealStart + susanooDuration;
+    const extraDuration = (state.kurama ? KURAMA_SHOT_SECONDS + KURAMA_HOLD_SECONDS : 0) + susanooDuration + FINAL_WIDE_SHOT_SECONDS - SHOT_5_SECONDS;
+    state.susanooAge = elapsed - revealStart;
+    state.kuramaAge = elapsed - kuramaStart;
     const separation = frameHeads();
     state.actorTimes[0] = actorClock(elapsed - SHOT_1_SECONDS);
     state.actorTimes[1] = actorClock(elapsed - SHOT_1_SECONDS - NARUTO_DELAY_AFTER_SASUKE_SECONDS);
@@ -209,37 +242,99 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
         .addScaledVector(across, separation * THREE.MathUtils.lerp(-0.2, 0.2, ease(progress)));
       cameraCandidate.y += THREE.MathUtils.lerp(-115, 10, ease(progress));
       cameraTarget.copy(shotCenter); cameraTarget.y += 20;
-    } else if (state.kurama && elapsed < revealStart + extraDuration) {
+    } else if (state.susanoo && elapsed < kuramaStart) {
+      shot = 'susanoo';
+      const age = elapsed - revealStart;
+      state.susanooCameraPart = age < 4 ? 'rise' : 'reveal';
+      const volume = state.susanoo.cameraVolume();
+      volume.body.getCenter(giantCenter); volume.body.getSize(giantSize);
+      state.susanoo.facePosition(giantFace);
+      state.susanoo.faceDirection(giantDirection);
+      giantSide.set(-giantDirection.z, 0, giantDirection.x);
+      const sasuke = state.cast.find(actor => actor.side === 0);
+      sasuke.group.getWorldPosition(kuramaLow);
+      if (age < 4) {
+        progress = ease(age / 4);
+        state.susanoo.state.group.getWorldPosition(giantBase);
+        cameraCandidate.copy(giantBase).addScaledVector(front, Math.max(220, giantSize.y * 0.95))
+          .addScaledVector(across, -giantSize.x * 0.15);
+        cameraCandidate.y = THREE.MathUtils.lerp(giantBase.y + 18, giantCenter.y, progress);
+        cameraTarget.copy(giantBase).lerp(giantFace, progress);
+      } else {
+        progress = ease((age - 4) / 5);
+        const radius = Math.max(giantSize.y * 1.5, giantSize.x / (2 * Math.tan(THREE.MathUtils.degToRad(22.5)) * camera.aspect)) * 1.2;
+        const angle = THREE.MathUtils.lerp(-0.4, 0.35, progress);
+        cameraCandidate.copy(giantCenter).addScaledVector(giantDirection, Math.cos(angle) * radius)
+          .addScaledVector(giantSide, Math.sin(angle) * radius);
+        cameraCandidate.y = giantCenter.y;
+        cameraTarget.copy(giantCenter).lerp(kuramaLow, progress * 0.35);
+      }
+    } else if (state.kurama && elapsed < kuramaStart + KURAMA_SHOT_SECONDS + KURAMA_HOLD_SECONDS) {
       shot = 'kurama';
-      progress = ease((elapsed - revealStart) / KURAMA_SHOT_SECONDS);
+      const kuramaAge = elapsed - kuramaStart;
       const naruto = state.cast.find(actor => actor.side === 1);
       const height = naruto.height * naruto.group.scale.y;
-      naruto.group.getWorldPosition(kuramaLow);
-      kuramaLow.addScaledVector(front, height * 1.65).addScaledVector(across, height * 0.3);
-      kuramaLow.y += height * 0.15;
       state.kurama.facePosition(kuramaFace);
       state.kurama.faceDirection(kuramaFacing);
-      const size = state.kurama.state.height * state.kurama.state.group.scale.x;
-      kuramaCamera.copy(rightFoot).addScaledVector(across, -Math.max(separation * 1.6, size * 0.26));
-      kuramaCamera.y += height * 2.6;
-      cameraCandidate.lerpVectors(kuramaLow, kuramaCamera, progress);
-      cameraCandidate.y += Math.sin(progress * Math.PI) * height;
-      cameraTarget.copy(rightFoot); cameraTarget.y += height * 0.6;
-      cameraTarget.lerp(kuramaFace, progress);
+      const volume = state.kurama.cameraVolume();
+      volume.body.getCenter(kuramaCenter);
+      volume.body.getSize(kuramaSize);
+      kuramaSide.set(-kuramaFacing.z, 0, kuramaFacing.x);
+      const halfFov = Math.tan(THREE.MathUtils.degToRad(KURAMA_CAMERA_FOV_DEGREES * 0.5));
+      const orbitRadius = Math.max(kuramaSize.y * 1.6, Math.max(kuramaSize.x, kuramaSize.z) * 0.55 / (halfFov * camera.aspect), kuramaSize.y * 0.55 / halfFov);
+      if (kuramaAge < KURAMA_REVEAL_SECONDS) {
+        state.kuramaCameraPart = 'reveal';
+        progress = ease(kuramaAge / KURAMA_REVEAL_SECONDS);
+        naruto.group.getWorldPosition(kuramaLow);
+        kuramaCamera.subVectors(kuramaLow, kuramaFace).setY(0).normalize();
+        cameraCandidate.copy(kuramaLow).addScaledVector(kuramaCamera, height * THREE.MathUtils.lerp(2.2, 1.7, progress));
+        cameraCandidate.y += height * THREE.MathUtils.lerp(0.08, 0.7, progress);
+        cameraTarget.copy(kuramaLow); cameraTarget.y += height * 0.7;
+        cameraTarget.lerp(kuramaFace, progress);
+      } else if (kuramaAge < KURAMA_REVEAL_SECONDS + KURAMA_ORBIT_SECONDS) {
+        state.kuramaCameraPart = 'orbit';
+        progress = ease((kuramaAge - KURAMA_REVEAL_SECONDS) / KURAMA_ORBIT_SECONDS);
+        const angle = THREE.MathUtils.lerp(-0.55, 0.55, progress);
+        cameraCandidate.copy(kuramaCenter).addScaledVector(kuramaFacing, Math.cos(angle) * orbitRadius)
+          .addScaledVector(kuramaSide, Math.sin(angle) * orbitRadius);
+        cameraCandidate.y = volume.body.min.y + kuramaSize.y * 0.48;
+        cameraTarget.copy(kuramaCenter);
+      } else {
+        state.kuramaCameraPart = kuramaAge < KURAMA_SHOT_SECONDS ? 'face' : 'hold';
+        progress = ease((kuramaAge - KURAMA_REVEAL_SECONDS - KURAMA_ORBIT_SECONDS) / KURAMA_FACE_SECONDS);
+        const distance = Math.max(70, kuramaSize.y * THREE.MathUtils.lerp(0.85, 0.65, progress));
+        cameraCandidate.copy(kuramaFace).addScaledVector(kuramaFacing, distance)
+          .addScaledVector(kuramaSide, distance * THREE.MathUtils.lerp(0.65, 0.4, progress));
+        cameraCandidate.y -= distance * 0.12;
+        cameraTarget.copy(kuramaFace);
+        if (!cinematic.faceCue) { cinematic.faceCue = true; requestLightning(); }
+      }
+      state.kurama.protectCamera(cameraCandidate);
     } else {
       shot = 5;
-      progress = (elapsed - revealStart - extraDuration) / SHOT_5_SECONDS;
-      cameraCandidate.copy(shotCenter).addScaledVector(front, separation * THREE.MathUtils.lerp(1.9, 4.5, ease(progress)));
-      cameraCandidate.y += THREE.MathUtils.lerp(30, 110, ease(progress));
-      cameraTarget.copy(shotCenter); cameraTarget.y -= THREE.MathUtils.lerp(30, 80, ease(progress));
+      progress = (elapsed - revealStart - extraDuration + FINAL_WIDE_SHOT_SECONDS - SHOT_5_SECONDS) / FINAL_WIDE_SHOT_SECONDS;
+      finalBounds.makeEmpty();
+      for (const giant of [state.susanoo, state.kurama]) if (giant) finalBounds.union(giant.cameraVolume().body);
+      if (finalBounds.isEmpty()) finalBounds.setFromCenterAndSize(shotCenter, new THREE.Vector3(separation * 3, 300, separation * 3));
+      finalBounds.getCenter(giantCenter); finalBounds.getSize(giantSize);
+      const radius = Math.max(giantSize.x, giantSize.y, giantSize.z) * THREE.MathUtils.lerp(1.4, 1.9, ease(progress));
+      cameraCandidate.copy(giantCenter).addScaledVector(front, radius);
+      cameraCandidate.y += giantSize.y * THREE.MathUtils.lerp(0.25, 0.65, ease(progress));
+      cameraTarget.copy(giantCenter);
     }
     if (state.shot !== shot) {
       state.shot = shot;
       if (shot === 1 || shot === 4) requestLightning();
     }
+    const targetFov = ['kurama', 'susanoo', 3, 5].includes(shot) ? CAMERA_FOV_DEGREES : cinematic.originalFov;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 1 - Math.exp(-delta * 4));
+    camera.near = Math.min(cinematic.originalNear, 0.08);
+    camera.far = cinematic.originalFar;
+    for (const giant of [state.susanoo, state.kurama]) if (giant?.state.group.visible)
+      camera.far = Math.max(camera.far, giant.cameraVolume().body.getSize(kuramaSize).length() * 5);
+    camera.updateProjectionMatrix();
     cinematic.position.lerp(cameraCandidate, 1 - Math.exp(-delta * 1.7));
     cinematic.look.lerp(cameraTarget, 1 - Math.exp(-delta * 2.3));
-    clipCamera(cinematic.position, cinematic.look, camera.position);
     camera.position.copy(cinematic.position);
     camera.lookAt(cinematic.look);
   }
@@ -406,7 +501,10 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
         });
         const group = new THREE.Group();
         group.name = specification.name;
-        group.add(model);
+        const orientation = new THREE.Group();
+        orientation.rotation.y = THREE.MathUtils.degToRad(specification.side === 1 ? NARUTO_FACING_OFFSET_DEGREES : 0);
+        orientation.add(model);
+        group.add(orientation);
         const head = heads[specification.side].group;
         head.add(group);
         group.position.copy(landingPoint(head));
@@ -419,7 +517,10 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
         const mixer = clip ? new THREE.AnimationMixer(model) : null;
         if (mixer) mixer.clipAction(clip).setLoop(THREE.LoopRepeat, Infinity).play();
         const actor = { entry, group, model, mixer, side: specification.side, height, modelY: model.position.y,
-          landing: group.position.clone(), landed: false, effects: null, edited: !!saved[specification.id] };
+          landing: group.position.clone(), landed: false, effects: null, edited: !!saved[specification.id],
+          manualFacing: !!saved[specification.id]?.rotation, standingRotation: group.quaternion.clone(),
+          landingRotation: new THREE.Quaternion(), turnElapsed: 0, orientation,
+          facingOffset: orientation.quaternion.clone(), legacyFacing: !!saved[specification.id]?.rotation && saved[specification.id]?.facingSpace !== 'local' };
         group.visible = false;
         state.cast.push(actor);
       }
@@ -465,10 +566,51 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     } finally { state.loading = false; }
   }
 
+  async function loadSusanoo() {
+    if (state.susanoo || state.susanooLoading || state.susanooFailed) return;
+    state.susanooLoading = true;
+    try {
+      const giant = await createSusanooReveal({ parent: getValley().group, texture: softTexture });
+      if (state.cast.length < 2) await prepare();
+      const sasuke = state.cast.find(actor => actor.side === 0), naruto = state.cast.find(actor => actor.side === 1);
+      const left = sasuke.group.getWorldPosition(new THREE.Vector3()), right = naruto.group.getWorldPosition(new THREE.Vector3());
+      const direction = right.clone().sub(left).setY(0).normalize();
+      const outward = new THREE.Vector3(-direction.z, 0, direction.x);
+      if (outward.dot(new THREE.Vector3(8.73, 0, 18.42).sub(left)) < 0) outward.negate();
+      const position = left.clone().addScaledVector(direction, -190).addScaledVector(outward, -160);
+      const cliffs = [];
+      getValley().model.traverse(object => { if (object.isMesh && /cliff/i.test(object.name)) cliffs.push(object); });
+      for (const mesh of cliffs) if (!mesh.geometry.boundsTree && mesh.geometry.computeBoundsTree) mesh.geometry.computeBoundsTree();
+      let support = null, nearest = Infinity;
+      for (let dx = -500; dx <= 500; dx += 50) for (let dz = -500; dz <= 500; dz += 50) {
+        ray.set(new THREE.Vector3(position.x + dx, left.y + 1200, position.z + dz), down); ray.far = 3000;
+        const hit = ray.intersectObjects(cliffs, false)[0];
+        if (hit && dx * dx + dz * dz < nearest) { support = hit.point; nearest = dx * dx + dz * dz; }
+      }
+      if (!support) throw new Error('No cliff surface behind Madara for Susanoo.');
+      position.copy(support);
+      position.y += 25;
+      giant.state.group.position.copy(getValley().group.worldToLocal(position));
+      getValley().group.getWorldQuaternion(parentRotation);
+      const parentYaw = new THREE.Euler().setFromQuaternion(parentRotation, 'YXZ').y;
+      giant.state.group.rotation.y = Math.atan2(direction.x, direction.z) - parentYaw;
+      state.susanooEntry = register('Sasuke Susanoo', 'susanoo', giant.state.group, 'susanoo');
+      state.susanoo = giant;
+      await warmup?.(giant.state.group);
+    } catch (error) {
+      state.susanooFailed = true;
+      notify(`Susanoo unavailable: ${error.message}`);
+      console.warn('[Valley Susanoo]', error.message);
+    } finally { state.susanooLoading = false; }
+  }
+
   function resetArrival() {
     state.started = performance.now();
     state.kuramaAge = -Infinity;
     state.kuramaCue = false;
+    state.susanooAge = -Infinity;
+    state.susanooCue = false;
+    state.susanoo?.reset();
     state.kurama?.reset(state.cast.find(actor => actor.side === 1));
     for (const actor of state.cast) {
       if (!actor.edited) actor.landing.copy(landingPoint(heads[actor.side].group));
@@ -476,6 +618,8 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       actor.group.visible = false;
       actor.landed = false;
       actor.lastElapsed = null;
+      actor.turnElapsed = 0;
+      actor.group.quaternion.copy(actor.standingRotation);
       actor.mixer?.setTime(0);
       removeEffects(actor);
       createEffects(actor);
@@ -499,8 +643,29 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
         actor.group.position.y += Math.sin(progress * Math.PI) * 70 + 12 * (1 - eased);
       } else if (!actor.landed) {
         actor.group.position.copy(actor.landing);
+        actor.landingRotation.copy(actor.group.quaternion);
         actor.landed = true;
       }
+      if (actor.side === 1 && progress < 1) {
+        facingTarget.copy(actor.group.position).add(new THREE.Vector3(-120, 0, 85));
+        actor.group.parent.localToWorld(facingTarget);
+      } else {
+        const other = state.cast.find(candidate => candidate !== actor);
+        other.group.getWorldPosition(facingTarget);
+      }
+      actor.group.getWorldPosition(facingPosition);
+      facingTarget.y = facingPosition.y;
+      facingProbe.position.copy(facingPosition);
+      facingProbe.lookAt(facingTarget);
+      actor.group.parent.getWorldQuaternion(parentRotation).invert();
+      if (actor.legacyFacing) actor.orientation.quaternion.copy(parentRotation).multiply(actor.facingOffset);
+      facingRotation.copy(actor.legacyFacing ? facingProbe.quaternion : parentRotation.clone().multiply(facingProbe.quaternion));
+      if (actor.landed) {
+        if (actor.manualFacing) facingRotation.copy(actor.standingRotation);
+        actor.turnElapsed += delta;
+        actor.group.quaternion.slerpQuaternions(actor.landingRotation, facingRotation, ease(actor.turnElapsed / NARUTO_TURN_SECONDS));
+        if (!actor.manualFacing && actor.turnElapsed >= NARUTO_TURN_SECONDS) actor.standingRotation.copy(facingRotation);
+      } else if (actor.side === 1) actor.group.quaternion.copy(facingRotation);
       const actorDelta = actor.lastElapsed === null ? delta : THREE.MathUtils.clamp(elapsed - actor.lastElapsed, 0, delta);
       actor.mixer?.update(actorDelta);
       actor.lastElapsed = elapsed;
@@ -567,16 +732,21 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       state.kuramaCue = true;
       requestLightning();
     }
-    const strength = age >= 0 && age < 6
+    const kuramaStrength = age >= 0 && age < 6
       ? THREE.MathUtils.smoothstep(age, 0, 0.4) * (1 - THREE.MathUtils.smoothstep(age, 3, 6)) : 0;
+    const susanooAge = state.susanooAge;
+    const susanooStrength = susanooAge >= 0 && susanooAge < 6
+      ? THREE.MathUtils.smoothstep(susanooAge, 0, 0.35) * (1 - THREE.MathUtils.smoothstep(susanooAge, 3.5, 6)) : 0;
+    const strength = Math.max(kuramaStrength, susanooStrength);
     if (Math.abs((state.soundBoost || 0) - strength) > 0.015 || (strength === 0 && state.soundBoost > 0)) {
       setStormBoost(1 + strength * STORM_SOUND_BOOST_PERCENT / 100);
       state.soundBoost = strength;
     }
     for (const actor of state.cast) {
       if (!actor.effects) continue;
-      actor.effects.points.material.opacity = 0.7 * (1 + strength * (actor.side === 1 ? 0.65 : 0.4));
-      actor.effects.glow.material.opacity = (actor.side === 1 ? 0.24 : 0.28) * (1 + strength * 0.6);
+      const auraStrength = actor.side === 0 ? Math.max(kuramaStrength * 0.4, susanooStrength * 0.65) : kuramaStrength * 0.65;
+      actor.effects.points.material.opacity = 0.7 * (1 + auraStrength);
+      actor.effects.glow.material.opacity = (actor.side === 1 ? 0.24 : 0.28) * (1 + auraStrength);
     }
     if (enabled && state.cinematic && age >= 0 && age < KURAMA_CAMERA_SHAKE_SECONDS) {
       const amount = 0.045 * (1 - age / KURAMA_CAMERA_SHAKE_SECONDS);
@@ -584,23 +754,36 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       camera.position.y += Math.sin(time * 0.031) * amount * 0.7;
     }
   }
+  function updateSusanoo(time, delta) {
+    if (!state.susanoo) return;
+    const age = state.susanooAge, enabled = getEnvironment().effectsEnabled;
+    state.susanoo.update(age, delta, enabled, getQuality());
+    if (age >= 0 && !state.susanooCue) { state.susanooCue = true; requestLightning(); }
+    if (enabled && state.cinematic && age >= 0 && age < 1.5) {
+      camera.position.x += Math.sin(time * 0.024) * 0.045 * (1 - age / 1.5);
+      camera.position.y += Math.sin(time * 0.03) * 0.03 * (1 - age / 1.5);
+    }
+  }
   function stop() {
     restoreCamera();
     state.kurama?.stop();
+    state.susanoo?.stop();
     if (state.soundBoost > 0) setStormBoost(1);
     state.soundBoost = 0;
     state.active = false;
     state.pending = false;
+    state.skipRequested = false;
     state.actorTimes.fill(-Infinity);
     for (const actor of state.cast) { actor.group.visible = false; removeEffects(actor); }
   }
   function arm() {
     stop();
     state.pending = true;
+    loadSusanoo();
   }
   function start() {
     if (!getEnvironment().active || isBlocked()) return false;
-    if (!state.ready) { state.pending = true; prepare(); return false; }
+    if (!state.ready || state.susanooLoading) { state.pending = true; prepare(); loadSusanoo(); return false; }
     restoreCamera();
     getEnvironment().turn = null;
     state.active = true;
@@ -613,32 +796,39 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       if (!object.isMesh) return;
       let parent = object.parent;
       while (parent) {
-        if (state.cast.some(actor => actor.group === parent) || parent === state.kurama?.state.group) return;
+        if (state.cast.some(actor => actor.group === parent) || parent === state.kurama?.state.group || parent === state.susanoo?.state.group) return;
         parent = parent.parent;
       }
       obstacles.push(object);
     });
+    for (const mesh of obstacles) if (mesh.geometry && !mesh.geometry.boundsTree && mesh.geometry.computeBoundsTree) mesh.geometry.computeBoundsTree();
     const originalLook = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(100).add(camera.position);
     const panels = [...document.querySelectorAll('#model-hud, #debug-overlay, #tree-tool-help, #model-panel, #instructions, #pain-message, #itachi-message, #valley-position, #credits, #crosshair')]
       .map(element => [element, element.style.display]);
     panels.forEach(([element]) => { element.style.display = 'none'; });
     const bounds = new THREE.Box3();
     for (const child of getValley().group.children) {
-      if (child !== state.kurama?.state.group) bounds.union(new THREE.Box3().setFromObject(child));
+      if (child !== state.kurama?.state.group && child !== state.susanoo?.state.group) bounds.union(new THREE.Box3().setFromObject(child));
     }
     state.cinematic = { started: performance.now(), elapsed: 0, originalPosition: camera.position.clone(), originalRotation: camera.quaternion.clone(),
+      originalFov: camera.fov, originalNear: camera.near, originalFar: camera.far,
+      previousSafe: camera.position.clone(),
       originalLook, panels, obstacles, position: camera.position.clone(), look: originalLook.clone(),
       clearance: Math.max(100, bounds.max.y - Math.min(camera.position.y, bounds.min.y) + 100) };
     setCinematicMode(true);
+    safeCamera.reset();
     return true;
   }
   function skip() {
     if (!getEnvironment().active || isBlocked()) return;
-    if (!state.cinematic && !start()) return;
+    if (!state.cinematic && !start()) { state.skipRequested = true; return; }
     state.actorTimes.fill(10);
     updateCast(performance.now(), 0);
     state.kuramaAge = 20;
     state.kuramaCue = true;
+    state.susanooAge = 20;
+    state.susanooCue = true;
+    updateSusanoo(performance.now(), 0);
     updateKurama(performance.now(), 0);
     restoreCamera();
     state.pending = false;
@@ -652,7 +842,10 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     else if (action === 'rotate') group.rotation.y += Math.PI / 2;
     else if (action === 'resize') group.scale.multiplyScalar(value);
     const actor = state.cast.find(candidate => candidate.entry === entry);
-    if (actor) { actor.landing.copy(group.position); actor.edited = true; }
+    if (actor) {
+      actor.landing.copy(group.position); actor.edited = true;
+      if (action === 'rotate') { actor.manualFacing = true; actor.standingRotation.copy(group.quaternion); actor.turnElapsed = NARUTO_TURN_SECONDS; }
+    }
     sync(entry);
     notify(`${entry.name} adjusted; press 9 to save.`);
   }
@@ -661,7 +854,9 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       if ((kind === 'button') !== (entry.kind === 'button')) continue;
       const group = entry.group;
       const actor = state.cast.find(candidate => candidate.entry === entry);
-      saved[entry.duelId] = { position: (actor ? actor.landing : group.position).toArray(), rotation: [group.rotation.x, group.rotation.y, group.rotation.z],
+      const rotation = actor ? new THREE.Euler().setFromQuaternion(actor.standingRotation) : group.rotation;
+      saved[entry.duelId] = { position: (actor ? actor.landing : group.position).toArray(), rotation: [rotation.x, rotation.y, rotation.z],
+        ...(actor ? { facingSpace: actor.legacyFacing ? 'world' : 'local' } : {}),
         scale: group.scale.toArray() };
     }
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); notify(`Naruto Sasuke ${kind} placements saved.`); }
@@ -670,21 +865,30 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   function update(time, delta) {
     const blocked = isBlocked();
     if ((!getEnvironment().active || blocked) && (state.active || state.pending)) stop();
-    if (state.pending && state.ready && !blocked) {
+    if (state.pending && state.ready && !state.susanooLoading && !blocked) {
       const earthquake = getAudio()?.earthquakeStartedAt;
       if (Number.isFinite(earthquake) && getAudioTime() >= earthquake + CINEMATIC_START_AFTER_EARTHQUAKE_SECONDS) start();
     }
+    if (state.skipRequested && state.cinematic) { state.skipRequested = false; skip(); }
     if (!state.active) return;
     if (state.cinematic) updateCinematic(time, delta);
     else {
       for (let side = 0; side < state.actorTimes.length; side++) state.actorTimes[side] += delta;
       state.kuramaAge += delta;
+      state.susanooAge += delta;
     }
     if (state.ready) {
       updateCast(time, delta);
       updateKurama(time, delta);
+      updateSusanoo(time, delta);
+      if (state.cinematic) {
+        safeCamera.update(camera.position, state.cinematic.look, state.cinematic.previousSafe, delta,
+          `${state.shot}:${state.susanooCameraPart || ''}:${state.kuramaCameraPart || ''}`);
+        state.cinematic.position.copy(camera.position);
+        camera.lookAt(state.cinematic.look);
+      }
     }
   }
   prepare();
-  return { state, arm, start, skip, stop, update, edit, save, entries, get cameraActive() { return !!state.cinematic; } };
+  return { state, arm, start, skip, stop, update, edit, save, entries, safeCamera, get cameraActive() { return !!state.cinematic; } };
 }
