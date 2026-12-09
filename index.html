@@ -490,6 +490,8 @@
     const HOKAGE_OFFICE_DESK_POSITION = Object.freeze({ x: 0.8, z: -2.15 });
     const HOKAGE_OFFICE_BOOKSHELF_X = Object.freeze([-3.8, 3.8]);
     const HOKAGE_OFFICE_HIDDEN_MESHES = new Set(['Object_2', 'Object_6', 'Object_7', 'Object_9', 'Object_10', 'Object_12']);
+    const HIDE_HOKAGE_ROOM_PANEL = true;
+    const HOKAGE_ROOM_PANEL_MESH_NAMES = new Set(['Object_13']);
 
     const KUNAI_START_POSITION = Object.freeze({ x: -65.86, y: -1.23, z: 14.53, facing: THREE.MathUtils.degToRad(215.8), distance: 3 });
     const KUNAI_START_ROTATION = 0;
@@ -6183,6 +6185,54 @@
       return texture;
     }
 
+    function removeHokageRoomPanel(mesh) {
+      const source = mesh.geometry;
+      const positions = source.getAttribute('position');
+      const indices = source.index;
+      const seedOffset = 6645 * 3;
+      if (!positions || positions.count !== 8914 || !indices || indices.count !== 25758 ||
+          indices.getX(seedOffset) !== 5353 || indices.getX(seedOffset + 1) !== 5355 || indices.getX(seedOffset + 2) !== 5356) {
+        console.warn('[Hokage Office] Panel geometry changed; leaving the merged mesh intact.');
+        return;
+      }
+      const parents = new Int32Array(positions.count);
+      for (let index = 0; index < parents.length; index++) parents[index] = index;
+      const root = (index) => {
+        while (parents[index] !== index) {
+          parents[index] = parents[parents[index]];
+          index = parents[index];
+        }
+        return index;
+      };
+      const unite = (first, second) => {
+        const firstRoot = root(first), secondRoot = root(second);
+        if (firstRoot !== secondRoot) parents[secondRoot] = firstRoot;
+      };
+      const vertexPositions = new Map();
+      for (let index = 0; index < positions.count; index++) {
+        const key = [positions.getX(index), positions.getY(index), positions.getZ(index)].join(',');
+        if (vertexPositions.has(key)) unite(index, vertexPositions.get(key));
+        else vertexPositions.set(key, index);
+      }
+      for (let index = 0; index < indices.count; index += 3) {
+        unite(indices.getX(index), indices.getX(index + 1));
+        unite(indices.getX(index), indices.getX(index + 2));
+      }
+      const panelRoot = root(indices.getX(seedOffset));
+      const remaining = [];
+      let removedFaces = 0;
+      for (let index = 0; index < indices.count; index += 3) {
+        if (root(indices.getX(index)) === panelRoot) removedFaces++;
+        else remaining.push(indices.getX(index), indices.getX(index + 1), indices.getX(index + 2));
+      }
+      if (removedFaces !== 656) {
+        console.warn('[Hokage Office] Panel component changed; leaving the merged mesh intact.');
+        return;
+      }
+      mesh.geometry = source.clone();
+      mesh.geometry.setIndex(remaining);
+    }
+
     function setupHokageOffice(character, meshes) {
       const colliderParts = [];
       let mergedFurniture = false;
@@ -6192,6 +6242,7 @@
           mesh.userData.solid = false;
           continue;
         }
+        if (HIDE_HOKAGE_ROOM_PANEL && HOKAGE_ROOM_PANEL_MESH_NAMES.has(mesh.name)) removeHokageRoomPanel(mesh);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
