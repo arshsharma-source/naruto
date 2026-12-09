@@ -182,7 +182,7 @@ export async function createSusanooReveal({ parent, texture }) {
     state.time += Math.min(delta, 0.05);
     const progress = THREE.MathUtils.smootherstep(Math.min(age / SUSANOO_RISE_SECONDS, 1), 0, 1);
     state.progress = progress;
-    carrier.position.set(0, 0, 0);
+    carrier.position.set(0, -height * 1.2 * (1 - progress), 0);
     mixer?.update(Math.min(delta, 0.05));
     for (const wing of wings) wing.bone.scale.copy(wing.scale).multiplyScalar(0.6 + progress * 0.4);
     if (!mixer) model.scale.y = scale * (1 + Math.sin(state.time * 0.8) * 0.005);

@@ -2420,6 +2420,12 @@
         if (selected) console.log(`[Selected object] ${selected.name}: X ${selected.position.x.toFixed(3)}, Y ${selected.position.y.toFixed(3)}, Z ${selected.position.z.toFixed(3)}`);
         return;
       }
+      if (valleyDuel?.viewpointEditing &&
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'BracketLeft', 'BracketRight'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) valleyDuel.adjustShotView(event.code, event.shiftKey);
+        return;
+      }
       const selectedGiant = characters[selectedModelIndex];
       if (valleyScene.active && ['susanoo', 'kurama'].includes(selectedGiant?.kind) &&
         !event.ctrlKey && !event.metaKey && ['BracketLeft', 'BracketRight', 'Comma', 'Period', 'Numpad0'].includes(event.code)) {
@@ -3731,11 +3737,6 @@
       const previousY = valley.group.position.y;
       valley.group.position.y = valley.y + valley.offset - VALLEY_HIDDEN_Y_OFFSET * (1 - rise);
       if (valley.group.position.y !== previousY && characters[selectedModelIndex] === valley) updateModelSelection();
-      if (state.height > 0 && state.height < 1) {
-        const shake = SHAKE_AMOUNT * Math.sin(Math.PI * state.height);
-        camera.position.x += Math.sin(time * 0.023) * shake;
-        camera.position.y += Math.sin(time * 0.031) * shake * 0.5;
-      }
       const strength = THREE.MathUtils.smoothstep(state.storm, 0, 1);
       const saved = state.saved;
       scene.background.copy(saved.background).lerp(valleyColors.background, strength);
@@ -11177,7 +11178,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
         }
         return;
       }
-      if (!painArcActive && !genjutsu && !valleyDuel?.cameraActive) updatePlayer(delta);
+      if (!painArcActive && !genjutsu && !valleyDuel?.cameraActive && !valleyDuel?.viewpointEditing) updatePlayer(delta);
       updatePetals(performance.now(), delta);
       updateSakuraWind(performance.now());
       updateCanalWater(delta);

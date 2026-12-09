@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSafeCamera, CAMERA_FOV_DEGREES } from './cinematic-camera.js';
+import { createSafeCamera, CAMERA_FOV_DEGREES, CAMERA_WALL_MARGIN } from './cinematic-camera.js';
 import { createKuramaReveal, KURAMA_RISE_SECONDS,
   KURAMA_CAMERA_SHAKE_SECONDS, STORM_SOUND_BOOST_PERCENT } from './kurama-reveal.js';
 import { USE_BAKED_WORLD_DATA, VALLEY_DUEL_DEFAULT } from './world-defaults.js';
@@ -13,46 +13,56 @@ export const NARUTO_FACING_OFFSET_DEGREES = 180;
 export const NARUTO_TURN_SECONDS = 0.4;
 export const MAX_POINT_LIGHTS_FOR_AURAS = 2;
 export const CINEMATIC_START_AFTER_EARTHQUAKE_SECONDS = 5;
-export const SHOT_1_SECONDS = 6;
-export const SHOT_2_SECONDS = 6;
-export const SHOT_3_SECONDS = 6;
-export const SHOT_4_SECONDS = 6;
-export const SHOT_5_SECONDS = 6;
-export const SHOT_DISSOLVE_SECONDS = 1;
+export const SHOT_CROSSFADE_SECONDS = 1.2;
+export const VALLEY_RISE_SHOT_DISTANCE = 820;
+export const VALLEY_RISE_SHOT_HEIGHT = 90;
+export const VALLEY_RISE_SHOT_SIDE_ANGLE = 38;
+export const VALLEY_RISE_SHOT_SECONDS = 7;
+export const VALLEY_RISE_SHOT_FOV = 44;
+export const SASUKE_SHOT_DISTANCE = 110;
+export const SASUKE_SHOT_HEIGHT = -2;
+export const SASUKE_SHOT_SIDE_ANGLE = 44;
+export const SASUKE_SHOT_SECONDS = 6;
+export const SASUKE_SHOT_FOV = 38;
+export const NARUTO_SHOT_DISTANCE = 110;
+export const NARUTO_SHOT_HEIGHT = -2;
+export const NARUTO_SHOT_SIDE_ANGLE = 44;
+export const NARUTO_SHOT_SECONDS = 6;
+export const NARUTO_SHOT_FOV = 38;
+export const SUSANOO_SHOT_DISTANCE = 220;
+export const SUSANOO_SHOT_HEIGHT = -20;
+export const SUSANOO_SHOT_SIDE_ANGLE = 52;
+export const SUSANOO_SHOT_SECONDS = 7;
+export const SUSANOO_SHOT_FOV = 40;
+export const KURAMA_SHOT_DISTANCE = 230;
+export const KURAMA_SHOT_HEIGHT = -22;
+export const KURAMA_SHOT_SIDE_ANGLE = 52;
+export const KURAMA_SHOT_SECONDS = 7;
+export const KURAMA_SHOT_FOV = 40;
+export const SHOT_1_SECONDS = VALLEY_RISE_SHOT_SECONDS;
+export const SHOT_2_SECONDS = SASUKE_SHOT_SECONDS;
+export const SHOT_3_SECONDS = NARUTO_SHOT_SECONDS;
+export const SHOT_4_SECONDS = SUSANOO_SHOT_SECONDS;
+export const SHOT_5_SECONDS = KURAMA_SHOT_SECONDS;
+export const SHOT_DISSOLVE_SECONDS = SHOT_CROSSFADE_SECONDS;
 export const SUSANOO_BEHIND_DISTANCE = 24;
 export const KURAMA_BEHIND_DISTANCE = 24;
 export const SUSANOO_HEIGHT_OFFSET = 0;
 export const KURAMA_HEIGHT_OFFSET = 0;
-export const FINAL_WIDE_SHOT_SECONDS = 5;
+export const FINAL_WIDE_SHOT_SECONDS = 1.5;
 export const NARUTO_DELAY_AFTER_SASUKE_SECONDS = 4;
 export const SLOW_MOTION_SPEED = 0.35;
 export const SLOW_MOTION_SECONDS = 1.2;
 export const RETURN_TO_PLAYER_SECONDS = 1.5;
-export const PAIR_A_SECONDS = 22;
-export const PAIR_B_SECONDS = 22;
-export const FINAL_SHOT_SECONDS = 8;
+export const PAIR_A_SECONDS = SASUKE_SHOT_SECONDS + NARUTO_SHOT_SECONDS;
+export const PAIR_B_SECONDS = SUSANOO_SHOT_SECONDS + KURAMA_SHOT_SECONDS;
+export const FINAL_SHOT_SECONDS = RETURN_TO_PLAYER_SECONDS;
 export const CAMERA_MAX_SPEED = 10;
 export const CAMERA_LEAP_MAX_SPEED = 25;
 export const END_FRAME_HOLD_SECONDS = 1.5;
 export const CAMERA_MIN_HEIGHT = 1.5;
 export const CAMERA_MIN_DISTANCE_FACTOR = 1.5;
 export const CAMERA_START = { position: [8.73, 1.7, 18.42], headingDegrees: 11.3 };
-export const ENTRY_SHOT = { id: 'entry', duration: 7, position: CAMERA_START.position, lookAt: 'statues', push: 8, rise: 18 };
-export const SASUKE_SHOT = { id: 'sasuke-susanoo', duration: 26, position: 'fit-sasuke-susanoo', lookAt: 'sasuke-susanoo', heightOffset: -9, push: 6, rise: 4 };
-export const NARUTO_SHOT = { id: 'naruto-kurama', duration: 26, position: 'fit-naruto-kurama', lookAt: 'naruto-kurama', heightOffset: -9, push: 6, rise: 4 };
-export const FINAL_SHOT = { id: 'final', duration: 9, position: 'fit-all', lookAt: 'all', heightOffset: 0, push: -8, rise: 4 };
-export const EPIC_SHOTS = [
-  { id: 'establish', seconds: SHOT_1_SECONDS },
-  { id: 'a1', side: 0, stage: 1, seconds: 5 },
-  { id: 'a2', side: 0, stage: 2, seconds: 4 },
-  { id: 'a3', side: 0, stage: 3, seconds: 7 },
-  { id: 'a4', side: 0, stage: 4, seconds: 6 },
-  { id: 'b1', side: 1, stage: 1, seconds: 5 },
-  { id: 'b2', side: 1, stage: 2, seconds: 4 },
-  { id: 'b3', side: 1, stage: 3, seconds: 7 },
-  { id: 'b4', side: 1, stage: 4, seconds: 6 },
-  { id: 'final', seconds: FINAL_SHOT_SECONDS }
-];
 export const GIANT_LOWER_PERCENT = 25;
 export const GIANT_ADJUST_STEP = 0.5;
 export const GIANT_MIN_GAP = 0.08;
@@ -70,8 +80,21 @@ export const KURAMA_SIDE = 'right';
 export const KURAMA_MAX_DISTANCE_FROM_NARUTO = 1.2;
 export const KURAMA_HEAD_ABOVE_NARUTO = 0.8;
 const STORAGE_KEY = 'genjutsu.valleyDuel.v1';
+export const SHOT_VIEW_STORAGE_KEY = 'genjutsu.valleyShotViews.v1';
 const GIANT_LAYOUT_VERSION = 5;
 const layoutVersion = () => GIANT_LAYOUT_VERSION;
+const SHOT_CONFIGS = [
+  { id: 'valley-rise', subject: 'valley', distance: VALLEY_RISE_SHOT_DISTANCE, height: VALLEY_RISE_SHOT_HEIGHT,
+    sideAngle: VALLEY_RISE_SHOT_SIDE_ANGLE, seconds: VALLEY_RISE_SHOT_SECONDS, fov: VALLEY_RISE_SHOT_FOV },
+  { id: 'sasuke', subject: 'actor', side: 0, distance: SASUKE_SHOT_DISTANCE, height: SASUKE_SHOT_HEIGHT,
+    sideAngle: SASUKE_SHOT_SIDE_ANGLE, seconds: SASUKE_SHOT_SECONDS, fov: SASUKE_SHOT_FOV },
+  { id: 'naruto', subject: 'actor', side: 1, distance: NARUTO_SHOT_DISTANCE, height: NARUTO_SHOT_HEIGHT,
+    sideAngle: NARUTO_SHOT_SIDE_ANGLE, seconds: NARUTO_SHOT_SECONDS, fov: NARUTO_SHOT_FOV },
+  { id: 'susanoo', subject: 'susanoo', side: 0, distance: SUSANOO_SHOT_DISTANCE, height: SUSANOO_SHOT_HEIGHT,
+    sideAngle: SUSANOO_SHOT_SIDE_ANGLE, seconds: SUSANOO_SHOT_SECONDS, fov: SUSANOO_SHOT_FOV },
+  { id: 'kurama', subject: 'kurama', side: 1, distance: KURAMA_SHOT_DISTANCE, height: KURAMA_SHOT_HEIGHT,
+    sideAngle: KURAMA_SHOT_SIDE_ANGLE, seconds: KURAMA_SHOT_SECONDS, fov: KURAMA_SHOT_FOV }
+];
 
 export function createValleyDuel({ scene, camera, player, characters, loader, getEnvironment,
   getValley, getQuality, getAudio, getAudioTime, getObstacles, setCinematicMode, requestLightning, setStormBoost, warmup, isBlocked, notify }) {
@@ -82,6 +105,12 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; }
     catch { notify('Naruto Sasuke placements could not be read; using defaults.'); }
   }
+  let savedShotViews = {};
+  try {
+    const storedViews = JSON.parse(localStorage.getItem(SHOT_VIEW_STORAGE_KEY) || '{}');
+    if (storedViews && typeof storedViews === 'object' && !Array.isArray(storedViews)) savedShotViews = storedViews;
+  } catch { notify('Saved Valley shot views could not be read; using code defaults.'); }
+  let cameraObstacles = [];
   const entries = [];
   function register(name, id, group, kind) {
     const entry = { name, file: `valley-duel-${id}`, group, duelEntity: true, kind,
@@ -211,18 +240,20 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     for (const entry of [state.susanooEntry, state.kuramaEntry]) if (entry) sync(entry);
   }
   function placeGiants() {
-    const reference = new THREE.Vector3(...CAMERA_START.position);
     for (const [side, giant] of [state.susanoo, state.kurama].entries()) {
       const actor = state.cast.find(candidate => candidate.side === side);
+      const opponent = state.cast.find(candidate => candidate.side !== side);
       const feet = actor.group.parent.localToWorld(actor.landing.clone());
-      const behind = feet.clone().sub(reference).setY(0).normalize();
+      const opponentFeet = opponent.group.parent.localToWorld(opponent.landing.clone());
+      const behind = feet.clone().sub(opponentFeet).setY(0).normalize();
       const group = giant.state.group;
       giant.state.carrier.position.set(0, 0, 0);
       giant.state.carrier.scale.setScalar(1);
       group.scale.setScalar(actor.height * 2 / giant.state.height);
       group.updateMatrixWorld(true);
       const direction = giant.faceDirection(new THREE.Vector3());
-      group.rotation.y += Math.atan2(-behind.x, -behind.z) - Math.atan2(direction.x, direction.z);
+      const facing = opponentFeet.clone().sub(feet).setY(0).normalize();
+      group.rotation.y += Math.atan2(facing.x, facing.z) - Math.atan2(direction.x, direction.z);
       group.updateMatrixWorld(true);
       const box = giantMetrics(giant).box;
       const origin = group.getWorldPosition(new THREE.Vector3());
@@ -241,21 +272,140 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       });
     }
   }
+
+  function makeHeads() {
+    const valley = getValley();
+    if (!valley || heads.length) return;
+    valley.group.updateWorldMatrix(true, true);
+    const meshes = [];
+    valley.model.traverse(object => { if (object.isMesh) meshes.push(object); });
+    const anchors = ['Material004_Material004_0', 'Material003_Material003_0'];
+    for (let side = 0; side < anchors.length; side++) {
+      const anchor = valley.model.getObjectByName(anchors[side]);
+      if (!anchor) throw new Error(`Statue head anchor missing: ${anchors[side]}`);
+      const bounds = new THREE.Box3().setFromObject(anchor);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const pivot = new THREE.Group();
+      pivot.name = side === 0 ? 'Madara statue head' : 'Hashirama statue head';
+      valley.group.add(pivot);
+      pivot.position.copy(valley.group.worldToLocal(center.clone()));
+      pivot.updateWorldMatrix(true, false);
+      const inverse = pivot.matrixWorld.clone().invert();
+      for (const mesh of meshes) {
+        const geometry = mesh.geometry;
+        const positions = geometry.attributes.position;
+        const indices = geometry.index;
+        const inside = [], outside = [];
+        const count = indices ? indices.count : positions.count;
+        for (let triangle = 0; triangle < count; triangle += 3) {
+          const vertices = [0, 1, 2].map(offset => indices ? indices.getX(triangle + offset) : triangle + offset);
+          world.set(0, 0, 0);
+          for (const vertex of vertices) world.add(new THREE.Vector3().fromBufferAttribute(positions, vertex));
+          world.multiplyScalar(1 / 3).applyMatrix4(mesh.matrixWorld);
+          const selected = Math.abs(world.x - center.x) < 27 && Math.abs(world.z - center.z) < 28 && world.y > bounds.min.y - 5;
+          (selected ? inside : outside).push(...vertices);
+        }
+        if (!inside.length) continue;
+        const headGeometry = geometry.clone();
+        headGeometry.setIndex(inside);
+        headGeometry.clearGroups();
+        const compactGeometry = headGeometry.toNonIndexed();
+        compactGeometry.computeBoundingBox();
+        compactGeometry.computeBoundingSphere();
+        headGeometry.dispose();
+        const part = new THREE.Mesh(compactGeometry, mesh.material);
+        part.name = `${pivot.name}: ${mesh.name}`;
+        part.applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
+        pivot.add(part);
+        const remaining = geometry.clone();
+        remaining.setIndex(outside);
+        remaining.clearGroups();
+        mesh.geometry = remaining;
+      }
+      const entry = register(pivot.name, side === 0 ? 'madara-head' : 'hashirama-head', pivot, 'head');
+      heads.push(entry);
+    }
+  }
   function nextViewPoint() {
-    if (!getEnvironment().active || state.cinematic || isBlocked() || !state.susanoo) return false;
-    state.viewPointIndex = ((state.viewPointIndex ?? -1) + 1) % VIEW_POINTS.length;
-    const point = VIEW_POINTS[state.viewPointIndex];
-    player.feet.set(point.x, point.y - 1.7, point.z);
+    if (!getEnvironment().active || state.pending || state.cinematic || isBlocked() || !state.susanoo) return false;
+    if (!state.viewpointEditing) {
+      state.viewpointReturn = { position: camera.position.clone(), rotation: camera.quaternion.clone(),
+        fov: camera.fov, feet: player.feet.clone() };
+      state.viewPointIndex = -1;
+    } else if (state.viewPointIndex === SHOT_CONFIGS.length - 1) {
+      exitShotView();
+      notify('Returned from Valley shot views.');
+      return true;
+    }
+    if (!state.valleyShotBounds) cacheShotReferences();
+    cameraObstacles = giantObstacles();
+    state.viewPointIndex = ((state.viewPointIndex ?? -1) + 1) % SHOT_CONFIGS.length;
+    const shot = SHOT_CONFIGS[state.viewPointIndex];
+    const view = shotView(shot);
+    const safePosition = view.position.clone();
+    safeCamera.solve(safePosition, view.lookTarget, null, false);
+    state.viewpointEditing = true;
+    setCinematicMode(true);
+    camera.position.copy(safePosition);
+    camera.lookAt(view.lookTarget);
+    camera.fov = view.fov;
+    camera.updateProjectionMatrix();
+    player.feet.copy(camera.position).add(new THREE.Vector3(0, -1.7, 0));
     player.velocity.set(0, 0, 0);
-    setCinematicMode(false);
+    horizontalVelocity.set(0, 0);
     getEnvironment().turn = null;
-    camera.position.set(point.x, point.y, point.z);
-    camera.lookAt(statueMiddle());
+    state.shot = shot.id;
     camera.updateMatrixWorld(true);
-    const result = visibilityReport()[state.viewPointIndex];
-    console.info('[Valley viewpoint]', result);
-    notify(`F1 viewpoint: ${point.name}`);
-    return result;
+    notify(`F1 ${shot.id} shot view. Arrows/Page Up/Down adjust; press 9 to save.`);
+    console.info(`[Valley shot view] ${shot.id}`, { position: camera.position.toArray(), fov: camera.fov });
+    return true;
+  }
+
+  function exitShotView() {
+    if (!state.viewpointEditing) return false;
+    const savedView = state.viewpointReturn;
+    state.viewpointEditing = false;
+    state.viewPointIndex = -1;
+    state.viewpointReturn = null;
+    if (savedView) {
+      camera.position.copy(savedView.position);
+      camera.quaternion.copy(savedView.rotation);
+      camera.fov = savedView.fov;
+      camera.updateProjectionMatrix();
+      player.feet.copy(savedView.feet);
+    }
+    player.velocity.set(0, 0, 0);
+    horizontalVelocity.set(0, 0);
+    targetVelocity.set(0, 0);
+    return true;
+  }
+
+  function adjustShotView(code, shiftKey = false) {
+    if (!state.viewpointEditing || state.viewPointIndex < 0) return false;
+    const shot = SHOT_CONFIGS[state.viewPointIndex];
+    const step = shiftKey ? 5 : 1;
+    if (code === 'BracketLeft' || code === 'BracketRight') {
+      camera.fov = THREE.MathUtils.clamp(camera.fov + (code === 'BracketRight' ? -1 : 1), 25, 65);
+      camera.updateProjectionMatrix();
+    } else {
+      const forward = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+      const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+      const delta = new THREE.Vector3();
+      if (code === 'ArrowLeft') delta.addScaledVector(right, -step);
+      else if (code === 'ArrowRight') delta.addScaledVector(right, step);
+      else if (code === 'ArrowUp') delta.addScaledVector(forward, step);
+      else if (code === 'ArrowDown') delta.addScaledVector(forward, -step);
+      else if (code === 'PageUp') delta.y += step;
+      else if (code === 'PageDown') delta.y -= step;
+      else return false;
+      camera.position.add(delta);
+      const view = shotView(shot);
+      safeCamera.solve(camera.position, view.lookTarget, null, false);
+      player.feet.copy(camera.position).add(new THREE.Vector3(0, -1.7, 0));
+    }
+    camera.updateMatrixWorld(true);
+    notify(`${shot.id} shot view: ${camera.position.x.toFixed(1)}, ${camera.position.y.toFixed(1)}, ${camera.position.z.toFixed(1)} | FOV ${camera.fov.toFixed(0)}`);
+    return true;
   }
   function giantPlacement(entry) {
     const side = entry?.kind === 'susanoo' ? 0 : entry?.kind === 'kurama' ? 1 : -1;
@@ -286,7 +436,9 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     return true;
   }
   const state = { active: false, started: 0, cast: [], ready: false, loading: false,
-    pending: false, cinematic: null, actorTimes: [-Infinity, -Infinity], shot: 0 };
+    pending: false, cinematic: null, actorTimes: [-Infinity, -Infinity], shot: 0,
+    viewpointEditing: false, viewPointIndex: -1, viewpointReturn: null,
+    valleyShotBounds: null, valleyShotGroupPosition: null };
   let susanooRiseSeconds = 3.5;
   const heads = [];
   const ray = new THREE.Raycaster();
@@ -316,6 +468,7 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   const facingProbe = new THREE.Object3D();
   const facingPosition = new THREE.Vector3();
   const facingTarget = new THREE.Vector3();
+  const shotUp = new THREE.Vector3(0, 1, 0);
   const parentRotation = new THREE.Quaternion();
   const facingRotation = new THREE.Quaternion();
   const kuramaFace = new THREE.Vector3();
@@ -333,13 +486,13 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   const giantSide = new THREE.Vector3();
   const giantBase = new THREE.Vector3();
   const finalBounds = new THREE.Box3();
-  const shotDuration = SHOT_1_SECONDS + PAIR_A_SECONDS + PAIR_B_SECONDS + FINAL_SHOT_SECONDS;
+  const shotDuration = SHOT_CONFIGS.reduce((total, shot) => total + shot.seconds, 0);
   const ease = value => THREE.MathUtils.smootherstep(THREE.MathUtils.clamp(value, 0, 1), 0, 1);
   const safeCamera = createSafeCamera({
     getActors: () => state.cast,
-    getTerrain: () => state.cinematic?.obstacles || [],
+    getTerrain: () => state.cinematic?.obstacles || cameraObstacles,
     getSolids: () => {
-      const meshes = (state.cinematic?.obstacles || []).slice();
+      const meshes = (state.cinematic?.obstacles || cameraObstacles).slice();
       for (const actor of state.cast) if (actor.group.visible) actor.model.traverse(object => { if (object.isMesh) meshes.push(object); });
       for (const giant of [state.susanoo, state.kurama]) if (giant?.state.group.visible) meshes.push(...giant.state.meshes);
       return meshes;
@@ -360,6 +513,100 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     cameraDirection.subVectors(state.cinematic.originalPosition, shotCenter);
     if (front.dot(cameraDirection) < 0) front.negate();
     return Math.max(70, leftFoot.distanceTo(rightFoot));
+  }
+
+  function cacheShotReferences(cinematic = state.cinematic) {
+    const valley = getValley();
+    valley.group.updateWorldMatrix(true, true);
+    valley.model.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(valley.model, true);
+    if (cinematic) {
+      cinematic.valleyBounds = bounds;
+      cinematic.valleyGroupPosition = valley.group.getWorldPosition(new THREE.Vector3());
+      cinematic.obstacles = giantObstacles();
+      cameraObstacles = cinematic.obstacles;
+    } else {
+      state.valleyShotBounds = bounds;
+      state.valleyShotGroupPosition = valley.group.getWorldPosition(new THREE.Vector3());
+      cameraObstacles = giantObstacles();
+    }
+  }
+
+  function getValleyShotBounds() {
+    const valley = getValley();
+    if (!state.cinematic?.valleyBounds && !state.valleyShotBounds) cacheShotReferences();
+    const bounds = (state.cinematic?.valleyBounds || state.valleyShotBounds).clone();
+    const basePosition = state.cinematic?.valleyGroupPosition || state.valleyShotGroupPosition;
+    const currentPosition = valley.group.getWorldPosition(new THREE.Vector3());
+    return bounds.translate(currentPosition.sub(basePosition));
+  }
+
+  function getShotSubject(shot) {
+    if (shot.subject === 'valley') {
+      const bounds = getValleyShotBounds();
+      return { target: bounds.getCenter(new THREE.Vector3()), height: bounds.getSize(new THREE.Vector3()).y };
+    }
+    if (shot.subject === 'actor') {
+      const actor = state.cast.find(candidate => candidate.side === shot.side);
+      const position = actor.group.getWorldPosition(new THREE.Vector3());
+      const height = actor.height * actor.group.getWorldScale(new THREE.Vector3()).y;
+      return { target: position.add(new THREE.Vector3(0, height * 0.55, 0)), height };
+    }
+    const metrics = giantMetrics(state[shot.subject]);
+    return { target: metrics.box.getCenter(new THREE.Vector3()), height: metrics.box.getSize(new THREE.Vector3()).y };
+  }
+
+  function shotAxis(shot) {
+    let axis;
+    if (shot.side === 0 || shot.side === 1) {
+      const actor = state.cast.find(candidate => candidate.side === shot.side);
+      const opponent = state.cast.find(candidate => candidate.side !== shot.side);
+      axis = opponent.group.getWorldPosition(new THREE.Vector3()).sub(actor.group.getWorldPosition(new THREE.Vector3()));
+    } else {
+      axis = state.cast[1].group.getWorldPosition(new THREE.Vector3())
+        .sub(state.cast[0].group.getWorldPosition(new THREE.Vector3()));
+    }
+    axis.y = 0;
+    if (axis.lengthSq() < 0.001) axis.set(0, 0, 1);
+    return axis.normalize();
+  }
+
+  function defaultCameraOffset(shot, subject, obstacles = cameraObstacles) {
+    const fitDistance = subject.height / (2 * Math.tan(THREE.MathUtils.degToRad(shot.fov) / 2) * 0.52);
+    const distance = Math.max(shot.distance, fitDistance);
+    const axis = shotAxis(shot);
+    const angles = [shot.sideAngle, -shot.sideAngle, shot.sideAngle + 30, -shot.sideAngle - 30, 90, -90, 0, 180];
+    let bestDirection = axis.clone();
+    let bestScore = -Infinity;
+    for (const angle of angles) {
+      const direction = axis.clone().applyAxisAngle(shotUp, THREE.MathUtils.degToRad(angle));
+      const candidate = subject.target.clone().addScaledVector(direction, distance)
+        .add(new THREE.Vector3(0, shot.height, 0));
+      const rayDirection = candidate.clone().sub(subject.target);
+      const rayLength = rayDirection.length();
+      ray.set(subject.target, rayDirection.normalize());
+      ray.far = Math.max(0, rayLength - CAMERA_WALL_MARGIN);
+      const blocker = ray.intersectObjects(obstacles, false)[0];
+      if (!blocker) return direction.multiplyScalar(distance).add(new THREE.Vector3(0, shot.height, 0));
+      const score = blocker.distance / rayLength;
+      if (score > bestScore) { bestScore = score; bestDirection.copy(direction); }
+    }
+    return bestDirection.multiplyScalar(distance).add(new THREE.Vector3(0, shot.height, 0));
+  }
+
+  function shotView(shot) {
+    const subject = getShotSubject(shot);
+    const stored = savedShotViews[shot.id];
+    const hasPosition = Array.isArray(stored?.positionOffset) && stored.positionOffset.length === 3 &&
+      stored.positionOffset.every(Number.isFinite);
+    const hasLook = Array.isArray(stored?.lookOffset) && stored.lookOffset.length === 3 &&
+      stored.lookOffset.every(Number.isFinite);
+    const cameraOffset = hasPosition ? new THREE.Vector3().fromArray(stored.positionOffset) :
+      (shot.cameraOffset?.clone() || defaultCameraOffset(shot, subject));
+    const lookOffset = hasLook ? new THREE.Vector3().fromArray(stored.lookOffset) :
+      (shot.lookOffset?.clone() || new THREE.Vector3());
+    return { target: subject.target, position: subject.target.clone().add(cameraOffset),
+      lookTarget: subject.target.clone().add(lookOffset), fov: Number.isFinite(stored?.fov) ? stored.fov : shot.fov };
   }
 
   function clipCamera(position, target, from) {
@@ -393,6 +640,7 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     for (const [element, display] of cinematic.panels) element.style.display = display;
     state.cinematic = null;
     state.shot = 0;
+    state.viewpointEditing = false;
     setCinematicMode(false);
   }
 
@@ -407,59 +655,29 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
 
   function planEpicShots(cinematic) {
     frameHeads();
-    const position = new THREE.Vector3(...CAMERA_START.position);
-    const fitBounds = bounds => {
-      const target = bounds.getCenter(new THREE.Vector3());
-      const rotation = new THREE.Matrix4().lookAt(position, target, camera.up);
-      const inverse = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromRotationMatrix(rotation)).invert();
-      let tangent = 0;
-      for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
-        const corner = new THREE.Vector3(x, y, z).sub(position).applyMatrix4(inverse);
-        tangent = Math.max(tangent, Math.abs(corner.y) / -corner.z, Math.abs(corner.x) / (-corner.z * camera.aspect));
-      }
-      return { target, fov: THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(tangent * 1.15)), 1, 100) };
-    };
-    const pairView = side => {
-      const actor = state.cast.find(candidate => candidate.side === side);
-      const feet = side === 0 ? leftFoot : rightFoot;
-      const height = actor.height * actor.group.getWorldScale(new THREE.Vector3()).y;
-      const giant = side === 0 ? state.susanoo : state.kurama;
-      const bounds = giantMetrics(giant).box.clone();
-      bounds.expandByPoint(feet);
-      bounds.expandByPoint(feet.clone().add(new THREE.Vector3(0, height, 0)));
-      const fitted = fitBounds(bounds);
-      const actorTarget = feet.clone().add(new THREE.Vector3(0, height * 0.55, 0));
-      const closeFov = THREE.MathUtils.radToDeg(2 * Math.atan(height * 0.85 / position.distanceTo(actorTarget)));
-      return { target: fitted.target, actorTarget, pairFov: fitted.fov, closeFov: Math.max(0.2, closeFov) };
-    };
-    const sasuke = pairView(0), naruto = pairView(1);
-    const statueBounds = new THREE.Box3();
-    for (const head of heads) for (const part of head.group.children) if (part.isMesh) statueBounds.union(new THREE.Box3().setFromObject(part));
-    statueBounds.min.y -= 120;
-    const statues = fitBounds(statueBounds);
-    const specifications = [
-      { id: 'statues', duration: SHOT_1_SECONDS, target: statues.target, fov: statues.fov },
-      { id: 'sasuke', duration: SHOT_2_SECONDS, target: sasuke.actorTarget, fov: sasuke.closeFov, fromFov: sasuke.closeFov * 1.5 },
-      { id: 'susanoo', duration: SHOT_3_SECONDS, target: sasuke.target, fov: sasuke.pairFov },
-      { id: 'naruto', duration: SHOT_4_SECONDS, target: naruto.actorTarget, fov: naruto.closeFov, fromFov: naruto.closeFov * 1.7 },
-      { id: 'kurama', duration: SHOT_5_SECONDS, target: naruto.target, fov: naruto.pairFov },
-      { id: 'return', duration: SHOT_DISSOLVE_SECONDS, target: cinematic.originalLook, fov: cinematic.originalFov }
-    ];
+    cacheShotReferences(cinematic);
     let started = 0;
-    cinematic.plan = specifications.map(shot => {
-      const planned = { ...shot, started, transition: SHOT_DISSOLVE_SECONDS };
+    cinematic.plan = SHOT_CONFIGS.map(configuration => {
+      const subject = getShotSubject(configuration);
+      const shot = { ...configuration, started, duration: configuration.seconds };
+      shot.cameraOffset = defaultCameraOffset(shot, subject, cinematic.obstacles);
+      const stored = savedShotViews[shot.id];
+      if (Array.isArray(stored?.positionOffset) && stored.positionOffset.length === 3 && stored.positionOffset.every(Number.isFinite)) {
+        shot.cameraOffset.fromArray(stored.positionOffset);
+      }
+      shot.lookOffset = Array.isArray(stored?.lookOffset) && stored.lookOffset.length === 3 && stored.lookOffset.every(Number.isFinite)
+        ? new THREE.Vector3().fromArray(stored.lookOffset) : new THREE.Vector3();
+      shot.fov = Number.isFinite(stored?.fov) ? THREE.MathUtils.clamp(stored.fov, 25, 65) : shot.fov;
       started += shot.duration;
-      return planned;
+      return shot;
     });
     cinematic.entryRotation = cinematic.originalRotation.clone();
+    cinematic.rotation = cinematic.originalRotation.clone();
+    cinematic.fov = cinematic.originalFov;
+    cinematic.returnPosition = null;
     cinematic.motion = { maximumSpeed: 0, crossfades: 0 };
-    const overlay = document.createElement('canvas');
-    Object.assign(overlay.style, { position: 'fixed', inset: '0', width: '100%', height: '100%',
-      pointerEvents: 'none', zIndex: '20', opacity: '0' });
-    document.body.append(overlay);
-    cinematic.overlay = overlay;
     state.cinematicDuration = started;
-    state.shotPlan = cinematic.plan.map(({ id, started, duration }) => ({ id, started, duration }));
+    state.shotPlan = cinematic.plan.map(({ id, started: shotStart, duration }) => ({ id, started: shotStart, duration }));
   }
   function afterRender(canvas) {
     const cinematic = state.cinematic;
@@ -516,91 +734,47 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     const step = Math.min(delta, 0.05);
     cinematic.elapsed += step;
     const plan = cinematic.plan;
-    const shot = plan.find(candidate => cinematic.elapsed < candidate.started + candidate.duration);
-    if (!shot) { restoreCamera(); return; }
-    cinematic.activeShot = shot;
-    if (cinematic.enteredShot !== shot.id) {
-      if (!cinematic.captureReady && cinematic.enteredShot) {
-        cinematic.captureNeeded = true;
-        cinematic.elapsed -= step;
-        return;
+    if (cinematic.elapsed >= state.cinematicDuration) {
+      if (!cinematic.returnPosition) {
+        cinematic.returnPosition = cinematic.position.clone();
+        cinematic.returnRotation = camera.quaternion.clone();
+        cinematic.returnFov = camera.fov;
       }
+      const returnProgress = ease((cinematic.elapsed - state.cinematicDuration) / RETURN_TO_PLAYER_SECONDS);
+      camera.position.lerpVectors(cinematic.returnPosition, cinematic.originalPosition, returnProgress);
+      camera.quaternion.slerpQuaternions(cinematic.returnRotation, cinematic.originalRotation, returnProgress);
+      camera.fov = THREE.MathUtils.lerp(cinematic.returnFov, cinematic.originalFov, returnProgress);
+      cinematic.position.copy(camera.position);
+      state.shot = 'return';
+      camera.updateProjectionMatrix();
+      if (returnProgress >= 1) restoreCamera();
+      return;
+    }
+    const shot = plan.find(candidate => cinematic.elapsed < candidate.started + candidate.duration);
+    if (!shot) return;
+    if (cinematic.enteredShot !== shot.id) {
       cinematic.enteredShot = shot.id;
       cinematic.motion.crossfades++;
-      cinematic.captureReady = false;
     }
-    const localAge = cinematic.elapsed - shot.started;
-    cinematic.overlay.style.opacity = String(shot.started > 0 ? 1 - ease(localAge / shot.transition) : 0);
-    state.actorTimes.fill(10 + cinematic.elapsed);
-    state.susanooAge = cinematic.elapsed - plan[2].started;
+    state.actorTimes[0] = cinematic.elapsed - plan[1].started;
+    state.actorTimes[1] = cinematic.elapsed - plan[2].started;
+    state.susanooAge = cinematic.elapsed - plan[3].started;
     state.kuramaAge = cinematic.elapsed - plan[4].started;
     state.shot = shot.id;
-    const progress = ease((localAge - shot.transition) / Math.max(0.01, shot.duration - shot.transition));
-    cinematic.position.fromArray(CAMERA_START.position);
-    if (shot.id === 'return') cinematic.position.copy(cinematic.originalPosition);
+    const pose = shotView(shot);
+    const previousPosition = cinematic.position.clone();
+    safeCamera.update(pose.position, pose.lookTarget, previousPosition, step, shot.id);
+    cinematic.position.copy(pose.position);
+    cinematic.motion.maximumSpeed = Math.max(cinematic.motion.maximumSpeed,
+      cinematic.position.distanceTo(previousPosition) / Math.max(step, 0.001));
     camera.position.copy(cinematic.position);
-    cinematic.look.copy(shot.target);
-    camera.lookAt(shot.target);
-    if (shot.id === 'statues') camera.quaternion.slerpQuaternions(cinematic.entryRotation, camera.quaternion.clone(), ease(localAge / shot.duration));
-    if (shot.id === 'return') camera.quaternion.copy(cinematic.originalRotation);
-    camera.fov = THREE.MathUtils.lerp(shot.fromFov ?? shot.fov, shot.fov, progress);
+    camera.lookAt(pose.lookTarget);
+    cinematic.rotation.slerp(camera.quaternion, 1 - Math.exp(-step * 3.5));
+    camera.quaternion.copy(cinematic.rotation);
+    camera.fov += (pose.fov - camera.fov) * (1 - Math.exp(-step * 2.5));
     camera.near = Math.min(cinematic.originalNear, 0.08);
-    camera.far = Math.max(cinematic.originalFar, camera.position.distanceTo(shot.target) + 5000);
+    camera.far = Math.max(cinematic.originalFar, camera.position.distanceTo(pose.lookTarget) + 5000);
     camera.updateProjectionMatrix();
-  }
-
-  function makeHeads() {
-    const valley = getValley();
-    if (!valley || heads.length) return;
-    valley.group.updateWorldMatrix(true, true);
-    const meshes = [];
-    valley.model.traverse(object => { if (object.isMesh) meshes.push(object); });
-    const anchors = ['Material004_Material004_0', 'Material003_Material003_0'];
-    for (let side = 0; side < anchors.length; side++) {
-      const anchor = valley.model.getObjectByName(anchors[side]);
-      if (!anchor) throw new Error(`Statue head anchor missing: ${anchors[side]}`);
-      const bounds = new THREE.Box3().setFromObject(anchor);
-      const center = bounds.getCenter(new THREE.Vector3());
-      const pivot = new THREE.Group();
-      pivot.name = side === 0 ? 'Madara statue head' : 'Hashirama statue head';
-      valley.group.add(pivot);
-      pivot.position.copy(valley.group.worldToLocal(center.clone()));
-      pivot.updateWorldMatrix(true, false);
-      const inverse = pivot.matrixWorld.clone().invert();
-      for (const mesh of meshes) {
-        const geometry = mesh.geometry;
-        const positions = geometry.attributes.position;
-        const indices = geometry.index;
-        const inside = [], outside = [];
-        const count = indices ? indices.count : positions.count;
-        for (let triangle = 0; triangle < count; triangle += 3) {
-          const vertices = [0, 1, 2].map(offset => indices ? indices.getX(triangle + offset) : triangle + offset);
-          world.set(0, 0, 0);
-          for (const vertex of vertices) world.add(new THREE.Vector3().fromBufferAttribute(positions, vertex));
-          world.multiplyScalar(1 / 3).applyMatrix4(mesh.matrixWorld);
-          const selected = Math.abs(world.x - center.x) < 27 && Math.abs(world.z - center.z) < 28 && world.y > bounds.min.y - 5;
-          (selected ? inside : outside).push(...vertices);
-        }
-        if (!inside.length) continue;
-        const headGeometry = geometry.clone();
-        headGeometry.setIndex(inside);
-        headGeometry.clearGroups();
-        const compactGeometry = headGeometry.toNonIndexed();
-        compactGeometry.computeBoundingBox();
-        compactGeometry.computeBoundingSphere();
-        headGeometry.dispose();
-        const part = new THREE.Mesh(compactGeometry, mesh.material);
-        part.name = `${pivot.name}: ${mesh.name}`;
-        part.applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
-        pivot.add(part);
-        const remaining = geometry.clone();
-        remaining.setIndex(outside);
-        remaining.clearGroups();
-        mesh.geometry = remaining;
-      }
-      const entry = register(pivot.name, side === 0 ? 'madara-head' : 'hashirama-head', pivot, 'head');
-      heads.push(entry);
-    }
   }
 
   function landingPoint(head) {
@@ -928,9 +1102,9 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
       actor.effects.glow.material.opacity = (actor.side === 1 ? 0.24 : 0.28) * (1 + auraStrength);
     }
     if (enabled && state.cinematic && age >= 0 && age < KURAMA_CAMERA_SHAKE_SECONDS) {
-      const amount = 0.045 * (1 - age / KURAMA_CAMERA_SHAKE_SECONDS);
+      const amount = 0.014 * (1 - age / KURAMA_CAMERA_SHAKE_SECONDS);
       camera.position.x += Math.sin(time * 0.024) * amount;
-      camera.position.y += Math.sin(time * 0.031) * amount * 0.7;
+      camera.position.y += Math.sin(time * 0.031) * amount * 0.55;
     }
   }
   function updateSusanoo(time, delta) {
@@ -939,10 +1113,6 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     state.susanoo.update(age, delta * (state.cinematic ? state.pairSpeeds?.[0] ?? 1 : 1), enabled, getQuality());
     pairSilhouette(state.susanoo, 0, enabled);
     if (state.actorTimes[0] >= ARRIVAL_DURATION_SECONDS && !state.susanooCue) state.susanooCue = true;
-    if (enabled && state.cinematic && age >= 0 && age < 1.5) {
-      camera.position.x += Math.sin(time * 0.024) * 0.045 * (1 - age / 1.5);
-      camera.position.y += Math.sin(time * 0.03) * 0.03 * (1 - age / 1.5);
-    }
   }
   function pairSilhouette(giant, side, enabled) {
     const landingAge = state.actorTimes[side] - ARRIVAL_DURATION_SECONDS;
@@ -954,6 +1124,7 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     }
   }
   function stop() {
+    exitShotView();
     restoreCamera();
     for (const giant of [state.kurama, state.susanoo]) if (giant) giant.state.group.visible = false;
     if (state.soundBoost > 0) setStormBoost(1);
@@ -961,6 +1132,7 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     state.active = false;
     state.pending = false;
     state.skipRequested = false;
+    state.viewpointEditing = false;
     state.actorTimes.fill(-Infinity);
     for (const actor of state.cast) actor.group.visible = false;
   }
@@ -975,6 +1147,8 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
   function start() {
     if (!getEnvironment().active || isBlocked()) return false;
     if (!state.prepared) { state.pending = true; return false; }
+    state.viewpointEditing = false;
+    state.viewpointReturn = null;
     restoreCamera();
     getEnvironment().turn = null;
     state.active = true;
@@ -1038,6 +1212,21 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     notify(`${entry.name} adjusted; press 9 to save.`);
   }
   function save(kind) {
+    let savedShotName = null;
+    if (kind === 'cast' && state.viewpointEditing) {
+      const shot = SHOT_CONFIGS[state.viewPointIndex];
+      const target = getShotSubject(shot).target;
+      const lookDirection = camera.getWorldDirection(new THREE.Vector3());
+      const lookPoint = camera.position.clone().addScaledVector(lookDirection, camera.position.distanceTo(target));
+      savedShotViews[shot.id] = {
+        positionOffset: camera.position.clone().sub(target).toArray(),
+        lookOffset: lookPoint.sub(target).toArray(),
+        fov: camera.fov
+      };
+      savedShotName = shot.id;
+      try { localStorage.setItem(SHOT_VIEW_STORAGE_KEY, JSON.stringify(savedShotViews)); }
+      catch { notify(`Could not save Valley shot views to ${SHOT_VIEW_STORAGE_KEY}.`); }
+    }
     for (const entry of entries) {
       if ((kind === 'button') !== (entry.kind === 'button')) continue;
       const group = entry.group;
@@ -1048,7 +1237,12 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
         ...(actor ? { facingSpace: actor.legacyFacing ? 'world' : 'local' } : {}),
         scale: group.scale.toArray() };
     }
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); notify(`Naruto Sasuke ${kind} placements saved.`); }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      notify(savedShotName
+        ? `Naruto Sasuke placements and ${savedShotName} shot view saved.`
+        : `Naruto Sasuke ${kind} placements saved.`);
+    }
     catch { notify('Could not save Naruto Sasuke placements.'); }
   }
   function update(time, delta) {
@@ -1077,7 +1271,8 @@ export function createValleyDuel({ scene, camera, player, characters, loader, ge
     }
   }
   prepare();
-  return { state, arm, start, skip, stop, update, edit, save, entries, safeCamera, nextViewPoint, visibilityReport, adjustGiant, giantInfo, giantPlacement,
+  return { state, arm, start, skip, stop, update, edit, save, entries, safeCamera, nextViewPoint, adjustShotView, visibilityReport, adjustGiant, giantInfo, giantPlacement,
     afterRender,
-    get cameraActive() { return !!state.cinematic; } };
+    get cameraActive() { return !!state.cinematic; },
+    get viewpointEditing() { return state.viewpointEditing; } };
 }
