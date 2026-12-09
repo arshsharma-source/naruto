@@ -2320,7 +2320,9 @@
       for (const hit of groundHits) {
         if (!hit.face) continue;
         const normalY = wallNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y;
-        if (normalY >= 0.55) return hit.point.y;
+        const localWestLand = hit.object.userData.sourceObject?.name === 'West land' &&
+          Math.hypot(x + 86.75, z - 78.12) <= 60;
+        if (normalY >= (localWestLand ? 0.3 : 0.55)) return hit.point.y;
       }
       if (!allowPainButtonSupport) return null;
       const support = painButtonSupportHeight(x, z);
@@ -7282,6 +7284,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const averageHeight = extensionDirection ? -5 : edges.reduce((sum, point) => sum + point.y, 0) / edges.length;
       const positions = [];
       const colors = [];
+      const localGrassColors = [];
       const uvs = [];
       const blends = [];
       const indices = [];
@@ -7309,6 +7312,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
           const variation = 0.88 + 0.12 * Math.sin(x * 0.17) * Math.cos(z * 0.13) + 0.05 * Math.sin(x * 0.39 + z * 0.22);
           const dirt = THREE.MathUtils.smoothstep(Math.sin(x * 0.11 + 1) * Math.cos(z * 0.12), 0.82, 0.97) * 0.45;
           color.copy(grassColor).multiplyScalar(variation).lerp(dirtColor, dirt);
+          localGrassColors.push(color.r, color.g, color.b);
           const textureBlend = THREE.MathUtils.smoothstep(distance, 0, 18);
           const sourceHit = existing || edgeHits[column];
           const sourceGeometry = sourceHit.object.userData.sourceObject.geometry;
@@ -7399,6 +7403,7 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('localGrassColor', new THREE.Float32BufferAttribute(localGrassColors, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geometry.setAttribute('landBlend', new THREE.Float32BufferAttribute(blends, 1));
       geometry.setIndex(indices);
@@ -7410,11 +7415,16 @@ Arrows: X/Z ±0.2 | Page Up/Down: height | Shift + Page Up/Down: 1 unit
       groundMaterial.vertexColors = true;
       groundMaterial.side = THREE.DoubleSide;
       groundMaterial.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float landBlend;\nvarying float vLandBlend;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLandBlend = landBlend;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLandBlend;')
-          .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D(map, vMapUv);\ndiffuseColor *= mix(sampledDiffuseColor, vec4(1.0), vLandBlend);\n#endif');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float landBlend;\nattribute vec3 localGrassColor;\nvarying float vLandBlend;\nvarying vec3 vLocalGrassColor;\nvarying vec2 vLandPosition;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLandBlend = landBlend;\nvLocalGrassColor = localGrassColor;\nvLandPosition = position.xz;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLandBlend;\nvarying vec3 vLocalGrassColor;\nvarying vec2 vLandPosition;')
+          .replace('#include <map_fragment>', '#ifdef USE_MAP\nvec4 sampledDiffuseColor = texture2D(map, vMapUv);\nfloat localGrass = float(distance(vLandPosition, vec2(-86.75, 78.12)) <= 60.0);\ndiffuseColor *= mix(sampledDiffuseColor, vec4(1.0), max(vLandBlend, localGrass));\n#endif')
+          .replace('#include <color_fragment>', '#ifdef USE_COLOR\ndiffuseColor.rgb *= distance(vLandPosition, vec2(-86.75, 78.12)) <= 60.0 ? vLocalGrassColor : vColor.rgb;\n#endif');
+        if (extensionDirection) {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragDepth = min(gl_FragCoord.z + (distance(vLandPosition, vec2(-86.75, 78.12)) <= 60.0 ? 0.00000012 : 0.0), 1.0);');
+        }
       };
+      groundMaterial.customProgramCacheKey = () => extensionDirection ? 'west-land-local-depth' : 'new-land';
       const ground = new THREE.Mesh(geometry, groundMaterial);
       ground.name = extensionDirection ? 'West land' : 'New land';
       scene.add(ground);
